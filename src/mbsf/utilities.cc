@@ -17,10 +17,16 @@
  * under the License.
  */
 #include <chrono>
+#include <cstdint>
 #include <format>
+#include <optional>
+#include <stdexcept>
 #include <string>
 #include <sstream>
 #include <regex>
+
+#include "ogs-core.h"
+#include "ogs-proto.h"
 
 #include "common.hh"
 
@@ -103,6 +109,34 @@ bool validate_mbr(const std::string &mbr) {
     static const std::regex mbr_regex(R"(^\s*[0-9]+(?:\.[0-9]+)?\s*(bps|Kbps|Mbps|Gbps|Tbps)\s*$)",
                                std::regex::ECMAScript | std::regex::icase);
     return std::regex_match(mbr, mbr_regex);
+}
+
+std::optional<uint64_t> tmgi_announcement_value(const ogs_plmn_id_t &plmn, const std::string &mbs_service_id)
+{
+    uint64_t mbs_service_id_val;
+
+    try {
+        std::size_t consumed = 0;
+        mbs_service_id_val = std::stoull(mbs_service_id, &consumed, 16);
+        if (consumed != mbs_service_id.length()) throw std::invalid_argument("trailing characters");
+    } catch (const std::exception &ex) {
+        ogs_error("TMGI MBS Service ID [%s] is not a hexadecimal value: %s", mbs_service_id.c_str(), ex.what());
+        return std::nullopt;
+    }
+
+    /* The MBS Service ID is octets 3 to 5 and the PLMN digits octets 6 to 8, with octet 3 the most
+       significant, so the octets go in in the order ogs_plmn_id_t itself stores them:
+
+         octet 6 = (mcc2 << 4) | mcc1
+         octet 7 = (mnc1 << 4) | mcc3
+         octet 8 = (mnc3 << 4) | mnc2
+
+       ogs_plmn_id_t (open5gs lib/proto/types.h) is the encoded three octets, not the digits in
+       reading order: its mnc1 field is the octet-7 nibble, which TS 24.008 calls MNC digit 3 and
+       which ogs_plmn_id_build() fills with 0xF for a two-digit MNC. Reading mnc1/mnc2/mnc3 as MNC
+       digits 1/2/3 puts the MNC in the wrong nibbles of the announced TMGI. */
+    return (mbs_service_id_val << 24) + (plmn.mcc2 << 20) + (plmn.mcc1 << 16) +
+           (plmn.mnc1 << 12) + (plmn.mcc3 << 8) + (plmn.mnc3 << 4) + plmn.mnc2;
 }
 
 

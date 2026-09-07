@@ -325,21 +325,9 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
        one to announce. */
     if (dist_session_ctx->tmgi && dist_session_ctx->tmgi->mbs_service_id &&
             *dist_session_ctx->tmgi->mbs_service_id) {
-        uint64_t tmgi_val = 0;
-        bool tmgi_parsed = true;
-        try {
-            tmgi_val = std::stoull(dist_session_ctx->tmgi->mbs_service_id, nullptr, 16);
-        } catch (const std::exception &err) {
-            ogs_error("MBS Service ID [%s] is not a hexadecimal value, omitting the TMGI from the announcement: %s",
-                      dist_session_ctx->tmgi->mbs_service_id, err.what());
-            tmgi_parsed = false;
-        }
-        if (tmgi_parsed) {
-            tmgi_val = (tmgi_val << 24) + (dist_session_ctx->tmgi->plmn.mcc2 << 20) + (dist_session_ctx->tmgi->plmn.mcc1 << 16) +
-                        (dist_session_ctx->tmgi->plmn.mnc3 << 12) + (dist_session_ctx->tmgi->plmn.mcc3 << 8) +
-                        (dist_session_ctx->tmgi->plmn.mnc2 << 4) + dist_session_ctx->tmgi->plmn.mnc1;
-            svc_str += std::format(" {}", tmgi_val);
-        }
+        const std::optional<uint64_t> tmgi_val =
+                tmgi_announcement_value(dist_session_ctx->tmgi->plmn, dist_session_ctx->tmgi->mbs_service_id);
+        if (tmgi_val.has_value()) svc_str += std::format(" {}", tmgi_val.value());
     }
 
 
