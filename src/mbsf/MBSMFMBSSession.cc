@@ -616,8 +616,7 @@ MBSMFMBSSession &MBSMFMBSSession::setActivityStatus(mb_smf_sc_activity_status_e 
 MBSMFMBSSession &MBSMFMBSSession::setAnyUeInd(bool any_ue_ind)
 {
     if (m_session) {
-        m_session->any_ue_ind = !any_ue_ind;
-        ogs_info("ANY UE ID: IN PARAM: %d, IN MBS SESSION STRUCT: %d", any_ue_ind, m_session->any_ue_ind);
+        m_session->any_ue_ind = any_ue_ind;
     }
     return *this;
 

@@ -5487,9 +5487,26 @@ static std::shared_ptr<MBSMFMBSSession> populate_mb_smf_mbs_session(
         }
     }
 
+    /* The two attributes are opposites, so the value is inverted here, at the point where both names
+       are in view, rather than inside a setter that would then not store what its own name says.
+
+       TS 29.580 V18.8.0 table 6.2.6.2.3-1, row restrictedFlag: "Represents an indication that this MBS
+       Distribution Session is not open to any UE, i.e. restricted to a set of UEs according to their
+       MBS related subscription information."
+
+       anyUeInd travels in MbsSession, whose definition sits in TS 29.571, which this project does not
+       hold: unverified, could not obtain TS 29.571. A document that is held defines the same
+       attribute name for the MB-SMF's own report of the same multicast session.
+       TS 29.532 V18.6.0 table 6.2.6.2.16-1, row anyUeInd: "Indication that the multicast MBS session
+       allows any UE to join."
+
+       Left absent when the provisioning does not state it: absent is not the same as false, and the
+       schema this build generates against (TS29571_CommonData.yaml 1.5.4, MbsSession/anyUeInd,
+       "default: false") already answers the unstated case, which makes it the MB-SMF's to apply
+       rather than this MBSF's to guess. */
     std::optional<bool > restricted_flag = context_data->info->getRestrictedFlag();
     if (restricted_flag.has_value()) {
-        mb_smf_mbs_session->setAnyUeInd(restricted_flag.value());
+        mb_smf_mbs_session->setAnyUeInd(!restricted_flag.value());
     }
 
     context_data->MBSSession = mb_smf_mbs_session;
