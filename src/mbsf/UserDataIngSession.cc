@@ -5367,7 +5367,7 @@ static bool validate_state_setting_options(const std::shared_ptr<UserDataIngSess
                     invalid_params[std::format("mbsDisSessInfos.{}.{}", dist_sess_id, attr_name)] = reason;
                 }
 
-                // TS 29.580 V18.8.0 table 5.6.2.8-1, pckIngMethod row: "When the "operatingMode"
+                // TS 29.580 V18.8.0 table 6.2.6.2.6-1, pckIngMethod row: "When the "operatingMode"
                 // attribute is set to "PACKET_FORWARD_ONLY", only the value "UNICAST" is applicable
                 // for this attribute."
                 const auto &pkt_distr_info = info->getPckDistrInfo();
