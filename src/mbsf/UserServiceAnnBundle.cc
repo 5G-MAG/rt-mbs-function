@@ -25,6 +25,7 @@
 #include <netdb.h>
 
 // standard template library includes
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <exception>
@@ -54,6 +55,7 @@
 #include "DistributionSessionInfo.hh"
 #include "MBSFNetworkFunction.hh"
 #include "MBSMFMBSSession.hh"
+#include "MBSPlmnId.hh"
 #include "MBSProblemCause.hh"
 #include "NfServer.hh"
 #include "Nmb2Build.hh"
@@ -68,6 +70,8 @@
 #include "openapi/model/MbsSessionId.h"
 #include "openapi/model/ObjDistributionOperatingMode.h"
 #include "openapi/model/ObjAcquisitionMethod.h"
+#include "openapi/model/PlmnId.h"
+#include "openapi/model/Tmgi.h"
 
 #include "utilities.hh"
 
@@ -79,7 +83,10 @@ using reftools::mbsf::MBSDistributionSessionInfo;
 using reftools::mbsf::MbsSessionId;
 using reftools::mbsf::ObjDistributionOperatingMode;
 using reftools::mbsf::ObjAcquisitionMethod;
+using reftools::mbsf::PlmnId;
+using reftools::mbsf::Tmgi;
 
+LIBRTSDP_NAMESPACE_USING(Attribute);
 LIBRTSDP_NAMESPACE_USING(SDP);
 LIBRTSDP_NAMESPACE_USING(ConnectionInformation);
 LIBRTSDP_NAMESPACE_USING(MediaDescription);
@@ -211,6 +218,50 @@ bool UserServiceAnnBundle::writeAnnouncement()
 
 }
 
+/* The value the mbs-servicetype attribute's tmgi field takes for this Distribution Session, or
+   nullopt if the session has no TMGI at all.
+
+   Either of two TMGIs can be the session's real one and both are read here: the TMGI MB-SMF
+   allocated in answer to a TMGI-allocation request (ContextData::tmgi), and the TMGI the AF itself
+   supplied in mbsSessionId.tmgi (ContextData::afSuppliedTmgi). The two are mutually exclusive by
+   construction -- createMbsSession() requests allocation only when the AF supplied none.
+
+   tmgi_announcement_value() (utilities.cc) does the encoding TS 26.517 cl.6.2.2.2 specifies. */
+static std::optional<uint64_t> announcement_tmgi(const std::shared_ptr<UserDataIngSession::ContextData> &dist_session_ctx)
+{
+    ogs_plmn_id_t plmn;
+    std::string mbs_service_id;
+
+    if (dist_session_ctx->tmgi) {
+        /* A TMGI object can exist before the MB-SMF has assigned an MBS Service ID to it: the
+           library documents mb_smf_sc_tmgi_new() as creating a TMGI that "has no mbs_service_id",
+           and the field is a char* that is then NULL. Building a std::string from a null pointer
+           is undefined and ended the process, losing every other session over one request that
+           arrived while a TMGI was still being assigned. The announcement simply omits the TMGI
+           until there is one to announce. */
+        if (!dist_session_ctx->tmgi->mbs_service_id || !*dist_session_ctx->tmgi->mbs_service_id) {
+            return std::nullopt;
+        }
+        plmn = dist_session_ctx->tmgi->plmn;
+        mbs_service_id = dist_session_ctx->tmgi->mbs_service_id;
+    } else if (dist_session_ctx->afSuppliedTmgi) {
+        const std::shared_ptr<PlmnId> &af_plmn_id = dist_session_ctx->afSuppliedTmgi->getPlmnId();
+        if (!af_plmn_id) {
+            ogs_error("AF supplied a TMGI with no plmnId, so no TMGI can be announced");
+            return std::nullopt;
+        }
+        MBSPlmnId mbs_plmn_id(af_plmn_id);
+        // mncLen() from the digit count of the provisioned string, not from the numeric value: a
+        // 3-digit MNC beginning with a zero is numerically below 100.
+        ogs_plmn_id_build(&plmn, mbs_plmn_id.mcc(), mbs_plmn_id.mnc(), mbs_plmn_id.mncLen());
+        mbs_service_id = dist_session_ctx->afSuppliedTmgi->getMbsServiceId();
+    } else {
+        return std::nullopt;
+    }
+
+    return tmgi_announcement_value(plmn, mbs_service_id);
+}
+
 bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_ptr<UserDataIngSession::ContextData> &dist_session_ctx)
 {
     auto user_data_ing_session = m_userDataIngSession.lock();
@@ -315,19 +366,31 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
     } else if (svc_str.empty()) {
         svc_str = dist_session_ctx->ssm ? "multicast" : "broadcast";
     }
-    /* A TMGI object can exist before the MB-SMF has assigned an MBS Service ID to it: the library
-       documents mb_smf_sc_tmgi_new() as creating a TMGI that "has no mbs_service_id", and the
-       field is a char* that is then NULL. std::stoll() on that constructs a std::string from a
-       null pointer, and on an empty or non-hex string throws std::invalid_argument; either way the
-       exception leaves this bundler, leaves the SBI request handler that called it, and ends the
-       process through std::terminate(), losing every other session over one request that arrived
-       while a TMGI was still being assigned. The announcement simply omits the TMGI until there is
-       one to announce. */
-    if (dist_session_ctx->tmgi && dist_session_ctx->tmgi->mbs_service_id &&
-            *dist_session_ctx->tmgi->mbs_service_id) {
-        const std::optional<uint64_t> tmgi_val =
-                tmgi_announcement_value(dist_session_ctx->tmgi->plmn, dist_session_ctx->tmgi->mbs_service_id);
-        if (tmgi_val.has_value()) svc_str += std::format(" {}", tmgi_val.value());
+
+    /* The attribute is written only for the cases the specification defines it for, and only in the
+       form its own syntax allows.
+
+       TS 26.517 V18.6.0 clause 6.2.2.1, Extensions: "When an MBS Session is of MBS Service Type
+       Broadcast or when the Multicast MBS Session Type uses a TMGI as MBS Session ID, the MBS service
+       type of MBS Session declaration attribute as defined in clause 6.2.2.2 shall be present in the
+       Session Description."
+
+       Clause 6.2.2.2 gives the line no TMGI-less form: "mbs-service-type-declaration-line =
+       "a=mbs-servicetype:" ("broadcast"/"multicast" SP tmgi) CRLF". So a Multicast MBS Session
+       identified by an SSM alone -- which TS 29.580 neither allocates a TMGI for nor requires one of
+       (its table 6.2.6.2.3-1 NOTE 2 asks for allocation only when locationDependent is also true) --
+       carries no such attribute, rather than a truncated one that no receiver can parse.
+
+       A Broadcast session always reaches a TMGI, supplied or allocated, so the missing-TMGI case
+       there is an error to report rather than a shape to emit. */
+    std::optional<std::string> mbs_servicetype;
+    const std::optional<uint64_t> tmgi_val = announcement_tmgi(dist_session_ctx);
+    if (tmgi_val.has_value()) {
+        mbs_servicetype = std::format("{} {}", svc_str, tmgi_val.value());
+    } else if (svc_str == "broadcast") {
+        ogs_error("No TMGI for Broadcast Distribution Session %s, so %s cannot carry the mbs-servicetype"
+                  " attribute TS 26.517 cl.6.2.2.1 requires of it",
+                  dist_session_ctx->distSessionInfoKey.c_str(), sdp_filename.string().c_str());
     }
 
 
@@ -526,7 +589,9 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
     }
 
 
-    dist_session_ctx->sdp->sessionAttributeAdd("mbs-servicetype", svc_str);
+    if (mbs_servicetype.has_value()) {
+        dist_session_ctx->sdp->sessionAttributeAdd("mbs-servicetype", mbs_servicetype.value());
+    }
 
     // TS 26.346 V18.2.0 clause 7.3.2.8 gives the shape of this attribute, and an example of it:
     /* Declared only for a session that has FEC. TS 26.346 V18.2.0 clause 7.3.2.8: "This attribute
