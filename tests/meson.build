@@ -108,3 +108,11 @@ test_serv_ann_mode_rules_exe = executable('test_serv_ann_mode_rules', 'test_serv
     dependencies : [libmbsf_dep],
     install : false)
 test('test_serv_ann_mode_rules', test_serv_ann_mode_rules_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The snapshot of the Service announcement paths that UserService publishes for the threads other than
+# the event thread, see the test's own file comment.
+test_user_service_ann_paths_exe = executable('test_user_service_ann_paths', 'test_user_service_ann_paths.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_user_service_ann_paths', test_user_service_ann_paths_exe, suite: 'unit', timeout: 120, protocol: 'exitcode')

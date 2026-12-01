@@ -974,9 +974,16 @@ bool UserDataIngStatSubsc::processEvent(Open5GSEvent &event)
 
                 /* Per subscription, not per Ingest Session, and continue rather than break: the
                    announcement is owed to every consumer that subscribed to it, and one
-                   subscription having had it is no reason to stop walking the others. */
+                   subscription having had it is no reason to stop walking the others.
+
+                   The report carries the locator of the Ingest Session's object on the User Service
+                   Announcement Channel, so it is made only while the session is on the channel
+                   (VIA_MBS_DISTRIBUTION_SESSION). A service advertised only at MBS-5 has an object
+                   but is not carouselled, and a locator for it would point at nothing distributed.
+                   UserService sets the session's flag when the modes change and drives this pass again
+                   when the session moves onto the channel. */
                 if (user_data_ing_session_id == id && stat_subsc->checkForUserServiceAnn()
-                        && !stat_subsc->userSerAdReported()) {
+                        && !stat_subsc->userSerAdReported() && user_data_ing_session.isOnAnnouncementChannel()) {
                     user_data_ing_session.forEachObjectLocator([&stat_subsc](const std::string &object_locator){
                         std::shared_ptr<Event> event(new Event());
                         *event = Event::VAL_USER_SER_AD;

@@ -194,6 +194,11 @@ public:
     const std::unique_ptr<Open5GSSBIObject> &getSbiObject() const {return m_sbiObject;};
     const std::shared_ptr<UserServiceAnnBundle> getUserServiceAnnBundler() const { return m_userServiceAnnBundle;};
     const bool isUserServiceAnnBundleAvailable() const { return m_userServiceAnnBundleAvailable;};
+    // True when the MBS User Service this Ingest Session belongs to is provisioned for the User Service
+    // Announcement Channel (VIA_MBS_DISTRIBUTION_SESSION). Kept here, set by UserService on the Open5GS event
+    // thread whenever its Service announcement modes change, so the Announcement Channel worker thread
+    // and the event thread's notification pass can read it without reaching into the UserService.
+    bool isOnAnnouncementChannel() const { return m_onAnnouncementChannel; }
     const bool isIncludedInCarouselObjectManifest() const { return m_includedInCarouselObjectManifest;};
     ogs_sbi_xact_t *nmbstfDiscoverOnly(const std::shared_ptr<ContextData> &data);
     ogs_sbi_xact_t *nmbstfDiscoverAndSend(const std::shared_ptr<UserDataIngDistSessId> &ids, ogs_sbi_build_f build, void *context, void *data);
@@ -203,6 +208,7 @@ public:
     UserDataIngSession &activePeriods(const ActPeriodsType &act_periods) {m_activePeriods.reset(new ActivePeriods(act_periods, m_activePeriods, *this)); return *this;};
     UserDataIngSession &activePeriodsRepRule(const ActPeriodsRepRuleType &act_periods_rep_rule) {m_activePeriods.reset(new ActivePeriodsRepRule(act_periods_rep_rule, m_activePeriods, *this)); return *this;};
     UserDataIngSession &userServiceAnnBundleAvailable(bool available) { m_userServiceAnnBundleAvailable = available; return *this;};
+    UserDataIngSession &onAnnouncementChannel(bool on) { m_onAnnouncementChannel = on; return *this;};
     UserDataIngSession &includedInCarouselObjectManifest(bool in_manifest) { m_includedInCarouselObjectManifest = in_manifest; return *this;};
     UserDataIngSession &userServiceAnnouncement(const std::shared_ptr<reftools::mbsf::UserServiceDescription> &user_service_description);
 
@@ -516,7 +522,11 @@ private:
     std::shared_ptr<UserServiceAnnBundle> m_userServiceAnnBundle;
     std::shared_ptr<std::recursive_mutex> m_carouselObjectMutex;
     std::shared_ptr<CarouselObject> m_carouselObject;
-    bool m_userServiceAnnBundleAvailable;
+    // Written by the bundle thread (userServiceAnnBundled()), read by the Announcement Channel worker
+    // thread and the MBS-5 handler thread.
+    std::atomic_bool m_userServiceAnnBundleAvailable;
+    // Written on the Open5GS event thread, read by the Announcement Channel worker thread.
+    std::atomic_bool m_onAnnouncementChannel{false};
     bool m_includedInCarouselObjectManifest;
     //std::shared_ptr<ObjManifest> m_carouselObjectManifest;
 

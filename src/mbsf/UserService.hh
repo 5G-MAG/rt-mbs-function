@@ -23,6 +23,7 @@
 #include "ogs-proto.h"
 #include "ogs-sbi.h"
 
+#include <atomic>
 #include <chrono>
 #include <memory>
 #include <mutex>
@@ -110,8 +111,9 @@ public:
 
     bool isServiceAnnModePassedBack();
     // True when VIA_MBS_5 is among the Service announcement modes: the announcement is advertised at
-    // MBS-5, so the User Service Description retrieval API may return this service.
-    bool isServiceAnnModeViaMbs5();
+    // MBS-5, so the User Service Description retrieval API may return this service. Safe to call from
+    // any thread: it reads the snapshot described at m_viaMbs5.
+    bool isServiceAnnModeViaMbs5() const { return m_viaMbs5; }
 
 
     static bool processEvent(Open5GSEvent &event);
@@ -131,7 +133,9 @@ public:
     std::list<std::shared_ptr<UserServiceDesc::serviceNameLanguageDescription>> UserServiceDescriptionDescs();
     std::list<std::shared_ptr<UserServiceDesc::serviceNameLanguageDescription>> UserServiceDescriptionNames();
 
-    bool requiresUserServiceAnnouncement();
+    // True when VIA_MBS_DISTRIBUTION_SESSION is among the Service announcement modes. Safe to call from
+    // any thread: it reads the snapshot described at m_viaMbs5.
+    bool requiresUserServiceAnnouncement() const { return m_viaDistributionSession; }
     // Broader than requiresUserServiceAnnouncement() above (which checks VIA_MBS_DISTRIBUTION_SESSION
     // only -- correctly, for its own callers, which gate the MBS-4-MC carousel channel specifically).
     // This checks whether an on-disk UserServiceAnnBundle needs to exist for VIA_MBS_5 (this MBSF's
@@ -143,7 +147,17 @@ public:
     static bool checkAndSetUserServiceAnnouncementChannel(const fiveg_mag_reftools::CJson &json, bool as_request);
 
 private:
+    // Publish the paths the Service announcement modes select, and tell each Ingest Session whether it is
+    // on the Announcement Channel. Called wherever m_MBSUserService changes, on the Open5GS event thread.
+    void refreshServAnnPaths();
+
     std::shared_ptr<reftools::mbsf::MBSUserService> m_MBSUserService;
+    // A snapshot of servAnnPaths(m_MBSUserService->getServAnnModes()), kept in step with it by
+    // refreshServAnnPaths(). m_MBSUserService is replaced by a PUT and edited in place by a PATCH on the
+    // event thread, while the MBS-5 handler runs on the HTTP server's own thread, so a reader on another
+    // thread must not walk its list of modes; it reads these instead.
+    std::atomic_bool m_viaMbs5{false};
+    std::atomic_bool m_viaDistributionSession{false};
     SysTimeMS m_generated;
     SysTimeMS m_lastUsed;
     std::string m_hash;

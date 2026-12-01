@@ -266,13 +266,13 @@ namespace {
 
 /* A session is carouselled when its bundle exists and its own service is provisioned for the
  * Announcement Channel (VIA_MBS_DISTRIBUTION_SESSION). A bundle is also written for VIA_MBS_5, and
- * that service is not advertised on the channel. The modes are read each time the carousel is built,
- * so a change of modes takes effect on the next pass. */
+ * that service is not advertised on the channel. Both are flags of the session, read each time the
+ * carousel is built: the worker thread does not look the UserService up, which the event thread may
+ * replace, edit or delete at the same time. A change of modes sets the flag before the channel is
+ * notified, so it takes effect on the next pass. */
 bool carouselled(const std::shared_ptr<UserDataIngSession> &session)
 {
-    if (!session || !session->isUserServiceAnnBundleAvailable()) return false;
-    const std::shared_ptr<UserService> &service = session->mbsUserService();
-    return service && service->requiresUserServiceAnnouncement();
+    return session && session->isUserServiceAnnBundleAvailable() && session->isOnAnnouncementChannel();
 }
 
 }  // namespace
