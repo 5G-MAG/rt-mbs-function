@@ -2785,7 +2785,8 @@ std::optional<std::string> UserDataIngSession::viaMbs5AnnouncementUrl()
         if (std::isalnum(c) || c == '-' || c == '.' || c == '_' || c == '~') escaped += static_cast<char>(c);
         else escaped += std::format("%{:02X}", static_cast<unsigned>(c));
     }
-    return std::format("http://{}/3gpp-mbs-user-service-discovery/v1/user-service-descriptions/{}", authority, escaped);
+    return std::format("{}://{}/3gpp-mbs-user-service-discovery/v1/user-service-descriptions/{}",
+                       bundleurl::scheme(App::self().context()->userServAnnServerTls()), authority, escaped);
 }
 
 UserDataIngSession &UserDataIngSession::userServiceAnnouncement(const std::shared_ptr<reftools::mbsf::UserServiceDescription> &user_service_description)
@@ -4829,7 +4830,7 @@ void UserDataIngSession::populateObjectCarousel(const std::string &user_serv_ann
 {
     if (user_serv_ann_server_addr.empty()) return;
 
-    std::string object_locator = bundleurl::objectLocator(user_serv_ann_server_addr, m_UserDataIngSessionId);
+    std::string object_locator = bundleurl::objectLocator(user_serv_ann_server_addr, m_UserDataIngSessionId, App::self().context()->userServAnnServerTls());
     std::shared_ptr<CarouselObject> object(new CarouselObject(object_locator, App::self().context()->repetitionInterval(),
                                                                App::self().context()->keepUpdated()));
     setCarouselObject(object);
@@ -4857,7 +4858,7 @@ void UserDataIngSession::userServiceAnnBundled()
         if (!authority.empty()) {
             {
                 std::lock_guard<decltype(m_carouselObjectMutex)::element_type> lock(*m_carouselObjectMutex);
-                m_passedBackMbs1Url = bundleurl::mbs1Url(authority, m_UserDataIngSessionId);
+                m_passedBackMbs1Url = bundleurl::mbs1Url(authority, m_UserDataIngSessionId, App::self().context()->userServAnnServerTls());
             }
             pushNotificationsEvent();
         }

@@ -45,17 +45,24 @@ inline const std::string &mbs1Path()
     return path;
 }
 
-/** The object locator of an Ingest Session's bundle, as the MBSTF is given it. */
-inline std::string objectLocator(const std::string &authority, const std::string &ingest_session_id)
+/** The scheme of the co-located server's URLs: "https" when the server was configured with a certificate (TS 26.517 V19.3.0 clause
+ * 8.2.1.1: "TLS [24] shall be supported on these interfaces"), "http" otherwise. */
+inline const char *scheme(bool tls)
 {
-    return std::format("http://{}{}{}", authority, objectLocatorPath(), ingest_session_id);
+    return tls ? "https" : "http";
+}
+
+/** The object locator of an Ingest Session's bundle, as the MBSTF is given it. \p tls: the co-located server serves HTTPS. */
+inline std::string objectLocator(const std::string &authority, const std::string &ingest_session_id, bool tls = false)
+{
+    return std::format("{}://{}{}{}", scheme(tls), authority, objectLocatorPath(), ingest_session_id);
 }
 
 /** The MBS-1 URL of an Ingest Session's bundle, from the authority of the co-located server, as a directory URL. Same string as
  * mbs1UrlFromObjectLocator() gives for objectLocator() of the same arguments. */
-inline std::string mbs1Url(const std::string &authority, const std::string &ingest_session_id)
+inline std::string mbs1Url(const std::string &authority, const std::string &ingest_session_id, bool tls = false)
 {
-    return std::format("http://{}{}{}/", authority, mbs1Path(), ingest_session_id);
+    return std::format("{}://{}{}{}/", scheme(tls), authority, mbs1Path(), ingest_session_id);
 }
 
 /** The MBS-1 URL of the bundle that an object locator names, or nothing when the locator is not one of ours. */
@@ -63,7 +70,7 @@ inline std::optional<std::string> mbs1UrlFromObjectLocator(std::string_view loca
 {
     const std::string_view marker(objectLocatorPath());
     const auto pos = locator.find(marker);
-    if (pos == std::string_view::npos || !locator.starts_with("http://")) return std::nullopt;
+    if (pos == std::string_view::npos || !(locator.starts_with("http://") || locator.starts_with("https://"))) return std::nullopt;
     const std::string_view id = locator.substr(pos + marker.size());
     if (id.empty() || id.find('/') != std::string_view::npos) return std::nullopt;
     return std::format("{}{}{}/", locator.substr(0, pos), mbs1Path(), id);

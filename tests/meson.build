@@ -170,6 +170,14 @@ test_announcement_bundle_url_exe = executable('test_announcement_bundle_url', 't
     install : false)
 test('test_announcement_bundle_url', test_announcement_bundle_url_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# startUserServAnnServer(): the server of the co-located MBS AF is HTTPS when given a certificate and is not started, not even as cleartext,
+# when the certificate cannot be used, see the test's own file comment.
+test_user_serv_ann_server_exe = executable('test_user_serv_ann_server', 'test_user_serv_ann_server.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_user_serv_ann_server', test_user_serv_ann_server_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
 # Which announcement modes need the bundle written, and which services are for the application provider only, see the test's own file comment.
 test_announcement_modes_exe = executable('test_announcement_modes', 'test_announcement_modes.cc',
     include_directories : [libmbsf_libinc, libinc],

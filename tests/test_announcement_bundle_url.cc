@@ -79,6 +79,20 @@ int main(int argc, char *argv[])
               "http://[fd00::1]:8888/x-5gmag-service-announcements/v1/mbs-1/user-data-ingest-session/9e3a/",
           "an IPv6 authority is kept in it");
 
+    /* A server that serves HTTPS announces https URLs (TS 26.517 V19.3.0 clause 8.2.1.1), and a locator of that kind still gives its MBS-1 URL. */
+    const std::string tls_locator = bundleurl::objectLocator("mbsf.example.org:8443", "abc", true);
+    check(tls_locator == "https://mbsf.example.org:8443/x-5gmag-service-announcements/v1/user-data-ingest-session/abc",
+          "the object locator of a TLS server is an https URL");
+    check(bundleurl::mbs1Url("mbsf.example.org:8443", "abc", true) ==
+              "https://mbsf.example.org:8443/x-5gmag-service-announcements/v1/mbs-1/user-data-ingest-session/abc/",
+          "the MBS-1 URL of a TLS server is an https URL");
+    check(bundleurl::mbs1UrlFromObjectLocator(tls_locator) == std::optional<std::string>(bundleurl::mbs1Url("mbsf.example.org:8443", "abc", true)),
+          "the MBS-1 URL that an https locator gives is the one built from the authority");
+    check(bundleurl::objectLocator("127.0.0.67:8888", "abc", false) == locator && bundleurl::mbs1Url("127.0.0.67:8888", "abc", false) == bundleurl::mbs1Url("127.0.0.67:8888", "abc"),
+          "a server without TLS announces http URLs, as before");
+    check(std::string(bundleurl::scheme(true)) == "https" && std::string(bundleurl::scheme(false)) == "http", "the scheme follows the server");
+    check(!bundleurl::mbs1UrlFromObjectLocator("ftps://h/x-5gmag-service-announcements/v1/user-data-ingest-session/abc"), "a scheme other than http and https gives none");
+
     std::printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;
 }

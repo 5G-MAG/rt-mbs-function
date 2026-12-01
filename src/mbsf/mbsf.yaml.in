@@ -100,6 +100,19 @@ mbsaf:
 #      port: 8888
 #    - addr: 10.0.45.1   # MBS-5 (to MBSF Client in UE)
 #      port: 8888
+#
+#   TLS (TS 26.517 V19.3.0 clause 8.2.1.1: "TLS [24] shall be supported on these interfaces"). Add a tls block to an entry to serve
+#   HTTPS, and only HTTPS, on that address: "pem" is the certificate file (followed by any intermediates), "key" the file of its private
+#   key, "password" the password of the key if it is encrypted. Files that cannot be used (missing, empty, a key that is not the
+#   certificate's) leave that address unserved with an error; it never falls back to cleartext. The URLs announced for the first server
+#   are then https URLs, with the address of the entry as their host unless "advertise" gives a name, which has to be one that the
+#   certificate carries. The MBSTF and the clients have to trust the certificate.
+#    - addr: 127.0.0.67
+#      port: 8443
+#      advertise: mbsf.example.org
+#      tls:
+#        pem: /etc/open5gs/tls/mbsf.crt
+#        key: /etc/open5gs/tls/mbsf.key
 
 ################################################################################
 # SBI Server

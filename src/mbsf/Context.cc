@@ -38,6 +38,7 @@
 
 #include <DocrootHTTPRequestHandler.hh>
 #include <HTTPServer.hh>
+#include "UserServAnnServer.hh"
 #include <PathDelegatorHTTPRequestHandler.hh>
 #include <SockAddr.hh>
 
@@ -848,6 +849,8 @@ void Context::parseConfiguration(const std::string &pc_key, Open5GSYamlIter &ite
 void Context::parseUserServAnnSvrConfiguration(const std::string &pc_key, Open5GSYamlIter &iter) {
     in_port_t port = 0;
     const char *addr = nullptr;
+    std::optional<std::string> advertise;
+    std::optional<HTTPServer::TlsConfig> tls;
 
     while (iter.next()) {
         std::string sbi_key(iter.key());
@@ -856,6 +859,28 @@ void Context::parseUserServAnnSvrConfiguration(const std::string &pc_key, Open5G
         } else if (sbi_key == "port") {
             const char *v = iter.value();
             if (v) port = atoi(v);
+        } else if (sbi_key == "advertise") {
+            /* The host name that the announced URLs of this server carry in place of its address. With TLS it has to be a name that
+               the certificate carries, since the clients check it. */
+            if (iter.value()) advertise = std::string(iter.value());
+        } else if (sbi_key == "tls") {
+            /* A tls block selects HTTPS, and only HTTPS, for this server. One that lacks a file is kept as it is: the server then
+               refuses to start and names the file, rather than serving cleartext where TLS was asked for. */
+            Open5GSYamlIter tls_iter(iter);
+            HTTPServer::TlsConfig config;
+            while (tls_iter.next()) {
+                std::string tls_key(tls_iter.key());
+                if (tls_key == "pem") {
+                    if (tls_iter.value()) config.certificateFile = tls_iter.value();
+                } else if (tls_key == "key") {
+                    if (tls_iter.value()) config.privateKeyFile = tls_iter.value();
+                } else if (tls_key == "password") {
+                    if (tls_iter.value()) config.privateKeyPassword = std::string(tls_iter.value());
+                } else {
+                    ogs_warn("unknown key `%s`", tls_key.c_str());
+                }
+            }
+            tls = config;
         } else {
             ogs_warn("unknown key `%s`", sbi_key.c_str());
         }
@@ -866,6 +891,10 @@ void Context::parseUserServAnnSvrConfiguration(const std::string &pc_key, Open5G
 
     auto addresses = get_sock_addrs(AF_UNSPEC, addr, port);
     m_userServAnnAddresses.insert(addresses.begin(), addresses.end());
+    for (const auto &address : addresses) {
+        if (tls) m_userServAnnTls.insert_or_assign(address, *tls);
+        if (advertise) m_userServAnnAdvertise.insert_or_assign(address, *advertise);
+    }
 }
 
 /* The Server response header of the co-located server.
@@ -890,10 +919,19 @@ void Context::startUserServAnnServers() {
     if (m_userServAnnRequestHandler) {
         for (const auto &sa : m_userServAnnAddresses) {
             // new address so create new server
-            auto *svr = new HTTPServer(sa, m_userServAnnRequestHandler);
-            m_userServAnnServers.emplace_back(svr);
-            svr->serverName(userServAnnServerHeader("MBSAF"));
-            ogs_debug("%s", std::format("Co-located MBS AF running at {}", svr->listenAddress()).c_str());
+            const auto tls = m_userServAnnTls.find(sa);
+            std::string error;
+            std::shared_ptr<HTTPServer> server = startUserServAnnServer(
+                    sa, m_userServAnnRequestHandler,
+                    tls != m_userServAnnTls.end() ? std::optional<HTTPServer::TlsConfig>(tls->second) : std::nullopt, error);
+            if (!server) {
+                /* Never cleartext instead: the address stays unserved, and the announced URLs follow the servers that do run. */
+                ogs_error("%s", std::format("Co-located MBS AF at {} is not running: {}", sa, error).c_str());
+                continue;
+            }
+            m_userServAnnServers.emplace_back(server);
+            server->serverName(userServAnnServerHeader("MBSAF"));
+            ogs_debug("%s", std::format("Co-located MBS AF running at {} ({})", server->listenAddress(), server->tlsEnabled() ? "HTTPS" : "HTTP").c_str());
         }
     }
 }
@@ -1169,9 +1207,24 @@ const SockAddr &Context::findUserServAnnServerAddrForRemote(const SockAddr &remo
 std::string Context::userServAnnServerAuthority() const
 {
     for (const auto &svr : m_userServAnnServers) {
+        const auto advertise = m_userServAnnAdvertise.find(svr->listenAddress());
+        if (advertise != m_userServAnnAdvertise.end()) {
+            // A name is written as it is; an IPv6 literal given here is bracketed.
+            const bool bracket = advertise->second.find(':') != std::string::npos && advertise->second.front() != '[';
+            if (bracket) return std::format("[{}]:{}", advertise->second, static_cast<unsigned>(svr->listenAddress().port()));
+            return std::format("{}:{}", advertise->second, static_cast<unsigned>(svr->listenAddress().port()));
+        }
         return std::format("{}", svr->listenAddress());
     }
     return std::string();
+}
+
+bool Context::userServAnnServerTls() const
+{
+    for (const auto &svr : m_userServAnnServers) {
+        return svr->tlsEnabled();
+    }
+    return false;
 }
 
 bool Context::userServiceAnnouncementConfigured()

@@ -63,6 +63,7 @@ libmbsf_dist_sources = files('''
     AnnouncementBundleRequestHandler.cc
     AnnouncementBundleRequestHandler.hh
     AnnouncementBundleUrl.hh
+    UserServAnnServer.hh
     AnnouncementModes.hh
     AssociatedSessId.cc
     AssociatedSessId.hh

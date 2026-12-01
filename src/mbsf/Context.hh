@@ -25,12 +25,14 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 #include "ogs-sbi.h"
 #include "ogs-app.h"
 
+#include <HTTPServer.hh>
 #include <SockAddr.hh>
 
 #include "RefCountedSet.hh"
@@ -141,6 +143,8 @@ public:
     /* The address and port of the first co-located MBS AF server (the one that serves the MBS-5 User Service Description
        retrieval API), as they are written in a URL, or an empty string when there is none. */
     std::string userServAnnServerAuthority() const;
+    /* Whether that server serves HTTPS, so that the URLs the MBSF announces for it are https URLs (TS 26.517 V19.3.0 clause 8.2.1.1). */
+    bool userServAnnServerTls() const;
 
     enum ServerType {
         OPEN5GS_SBI_SERVER,
@@ -282,6 +286,9 @@ private:
 
     std::shared_ptr<reftools::common::httpxpp::HTTPRequestHandler> m_userServAnnRequestHandler;
     std::unordered_set<reftools::common::httpxpp::SockAddr> m_userServAnnAddresses;
+    /* The tls block and the advertised host name of the mbsf.mbsAF.server entry that each address came from. */
+    std::unordered_map<reftools::common::httpxpp::SockAddr, reftools::common::httpxpp::HTTPServer::TlsConfig> m_userServAnnTls;
+    std::unordered_map<reftools::common::httpxpp::SockAddr, std::string> m_userServAnnAdvertise;
     std::list<std::shared_ptr<reftools::common::httpxpp::HTTPServer> > m_userServAnnServers;
 };
 
