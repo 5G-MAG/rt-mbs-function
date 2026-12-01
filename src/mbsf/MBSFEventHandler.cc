@@ -27,7 +27,9 @@
 #include "App.hh"
 #include "MBSMFMBSSession.hh"
 #include "Nmb2Handler.hh"
+#include "LocalEvents.hh"
 #include "Open5GSEvent.hh"
+#include "Open5GSNetworkFunction.hh"
 #include "Open5GSFSM.hh"
 #include "NfServer.hh"
 #include "Open5GSSBIServer.hh"
@@ -50,6 +52,10 @@ void MBSFEventHandler::dispatch(Open5GSFSM &fsm, Open5GSEvent &event)
 {
     // Handle Open5GS FSM events here
 
+    if (event.id() == LocalEvents::RUN_ON_EVENT_THREAD) {
+        Open5GSNetworkFunction::runPostedTask(event);
+        return;
+    }
     if (UserService::processEvent(event)) return;
     if (UserDataIngStatSubsc::processEvent(event)) return;
     if (UserDataIngSession::processEvent(event)) return;

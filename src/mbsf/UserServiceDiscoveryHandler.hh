@@ -18,9 +18,12 @@
  * under the License.
  */
 
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "common.hh"
 #include <HTTPRequestHandler.hh>
@@ -79,13 +82,25 @@ private:
         const std::string &external_service_id,
         const HTTPXPP_NAMESPACE_NAME(HTTPRequest) &request,
         const HTTPXPP_NAMESPACE_NAME(HTTPServer) &server) const;
-    // Builds the User Service Descriptions Bundle Entity (cl.9.2.3.1/9.2.3.2, cl.5.3.1A) for the
-    // given already-filtered set of matching UserServices: a User Service Descriptions document
-    // (cl.5.3.1A) as the root part, plus each matching service's own dependent Session
-    // Description (SDP) files as additional parts. Returns 204 if `matches` is empty (cl.9.2.2.1's
-    // own "may be empty if none match" case).
+    // What one answer takes from the MBSF's model of MBS User Services and Ingest Sessions. The model is read on
+    // the event thread (see discover()), into this plain value; the rest of the answer is built from it on the
+    // HTTP server's thread.
+    struct BundleParts {
+        bool not_found = false;     //!< retrieve(): no service has the identifier (404)
+        bool any_content = false;   //!< a matching Ingest Session has an available announcement bundle; false is 204
+        std::string root;           //!< the User Service Descriptions document (cl.5.3.1A), serialised
+        std::vector<std::pair<std::filesystem::path, std::string> > files; //!< the dependent Session Description files
+    };
+    // Reads the given already-filtered set of matching UserServices into a BundleParts: the User Service
+    // Descriptions document (cl.5.3.1A) and the dependent Session Description (SDP) files of each service.
+    // Event thread only.
+    static BundleParts collectBundle(const std::vector<std::shared_ptr<UserService>> &matches);
+    // Builds the User Service Descriptions Bundle Entity (cl.9.2.3.1/9.2.3.2, cl.5.3.1A) from the parts: the
+    // document as the root part, plus the dependent Session Description files as additional parts. Returns 404
+    // when `parts` says nothing matched a Retrieve, 204 when nothing is ready (cl.9.2.2.1's own "may be empty
+    // if none match" case), and 503 when `parts` is empty because the event thread did not answer in time.
     HTTPXPP_NAMESPACE_NAME(HTTPResponse) buildBundleResponse(
-        const std::vector<std::shared_ptr<UserService>> &matches,
+        const std::optional<BundleParts> &parts,
         const HTTPXPP_NAMESPACE_NAME(HTTPRequest) &request,
         const HTTPXPP_NAMESPACE_NAME(HTTPServer) &server) const;
 };
