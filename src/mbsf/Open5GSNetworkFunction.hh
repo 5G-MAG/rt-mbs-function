@@ -24,6 +24,7 @@
 #include "ogs-proto.h"
 #include "ogs-sbi.h"
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <cstring>
@@ -83,6 +84,15 @@ public:
     Open5GSYamlDocument configFileDocument() const;
 
     int pushEvent(const std::shared_ptr<Open5GSEvent> &event);
+
+    /** Queue a task to be run on the event thread, which runs it with the other events. Returns false when
+     * the task could not be queued (it is then not run). A task still queued when the event thread stops
+     * is dropped without being run. */
+    bool postToEventThread(std::function<void()> task);
+    /** Run a task that postToEventThread() queued; called by the event handler for LocalEvents::RUN_ON_EVENT_THREAD. */
+    static void runPostedTask(Open5GSEvent &event);
+    /** True when called on the event thread. */
+    static bool onEventThread();
 
     bool configureLoggingDomain();
     bool sbiParseConfig(const char *app_section, const char *nrf_section = "nrf", const char *scp_section = "scp");

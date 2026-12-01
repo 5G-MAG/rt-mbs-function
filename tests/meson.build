@@ -116,3 +116,11 @@ test_user_service_ann_paths_exe = executable('test_user_service_ann_paths', 'tes
     dependencies : [libmbsf_dep],
     install : false)
 test('test_user_service_ann_paths', test_user_service_ann_paths_exe, suite: 'unit', timeout: 120, protocol: 'exitcode')
+
+# EventThreadCall, which the MBS-5 handler uses to read the model of MBS User Services on the event thread,
+# see the test's own file comment.
+test_event_thread_call_exe = executable('test_event_thread_call', 'test_event_thread_call.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_event_thread_call', test_event_thread_call_exe, suite: 'unit', timeout: 120, protocol: 'exitcode')

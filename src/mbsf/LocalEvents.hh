@@ -30,7 +30,8 @@ public:
     typedef enum {
         SEND_NOTIFICATION = OGS_MAX_NUM_OF_PROTO_EVENT+1000,
         SEND_USER_DATA_ING_SESS_NOTIFICATION,
-        RELEASE_SUBSCRIPTION_SVC
+        RELEASE_SUBSCRIPTION_SVC,
+        RUN_ON_EVENT_THREAD     //!< a task for the event thread, see Open5GSNetworkFunction::postToEventThread()
     } LocalEventIds;
 
     static const char *getEventName(Open5GSEvent &event) {
@@ -38,6 +39,7 @@ public:
         if (event.id() == SEND_NOTIFICATION) return "SEND_NOTIFICATION";
         if (event.id() == SEND_USER_DATA_ING_SESS_NOTIFICATION) return "SEND_USER_DATA_ING_SESS_NOTIFICATION";
         if (event.id() == RELEASE_SUBSCRIPTION_SVC) return "RELEASE_SUBSCRIPTION_SVC";
+        if (event.id() == RUN_ON_EVENT_THREAD) return "RUN_ON_EVENT_THREAD";
         return "Unknown event";
     };
 };

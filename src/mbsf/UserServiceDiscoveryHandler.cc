@@ -17,6 +17,7 @@
  */
 
 #include <cctype>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
@@ -33,6 +34,8 @@
 #include "App.hh"
 #include "Context.hh"
 #include "ConditionalRequest.hh"
+#include "EventThreadCall.hh"
+#include "Open5GSNetworkFunction.hh"
 #include "UserServiceDiscoveryHttp.hh"
 #include "MultipartMime.hh"
 #include "UserDataIngSession.hh"
@@ -80,6 +83,21 @@ std::string PercentDecode(const std::string &value)
     return result;
 }
 
+// The MBS-5 handler runs on the HTTP server's own thread. The MBS User Services and Ingest Sessions it reads are
+// created, changed and deleted on the Open5GS event thread, so the reads are made there (EventThreadCall.hh): no
+// container and no attribute is walked on one thread while the other changes it. The wait is bounded so that a
+// stopped or overloaded event thread costs a client a 503 and not a hung connection.
+constexpr std::chrono::seconds kEventThreadWait(10);
+
+template <typename R>
+std::optional<R> onEventThread(std::function<R()> fn)
+{
+    if (Open5GSNetworkFunction::onEventThread()) return fn();
+    return EventThreadCall::run<R>(
+        [](std::function<void()> task) { return App::self().ogsApp()->postToEventThread(std::move(task)); },
+        std::move(fn), std::chrono::duration_cast<std::chrono::milliseconds>(kEventThreadWait));
+}
+
 }  // namespace
 
 HTTPResponse UserServiceDiscoveryHandler::doRequest(const HTTPRequest &request, const HTTPServer &server)
@@ -124,17 +142,20 @@ HTTPResponse UserServiceDiscoveryHandler::discover(const std::optional<std::stri
                                                     const HTTPRequest &request,
                                                     const HTTPServer &server) const
 {
-    std::vector<std::shared_ptr<UserService>> matches;
-    for (const auto &[id, svc] : App::self().context()->UserServices) {
-        if (!svc) continue;
-        // TS 26.517 V19.3.0 clause 9.2.1: this API serves a service whose Service announcement modes
-        // indicate that it is advertised at MBS-5. A service provisioned only for another path is not.
-        if (!svc->isServiceAnnModeViaMbs5()) continue;
-        if (service_class.has_value() && svc->serviceClass() != *service_class) continue;
-        if (profile.has_value() && !hasConformanceProfile(svc, *profile)) continue;
-        matches.push_back(svc);
-    }
-    return buildBundleResponse(matches, request, server);
+    auto parts = onEventThread<BundleParts>([&]() {
+        std::vector<std::shared_ptr<UserService>> matches;
+        for (const auto &[id, svc] : App::self().context()->UserServices) {
+            if (!svc) continue;
+            // TS 26.517 V19.3.0 clause 9.2.1: this API serves a service whose Service announcement modes
+            // indicate that it is advertised at MBS-5. A service provisioned only for another path is not.
+            if (!svc->isServiceAnnModeViaMbs5()) continue;
+            if (service_class.has_value() && svc->serviceClass() != *service_class) continue;
+            if (profile.has_value() && !hasConformanceProfile(svc, *profile)) continue;
+            matches.push_back(svc);
+        }
+        return collectBundle(matches);
+    });
+    return buildBundleResponse(parts, request, server);
 }
 
 bool UserServiceDiscoveryHandler::hasConformanceProfile(const std::shared_ptr<UserService> &svc, const std::string &profile)
@@ -158,41 +179,30 @@ bool UserServiceDiscoveryHandler::hasConformanceProfile(const std::shared_ptr<Us
 HTTPResponse UserServiceDiscoveryHandler::retrieve(const std::string &external_service_id,
                                                    const HTTPRequest &request, const HTTPServer &server) const
 {
-    std::vector<std::shared_ptr<UserService>> matches;
-    for (const auto &[id, svc] : App::self().context()->UserServices) {
-        if (!svc) continue;
-        if (!svc->isServiceAnnModeViaMbs5()) continue;  // see discover()
-        for (const auto &sid : svc->serviceIds()) {
-            if (sid.has_value() && sid.value() == external_service_id) {
-                matches.push_back(svc);
-                break;
+    auto parts = onEventThread<BundleParts>([&]() {
+        std::vector<std::shared_ptr<UserService>> matches;
+        for (const auto &[id, svc] : App::self().context()->UserServices) {
+            if (!svc) continue;
+            if (!svc->isServiceAnnModeViaMbs5()) continue;  // see discover()
+            for (const auto &sid : svc->serviceIds()) {
+                if (sid.has_value() && sid.value() == external_service_id) {
+                    matches.push_back(svc);
+                    break;
+                }
             }
+            if (!matches.empty()) break;  // externalServiceId is unique per cl.9.2.2 table 9.2.2-1
         }
-        if (!matches.empty()) break;  // externalServiceId is unique per cl.9.2.2 table 9.2.2-1
-    }
-    if (matches.empty()) {
-        // cl.9.2.2 table 9.2.2-1: "Otherwise, a suitable HTTP error response code is returned."
-        return server.makeResponse().statusCode(404);
-    }
-    return buildBundleResponse(matches, request, server);
+        if (matches.empty()) return BundleParts{.not_found = true};
+        return collectBundle(matches);
+    });
+    return buildBundleResponse(parts, request, server);
 }
 
-HTTPResponse UserServiceDiscoveryHandler::buildBundleResponse(
-    const std::vector<std::shared_ptr<UserService>> &matches, const HTTPRequest &request,
-    const HTTPServer &server) const
+UserServiceDiscoveryHandler::BundleParts UserServiceDiscoveryHandler::collectBundle(
+    const std::vector<std::shared_ptr<UserService>> &matches)
 {
-    // cl.9.2.2 table 9.2.2-1 (Discover): "...which may be empty if none match all of the
-    // criteria" -- cl.9.2.3's own response table (the OpenAPI schema) makes this the 204 case.
-    if (matches.empty()) {
-        return server.makeResponse().statusCode(204);
-    }
-
+    BundleParts parts;
     UserServiceDescriptions descriptions;
-    MultipartMime bundle(MultipartMime::RELATED, USER_SERVICE_DESCRIPTIONS_MEDIA_TYPE);
-    bool any_content = false;
-    // Collected during the pass below, attached to `bundle` only afterward -- see the comment
-    // at the bottom of this function for why the root part must be added first.
-    std::vector<std::pair<std::filesystem::path, std::string>> pending_files;
 
     for (const auto &svc : matches) {
         // A UserService may have more than one active Ingest Session (e.g. more than one
@@ -207,7 +217,7 @@ HTTPResponse UserServiceDiscoveryHandler::buildBundleResponse(
             if (!user_service_desc || !user_service_desc->userServiceDescription()) continue;
 
             descriptions.addUserServiceDescriptions(user_service_desc->userServiceDescription());
-            any_content = true;
+            parts.any_content = true;
 
             // Attach this session's own dependent Session Description (SDP) file(s) --
             // everything getUserServiceAnnBundleFilesList() lists except announcement.json
@@ -219,18 +229,43 @@ HTTPResponse UserServiceDiscoveryHandler::buildBundleResponse(
                 std::filesystem::path(App::self().context()->userServiceAnnDocRoot()) / session->userDataIngSessionId();
             for (const auto &filename : session->getUserServiceAnnBundleFilesList()) {
                 if (filename == "announcement.json") continue;
-                pending_files.emplace_back(session_dir, filename);
+                parts.files.emplace_back(session_dir, filename);
             }
             break;
         }
     }
 
-    if (!any_content) {
+    if (parts.any_content) {
+        CJson root_json = descriptions.toJSON(false);
+        parts.root = root_json.serialise();
+    }
+    return parts;
+}
+
+HTTPResponse UserServiceDiscoveryHandler::buildBundleResponse(
+    const std::optional<BundleParts> &collected, const HTTPRequest &request,
+    const HTTPServer &server) const
+{
+    if (!collected) {
+        // The event thread did not answer in time; this is not a statement about the services.
+        return server.makeResponse().statusCode(503);
+    }
+    const BundleParts &parts = *collected;
+    if (parts.not_found) {
+        // cl.9.2.2 table 9.2.2-1: "Otherwise, a suitable HTTP error response code is returned."
+        return server.makeResponse().statusCode(404);
+    }
+    // cl.9.2.2 table 9.2.2-1 (Discover): "...which may be empty if none match all of the
+    // criteria" -- cl.9.2.3's own response table (the OpenAPI schema) makes this the 204 case.
+    if (!parts.any_content) {
         // Every match had no available announcement bundle yet (e.g. still being generated) --
         // honestly report "no matches ready", not a fabricated empty UserServiceDescriptions.
         return server.makeResponse().statusCode(204);
     }
 
+    MultipartMime bundle(MultipartMime::RELATED, USER_SERVICE_DESCRIPTIONS_MEDIA_TYPE);
+    const auto &pending_files = parts.files;
+    std::vector<char> root_body(parts.root.begin(), parts.root.end());
     // The root part is added to `bundle` before any dependent part. RFC 2387 clause 3.1: "the
     // Content-Type field for the 'multipart/related' type contains ... optionally, a 'start'
     // parameter ... In the absence of the start parameter, ... the first body part [is] the root".
@@ -238,9 +273,6 @@ HTTPResponse UserServiceDiscoveryHandler::buildBundleResponse(
     // order is load-bearing: adding the dependent SDP files first would produce a bundle that parses
     // but names the wrong root. Hence two passes rather than one, whatever the number of matches or
     // sessions.
-    CJson root_json = descriptions.toJSON(false);
-    std::string root_str = root_json.serialise();
-    std::vector<char> root_body(root_str.begin(), root_str.end());
     // cl.5.3.1A / clause E.2.1: MIME media type for a UserServiceDescriptions document.
     bundle.addPart(root_body, {{"Content-Type", USER_SERVICE_DESCRIPTIONS_MIME_TYPE}});
 

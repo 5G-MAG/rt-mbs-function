@@ -87,6 +87,7 @@ libmbsf_dist_sources = files('''
     DistributionSessionNotificationEvent.cc
     DistributionSessionNotificationEvent.hh
     EventHandler.hh
+    EventThreadCall.hh
     ExternalServiceArea.cc
     ExternalServiceArea.hh
     GeographicalArea.cc

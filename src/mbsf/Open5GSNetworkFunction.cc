@@ -39,6 +39,7 @@
 #include "App.hh"
 #include "MBSFNetworkFunction.hh"
 #include "MBSFEventHandler.hh"
+#include "LocalEvents.hh"
 #include "Open5GSEvent.hh"
 #include "Open5GSSockAddr.hh"
 #include "Open5GSTimer.hh"
@@ -338,10 +339,45 @@ void Open5GSNetworkFunction::stopEventHandler()
 }
 
 
+namespace {
+thread_local bool g_onEventThread = false;
+}
+
+bool Open5GSNetworkFunction::onEventThread()
+{
+    return g_onEventThread;
+}
+
+bool Open5GSNetworkFunction::postToEventThread(std::function<void()> task)
+{
+    ogs_event_t *e = ogs_event_new(LocalEvents::RUN_ON_EVENT_THREAD);
+    if (!e) {
+        ogs_error("Unable to allocate an event for a task for the event thread");
+        return false;
+    }
+    e->sbi.data = new std::function<void()>(std::move(task));
+    if (ogs_queue_push(ogs_app()->queue, e) != OGS_OK) {
+        ogs_error("OGS Queue Push failed for a task for the event thread");
+        delete static_cast<std::function<void()>*>(e->sbi.data);
+        ogs_event_free(e);
+        return false;
+    }
+    return true;
+}
+
+void Open5GSNetworkFunction::runPostedTask(Open5GSEvent &event)
+{
+    std::unique_ptr<std::function<void()> > task(static_cast<std::function<void()>*>(event.sbiData()));
+    event.setSbiData(nullptr);
+    if (task && *task) (*task)();
+}
+
 void Open5GSNetworkFunction::eventThread(void *data)
 {
     ogs_fsm_t fsm;
     int rv;
+
+    g_onEventThread = true;
 
     ogs_fsm_init(&fsm, reinterpret_cast<void*>(Open5GSNetworkFunction::stateInitial),
                        reinterpret_cast<void*>(Open5GSNetworkFunction::stateFinal),
