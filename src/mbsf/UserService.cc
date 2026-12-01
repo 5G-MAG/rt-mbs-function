@@ -96,6 +96,7 @@ UserService::UserService(CJson &json, bool as_request)
     ,m_postDeleteEvent(nullptr)
 {
     validate_serv_name_descs(m_MBSUserService);
+    refreshServAnnPaths();
 
     ogs_uuid_t uuid;
 
@@ -200,6 +201,7 @@ void UserService::update(CJson &json, bool as_request)
     }
     validate_serv_name_descs(new_service);
     m_MBSUserService = std::move(new_service);
+    refreshServAnnPaths();
 }
 
 
@@ -245,6 +247,7 @@ void UserService::modify(CJson &json, bool as_request)
     if (patch.getExtServiceIds().has_value()) m_MBSUserService->setExtServiceIds(patch.getExtServiceIds().value());
     if (patch.getServClass().has_value()) m_MBSUserService->setServClass(patch.getServClass().value());
     if (patch.getServAnnModes().has_value()) m_MBSUserService->setServAnnModes(patch.getServAnnModes().value());
+    refreshServAnnPaths();  // before the validation below, which may throw with the patch already applied
     if (patch.getServNameDescs().has_value()) m_MBSUserService->setServNameDescs(patch.getServNameDescs().value());
     if (patch.getMainServLang().has_value()) m_MBSUserService->setMainServLang(patch.getMainServLang().value());
 
@@ -982,6 +985,7 @@ void UserService::addUserDataIngSession(const std::shared_ptr<UserDataIngSession
     }
     std::shared_ptr<UserDataIngSession> map_session(session);
     std::lock_guard<std::recursive_mutex> lock(*m_userDataIngSessMutex);
+    map_session->onAnnouncementChannel(m_viaDistributionSession);
     m_userDataIngSessions.insert(std::make_pair<std::string, std::shared_ptr<UserDataIngSession> >(std::string(map_session->userDataIngSessionId()), std::move(map_session)));
     /* The MBS Session IDs of the session's Distribution Sessions are not registered here. Each is registered
        by UserDataIngSession::addToDistributionSessionInfos() when its Distribution Session is built, and
@@ -1105,16 +1109,24 @@ bool UserService::checkAndSetUserServiceAnnouncementChannel(const fiveg_mag_reft
     return true;
 }
 
-bool UserService::requiresUserServiceAnnouncement()
+void UserService::refreshServAnnPaths()
 {
-    if(!m_MBSUserService) return false;
-    return servAnnPaths(m_MBSUserService->getServAnnModes()).distributionSession;
-}
+    const ServAnnPaths paths = m_MBSUserService ? servAnnPaths(m_MBSUserService->getServAnnModes()) : ServAnnPaths{};
+    m_viaMbs5 = paths.mbs5;
+    m_viaDistributionSession = paths.distributionSession;
 
-bool UserService::isServiceAnnModeViaMbs5()
-{
-    if(!m_MBSUserService) return false;
-    return servAnnPaths(m_MBSUserService->getServAnnModes()).mbs5;
+    for (const auto &session : userDataIngSessions()) {
+        if (!session) continue;
+        const bool was_on_channel = session->isOnAnnouncementChannel();
+        session->onAnnouncementChannel(paths.distributionSession);
+        /* A session that moves onto the channel is owed the USER_SER_AD report it was held back from while it
+           was off it. The report is made by the notification pass, and nothing else drives one now. Without
+           a carousel object there is nothing to report yet, and the pass would only mark the report as made:
+           userServiceAnnBundled() drives it when it builds the object, by when the session is on the channel. */
+        if (!was_on_channel && paths.distributionSession && session->getCarouselObject()) {
+            session->pushNotificationsEvent();
+        }
+    }
 }
 
 bool UserService::requiresUserServiceAnnouncementBundle()
