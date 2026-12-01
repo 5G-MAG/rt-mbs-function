@@ -38,7 +38,9 @@
 
 #include <DocrootHTTPRequestHandler.hh>
 #include <HTTPServer.hh>
+#include <fstream>
 #include "UserServAnnServer.hh"
+#include "Curl.hh"
 #include <PathDelegatorHTTPRequestHandler.hh>
 #include <SockAddr.hh>
 
@@ -263,6 +265,13 @@ bool Context::parseConfig()
                 } else if (mbsf_key == "actPeriodGoToEstablishedState") {
                      std::string act_period_established_state_dur(mbsf_iter.value());
                      actPeriodEstablishedStateDuration = std::stoll( act_period_established_state_dur);
+                } else if (mbsf_key == "tlsCaFile") {
+                    const std::string ca_file(mbsf_iter.value() ? mbsf_iter.value() : "");
+                    /* A file that cannot be read is refused at start, rather than showing as every HTTPS request failing its handshake. */
+                    if (!ca_file.empty() && !std::ifstream(ca_file).good()) {
+                        throw std::runtime_error(std::format("mbsf.tlsCaFile \"{}\" cannot be read", ca_file));
+                    }
+                    Curl::setCaFile(ca_file);
                 } else if (mbsf_key == "maxRequestBodySize") {
                     std::string max_request_body_size(mbsf_iter.value());
                     size_t idx = 0;

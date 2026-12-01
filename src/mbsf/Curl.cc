@@ -14,6 +14,7 @@
 #include <chrono>
 #include <iostream>
 #include <map>
+#include <mutex>
 
 #include "ogs-app.h"
 #include "ogs-sbi.h" // include before "common.hh" to ensure correct logging domain
@@ -70,6 +71,33 @@ Curl::Curl()
     m_curl = curl_easy_init();
 }
 
+namespace {
+std::mutex &caFileMutex() { static std::mutex mutex; return mutex; }
+std::string &caFileRef() { static std::string path; return path; }
+// The handle is reused, so an emptied setting has to be set back to libcurl's default, which a null does.
+void applyCaFile(CURL *curl)
+{
+    std::string ca_file;
+    {
+        std::lock_guard<std::mutex> lock(caFileMutex());
+        ca_file = caFileRef();
+    }
+    curl_easy_setopt(curl, CURLOPT_CAINFO, ca_file.empty() ? nullptr : ca_file.c_str());
+}
+}  // namespace
+
+void Curl::setCaFile(const std::string &path)
+{
+    std::lock_guard<std::mutex> lock(caFileMutex());
+    caFileRef() = path;
+}
+
+std::string Curl::caFile()
+{
+    std::lock_guard<std::mutex> lock(caFileMutex());
+    return caFileRef();
+}
+
 Curl::~Curl() {
     if (m_curl) {
         curl_easy_cleanup(m_curl);
@@ -81,6 +109,7 @@ long Curl::__post(const std::string& url, std::chrono::milliseconds timeout, con
     if(!m_curl) return -2;
 
     curl_easy_setopt(m_curl, CURLOPT_URL, url.c_str());
+    applyCaFile(m_curl);
     curl_easy_setopt(m_curl, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_2);
     curl_easy_setopt(m_curl, CURLOPT_CONNECTTIMEOUT_MS, 500l);
     curl_easy_setopt(m_curl, CURLOPT_TIMEOUT_MS, timeout.count());
@@ -150,6 +179,7 @@ long Curl::__get(const std::string& url, std::chrono::milliseconds timeout, cons
 
     if (m_curl) {
         curl_easy_setopt(m_curl, CURLOPT_URL, url.c_str());
+        applyCaFile(m_curl);
         curl_easy_setopt(m_curl, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_2);
         curl_easy_setopt(m_curl, CURLOPT_CONNECTTIMEOUT_MS, 500l);
         curl_easy_setopt(m_curl, CURLOPT_TIMEOUT_MS, timeout.count());

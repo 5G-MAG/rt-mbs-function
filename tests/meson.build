@@ -178,6 +178,13 @@ test_user_serv_ann_server_exe = executable('test_user_serv_ann_server', 'test_us
     install : false)
 test('test_user_serv_ann_server', test_user_serv_ann_server_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# Curl::setCaFile(): the certificates that the MBSF verifies the HTTPS servers it calls against, see the test's own file comment.
+test_curl_tls_exe = executable('test_curl_tls', 'test_curl_tls.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_curl_tls', test_curl_tls_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
 # Which announcement modes need the bundle written, and which services are for the application provider only, see the test's own file comment.
 test_announcement_modes_exe = executable('test_announcement_modes', 'test_announcement_modes.cc',
     include_directories : [libmbsf_libinc, libinc],

@@ -48,6 +48,12 @@ public:
 
     Curl &setUserAgent(const std::string &user_agent);
 
+    /** The PEM file of the certificates that every HTTPS request of this process is verified against, in place of libcurl's default bundle file
+     * (CURLOPT_CAINFO); empty for libcurl's defaults. TS 26.517 V19.3.0 clause 8.2.1.1: "TLS [24] shall be supported on these interfaces": the MBSTF
+     * endpoint that the MBSF pushes object manifests into (Nmb2) is served with a certificate of the deployment. */
+    static void setCaFile(const std::string &path);
+    static std::string caFile();
+
 private:
     long __get(const std::string& url, std::chrono::milliseconds timeout, const std::map<std::string,std::string> &request_headers);
     long __post(const std::string& url, std::chrono::milliseconds timeout, const std::optional<std::string> &content, const std::map<std::string, std::string> &request_headers);
