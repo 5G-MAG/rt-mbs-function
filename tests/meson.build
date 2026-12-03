@@ -178,6 +178,14 @@ test_user_serv_ann_server_exe = executable('test_user_serv_ann_server', 'test_us
     install : false)
 test('test_user_serv_ann_server', test_user_serv_ann_server_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# Context::userServAnnObjectLocatorForRemote(): the MBS-11 object locator names one server of the co-located MBS AF, with the scheme that this server
+# serves, when the servers of mbsf.mbsaf.server differ in scheme, see the test's own file comment. Exit code 77 (skipped) without IPv6 on the loopback.
+test_user_serv_ann_locator_exe = executable('test_user_serv_ann_locator', 'test_user_serv_ann_locator.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_user_serv_ann_locator', test_user_serv_ann_locator_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
 # Curl::setCaFile(): the certificates that the MBSF verifies the HTTPS servers it calls against, see the test's own file comment.
 test_curl_tls_exe = executable('test_curl_tls', 'test_curl_tls.cc',
     include_directories : [libmbsf_libinc, libinc],

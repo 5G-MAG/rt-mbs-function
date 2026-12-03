@@ -60,8 +60,10 @@ class UserService;
 class UserServiceAnnChannel;
 class UserDataIngStatSubsc;
 class UniqueMbsSessionId;
+struct ContextTestAccess;
 
 class Context {
+    friend struct ContextTestAccess; /* lets tests/test_user_serv_ann_locator.cc put started servers in, in place of a whole configuration */
 public:
     Context();
     Context(Context &&other) = delete;
@@ -139,11 +141,18 @@ public:
     std::optional<int32_t > repetitionInterval() const { return userServiceAnnouncement.announcementRepetitionTime;};
     std::optional<int32_t > keepUpdated() const { return userServiceAnnouncement.keepUpdatedInterval;};
     const std::shared_ptr<UserServiceAnnChannel> &userServiceAnnouncementChannel() const;
-    const reftools::common::httpxpp::SockAddr &findUserServAnnServerAddrForRemote(const reftools::common::httpxpp::SockAddr &remote_addr) const;
+    /* The server of the co-located MBS AF that a receiver at remote_addr can reach (the first one whose address is on the network
+       interface that the route to remote_addr leaves by). Throws std::out_of_range when there is none. */
+    const std::shared_ptr<reftools::common::httpxpp::HTTPServer> &findUserServAnnServerForRemote(const reftools::common::httpxpp::SockAddr &remote_addr) const;
+    /* The MBS-11 object locator of an Ingest Session's announcement bundle for a receiver at remote_addr. The scheme, the address and
+       the port are all those of the one server that findUserServAnnServerForRemote() gives: a server that serves HTTP is never named
+       by an https URL, nor one that serves HTTPS by an http URL. Throws std::out_of_range when no server can be reached. */
+    std::string userServAnnObjectLocatorForRemote(const reftools::common::httpxpp::SockAddr &remote_addr, const std::string &ingest_session_id) const;
     /* The address and port of the first co-located MBS AF server (the one that serves the MBS-5 User Service Description
        retrieval API), as they are written in a URL, or an empty string when there is none. */
     std::string userServAnnServerAuthority() const;
-    /* Whether that server serves HTTPS, so that the URLs the MBSF announces for it are https URLs (TS 26.517 V19.3.0 clause 8.2.1.1). */
+    /* Whether that first server serves HTTPS, so that the MBS-1 and MBS-5 URLs the MBSF announces for it are https URLs (TS 26.517 V19.3.0
+       clause 8.2.1.1). */
     bool userServAnnServerTls() const;
 
     enum ServerType {

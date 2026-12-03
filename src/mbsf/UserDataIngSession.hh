@@ -514,7 +514,7 @@ private:
     void _changeDistSessionState();
     UserDataIngSession &setUserServiceAnnBundler();
     void populateCarouselObject(const std::shared_ptr<Open5GSSBINFInstance> &nf_instance);
-    void populateObjectCarousel(const std::string &user_serv_ann_server_addr);
+    void populateObjectCarousel(const std::string &object_locator);
 
     static std::recursive_mutex s_registry_mutex;
     static std::map<ogs_sbi_xact_t*, std::shared_ptr<UserDataIngDistSessId>> s_xactRegistry;

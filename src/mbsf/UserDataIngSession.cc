@@ -4797,8 +4797,7 @@ void UserDataIngSession::populateCarouselObject(const std::shared_ptr<Open5GSSBI
                 ogs_sockaddr_t *addr_v6 = addrs_v6[i];
                 reftools::common::httpxpp::SockAddr remote_mbstf_sock_addr(addr_v6->sa);
                 try {
-                    const reftools::common::httpxpp::SockAddr &svr_sock_addr =  App::self().context()->findUserServAnnServerAddrForRemote(remote_mbstf_sock_addr);
-                    populateObjectCarousel(std::format("{}", svr_sock_addr));
+                    populateObjectCarousel(App::self().context()->userServAnnObjectLocatorForRemote(remote_mbstf_sock_addr, m_UserDataIngSessionId));
                     return;
                 } catch (std::out_of_range &ex) {
                     // go onto next address if we couldn't find a server port that will serve the NF address
@@ -4815,8 +4814,7 @@ void UserDataIngSession::populateCarouselObject(const std::shared_ptr<Open5GSSBI
                 ogs_sockaddr_t *addr = addrs[i];
                 reftools::common::httpxpp::SockAddr remote_mbstf_sock_addr(addr->sa);
                 try {
-                    const reftools::common::httpxpp::SockAddr &svr_sock_addr = App::self().context()->findUserServAnnServerAddrForRemote(remote_mbstf_sock_addr);
-                    populateObjectCarousel(std::format("{}", svr_sock_addr));
+                    populateObjectCarousel(App::self().context()->userServAnnObjectLocatorForRemote(remote_mbstf_sock_addr, m_UserDataIngSessionId));
                     return;
                 } catch (std::out_of_range &ex) {
                     // go onto next address if we couldn't find a server port that will serve the NF address
@@ -4826,11 +4824,10 @@ void UserDataIngSession::populateCarouselObject(const std::shared_ptr<Open5GSSBI
     }
 }
 
-void UserDataIngSession::populateObjectCarousel(const std::string &user_serv_ann_server_addr)
+void UserDataIngSession::populateObjectCarousel(const std::string &object_locator)
 {
-    if (user_serv_ann_server_addr.empty()) return;
+    if (object_locator.empty()) return;
 
-    std::string object_locator = bundleurl::objectLocator(user_serv_ann_server_addr, m_UserDataIngSessionId, App::self().context()->userServAnnServerTls());
     std::shared_ptr<CarouselObject> object(new CarouselObject(object_locator, App::self().context()->repetitionInterval(),
                                                                App::self().context()->keepUpdated()));
     setCarouselObject(object);

@@ -1195,7 +1195,7 @@ void Context::setUserServiceAnnouncementChannel()
     m_userServiceAnnChannel.reset(new UserServiceAnnChannel());
 }
 
-const SockAddr &Context::findUserServAnnServerAddrForRemote(const SockAddr &remote_addr) const
+const std::shared_ptr<HTTPServer> &Context::findUserServAnnServerForRemote(const SockAddr &remote_addr) const
 {
     Socket s(remote_addr.family(), SOCK_DGRAM, 0);
     s.connect(remote_addr);
@@ -1207,10 +1207,16 @@ const SockAddr &Context::findUserServAnnServerAddrForRemote(const SockAddr &remo
 
     for (auto &svr : m_userServAnnServers) {
         auto &svr_addr = svr->listenAddress();
-        if (net_ifc.networkContains(svr_addr)) return svr_addr;
+        if (net_ifc.networkContains(svr_addr)) return svr;
     }
 
     throw std::out_of_range(std::format("Could not find server address that can talk to {}", remote_addr));
+}
+
+std::string Context::userServAnnObjectLocatorForRemote(const SockAddr &remote_addr, const std::string &ingest_session_id) const
+{
+    const std::shared_ptr<HTTPServer> &svr = findUserServAnnServerForRemote(remote_addr);
+    return bundleurl::objectLocator(std::format("{}", svr->listenAddress()), ingest_session_id, svr->tlsEnabled());
 }
 
 std::string Context::userServAnnServerAuthority() const

@@ -110,7 +110,8 @@ mbsaf:
 #   key, "password" the password of the key if it is encrypted. Files that cannot be used (missing, empty, a key that is not the
 #   certificate's) leave that address unserved with an error; it never falls back to cleartext. The URLs announced for the first server
 #   are then https URLs, with the address of the entry as their host unless "advertise" gives a name, which has to be one that the
-#   certificate carries. The MBSTF and the clients have to trust the certificate.
+#   certificate carries. The object locator that the MBSTF is given (MBS-11) names the server that the MBSTF reaches, with that
+#   entry's address, port and scheme, so entries of different schemes can be mixed. The MBSTF and the clients have to trust the certificate.
 #    - addr: 127.0.0.67
 #      port: 8443
 #      advertise: mbsf.example.org
