@@ -60,6 +60,7 @@ Curl::Curl()
     ,m_permanentRedirectUrl()
     ,m_cacheControlMaxAge(0)
     ,m_age(0)
+    ,m_errorBuffer()
 {
     // Ensure curl_global_init is called only once
     static std::once_flag init_flag;
@@ -83,6 +84,15 @@ void applyCaFile(CURL *curl)
         ca_file = caFileRef();
     }
     curl_easy_setopt(curl, CURLOPT_CAINFO, ca_file.empty() ? nullptr : ca_file.c_str());
+}
+
+/* What libcurl says of a failed request: the text of the result code and, when libcurl wrote one, the detail that it gives for it, which is what tells
+   a certificate that an authority did not sign from one that carries another name, or one that has expired, for the result code of all three is the same. */
+std::string failureText(CURLcode res, const char *detail)
+{
+    std::string text(curl_easy_strerror(res));
+    if (detail && *detail && text != detail) text += std::format(" ({})", detail);
+    return text;
 }
 }  // namespace
 
@@ -110,6 +120,8 @@ long Curl::__post(const std::string& url, std::chrono::milliseconds timeout, con
 
     curl_easy_setopt(m_curl, CURLOPT_URL, url.c_str());
     applyCaFile(m_curl);
+    m_errorBuffer[0] = '\0';
+    curl_easy_setopt(m_curl, CURLOPT_ERRORBUFFER, m_errorBuffer);
     curl_easy_setopt(m_curl, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_2);
     curl_easy_setopt(m_curl, CURLOPT_CONNECTTIMEOUT_MS, 500l);
     curl_easy_setopt(m_curl, CURLOPT_TIMEOUT_MS, timeout.count());
@@ -153,7 +165,7 @@ long Curl::__post(const std::string& url, std::chrono::milliseconds timeout, con
     } else if (res == CURLE_OPERATION_TIMEDOUT) {
             return -1; // Indicate timeout
     } else {
-            ogs_error("curl_easy_perform() [POST %s] failed: %s", url.c_str(), curl_easy_strerror(res));
+            ogs_error("curl_easy_perform() [POST %s] failed: %s", url.c_str(), failureText(res, m_errorBuffer).c_str());
             return -2; // Indicate other error
     }
     return -2;
@@ -180,6 +192,8 @@ long Curl::__get(const std::string& url, std::chrono::milliseconds timeout, cons
     if (m_curl) {
         curl_easy_setopt(m_curl, CURLOPT_URL, url.c_str());
         applyCaFile(m_curl);
+        m_errorBuffer[0] = '\0';
+        curl_easy_setopt(m_curl, CURLOPT_ERRORBUFFER, m_errorBuffer);
         curl_easy_setopt(m_curl, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_2);
         curl_easy_setopt(m_curl, CURLOPT_CONNECTTIMEOUT_MS, 500l);
         curl_easy_setopt(m_curl, CURLOPT_TIMEOUT_MS, timeout.count());
@@ -257,7 +271,7 @@ long Curl::__get(const std::string& url, std::chrono::milliseconds timeout, cons
         } else if (res == CURLE_OPERATION_TIMEDOUT) {
             return -1; // Indicate timeout
         } else {
-            ogs_error("curl_easy_perform() [GET %s] failed: %s", url.c_str(), curl_easy_strerror(res));
+            ogs_error("curl_easy_perform() [GET %s] failed: %s", url.c_str(), failureText(res, m_errorBuffer).c_str());
             return -2; // Indicate other error
         }
     }

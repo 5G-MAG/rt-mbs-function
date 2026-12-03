@@ -14,7 +14,10 @@
  * push endpoint (Nmb2), and the certificates that an HTTPS server is verified against are the ones that the setting names (TS 26.517 V19.3.0
  * clause 8.2.1.1: "TLS [24] shall be supported on these interfaces"). The HTTPS server of rt-common-shared, started with a certificate that
  * exists for this test alone, stands in for the MBSTF. The same Curl object makes every request, since the MBSF reuses its handles: a setting
- * that is changed or cleared has to take effect on the next one, for a GET and for a POST. */
+ * that is changed or cleared has to take effect on the next one, for a GET and for a POST.
+ *
+ * A request that fails says why in the log: the text of libcurl's result and the detail that it writes for it, which for a certificate that an
+ * authority did not sign names the certificate failure, where the result code alone is the same for every certificate that is refused. */
 
 #include <unistd.h>
 
@@ -22,6 +25,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -116,6 +120,30 @@ bool answeredPost(Curl &curl, const std::string &url)
     return n >= 0 && curl.getResponseCode() == 200;
 }
 
+/* Everything that \p fn writes to standard output and standard error, which is where the log of a test process goes. */
+std::string capturedLog(const std::function<void()> &fn)
+{
+    std::fflush(stdout);
+    std::fflush(stderr);
+    char name[] = "/tmp/mbsf-curllog-XXXXXX";
+    const int fd = mkstemp(name);
+    const int saved_out = dup(1), saved_err = dup(2);
+    dup2(fd, 1);
+    dup2(fd, 2);
+    fn();
+    std::fflush(stdout);
+    std::fflush(stderr);
+    dup2(saved_out, 1);
+    dup2(saved_err, 2);
+    close(saved_out);
+    close(saved_err);
+    close(fd);
+    std::ifstream in(name, std::ios::binary);
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    ::unlink(name);
+    return text;
+}
+
 } // namespace
 
 int main()
@@ -155,6 +183,20 @@ int main()
     check(answeredPost(curl, url), "and with the right one again a POST is answered");
     Curl::setCaFile("");
     check(!answeredGet(curl, url) && !answeredPost(curl, url), "clearing the setting puts libcurl's default back on the reused handle, which refuses the server again");
+
+    /* What the log says of a refused certificate: the text of libcurl's result and the detail that it writes for it. */
+    Curl::setCaFile(untrusted);
+    const std::string refused_get = capturedLog([&]() { curl.get(url, std::chrono::seconds(5)); });
+    check(refused_get.find("curl_easy_perform() [GET " + url + "] failed:") != std::string::npos, "a GET that fails is logged with its URL and libcurl's text");
+    check(refused_get.find("SSL certificate") != std::string::npos, "and the log names the certificate failure that libcurl found, with another certificate in the trust file");
+    const std::string refused_post = capturedLog([&]() { curl.post(url, std::chrono::seconds(5), std::string("{}"), std::string("application/json")); });
+    check(refused_post.find("curl_easy_perform() [POST " + url + "] failed:") != std::string::npos && refused_post.find("SSL certificate") != std::string::npos,
+          "and so is a POST");
+    Curl::setCaFile(cert);
+    bool answered_with_log_captured = false;
+    const std::string accepted = capturedLog([&]() { answered_with_log_captured = answeredGet(curl, url) && answeredPost(curl, url); });
+    check(answered_with_log_captured, "the right certificate is answered, GET and POST, with the log captured");
+    check(accepted.find("failed") == std::string::npos && accepted.find("ERROR") == std::string::npos, "and a request that succeeds writes no error to the log");
 
     server.reset();
     for (const auto &name : {"cert.pem", "key.pem", "untrusted.pem"}) ::unlink((dir + "/" + name).c_str());
