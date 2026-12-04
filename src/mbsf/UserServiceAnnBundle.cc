@@ -181,8 +181,7 @@ bool UserServiceAnnBundle::writeAnnouncement()
     if (!user_data_ing_session) return false;
     std::shared_ptr<UserServiceDesc> user_service_desc = user_data_ing_session->userServiceDesc();
     //const std::shared_ptr<reftools::mbsf::UserServiceDescription> &user_service_description = user_service_desc->userServiceDescription();
-    fiveg_mag_reftools::CJson json = user_service_desc->json(true);
-    std::string json_str(json.serialise());
+    std::string json_str(announcementDocument(user_service_desc));
 
     std::filesystem::path abs_directory_path{App::self().context()->userServiceAnnDocRoot()};
     try {

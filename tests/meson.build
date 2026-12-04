@@ -115,6 +115,13 @@ test_service_announcement_media_types_exe = executable('test_service_announcemen
     install : false)
 test('test_service_announcement_media_types', test_service_announcement_media_types_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# The User Service Descriptions document that is the root part of the bundles of the MBSF (announcement.json, MBS-5), see the test's own file comment.
+test_user_service_descriptions_document_exe = executable('test_user_service_descriptions_document', 'test_user_service_descriptions_document.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_user_service_descriptions_document', test_user_service_descriptions_document_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
 # The GeographicArea model, an anyOf of seven shapes, see the test's own file comment.
 test_geographic_area_exe = executable('test_geographic_area', 'test_geographic_area.cc',
     include_directories : [libmbsf_libinc, libinc],

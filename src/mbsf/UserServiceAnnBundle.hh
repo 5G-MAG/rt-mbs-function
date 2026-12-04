@@ -23,6 +23,7 @@
 
 #include "common.hh"
 #include "UserDataIngSession.hh"
+#include "UserServiceDesc.hh"
 
 MBSF_NAMESPACE_START
 
@@ -32,6 +33,22 @@ class UserServiceAnnBundle {
 public:
 
     UserServiceAnnBundle(const std::shared_ptr<UserDataIngSession> &user_data_ing_session);
+
+    /** The text of announcement.json, the root body part of the bundle of one Ingest Session.
+     *
+     * The bundle is served as a User Service Descriptions Bundle Entity at the object locator the MBSTF pulls
+     * (MBS-11, from which the announcement channel carries it) and at MBS-1, so its first part is a User Service
+     * Descriptions document that conveys the Ingest Session's one User Service Description.
+     *
+     * TS 26.517 V19.3.0 clause 5.3.1A: “The User Service Descriptions document shall be the first body part of the multipart/related entity, and hence the start parameter specified in RFC 2387 [38] should be absent.”
+     *
+     * \param user_service_desc The Ingest Session's User Service Description, which must hold one.
+     * \return the JSON text of the document.
+     */
+    static std::string announcementDocument(const std::shared_ptr<UserServiceDesc> &user_service_desc)
+    {
+        return UserServiceDesc::descriptionsDocument({user_service_desc->userServiceDescription()}).serialise();
+    }
 
     /** The SDP bandwidth value, in bits per second, for a session paced at @p content_bit_rate.
      *

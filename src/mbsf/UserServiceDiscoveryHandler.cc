@@ -39,7 +39,6 @@
 #include "UserService.hh"
 #include "UserServiceDesc.hh"
 #include "hash.hh"
-#include "openapi/model/UserServiceDescriptions.h"
 
 #include "UserServiceDiscoveryHandler.hh"
 
@@ -48,7 +47,6 @@ HTTPXPP_NAMESPACE_USING(HTTPResponse);
 HTTPXPP_NAMESPACE_USING(HTTPServer);
 
 using fiveg_mag_reftools::CJson;
-using reftools::mbsf::UserServiceDescriptions;
 
 MBSF_NAMESPACE_START
 
@@ -186,7 +184,7 @@ HTTPResponse UserServiceDiscoveryHandler::buildBundleResponse(
         return server.makeResponse().statusCode(204);
     }
 
-    UserServiceDescriptions descriptions;
+    std::vector<std::shared_ptr<reftools::mbsf::UserServiceDescription>> described;
     MultipartMime bundle(MultipartMime::RELATED, USER_SERVICE_DESCRIPTIONS_MEDIA_TYPE);
     bool any_content = false;
     // Collected during the pass below, attached to `bundle` only afterward -- see the comment
@@ -205,15 +203,16 @@ HTTPResponse UserServiceDiscoveryHandler::buildBundleResponse(
             auto user_service_desc = session->userServiceDesc();
             if (!user_service_desc || !user_service_desc->userServiceDescription()) continue;
 
-            descriptions.addUserServiceDescriptions(user_service_desc->userServiceDescription());
+            described.push_back(user_service_desc->userServiceDescription());
             any_content = true;
 
             // Attach this session's own dependent Session Description (SDP) file(s) --
             // everything getUserServiceAnnBundleFilesList() lists except announcement.json
-            // itself, since that file is this session's own *singular* UserServiceDescription
-            // document (used verbatim by the private x-5gmag-service-announcements path,
-            // Context::createUserServAnnRequestHandler()), not the combined
-            // UserServiceDescriptions root part this handler builds itself, below.
+            // itself, since that file is this session's own User Service Descriptions
+            // document, which conveys this session's one service (used verbatim by the
+            // private x-5gmag-service-announcements path,
+            // Context::createUserServAnnRequestHandler()), not the root part this handler
+            // builds itself, below, which conveys every matching service.
             std::filesystem::path session_dir =
                 std::filesystem::path(App::self().context()->userServiceAnnDocRoot()) / session->userDataIngSessionId();
             for (const auto &filename : session->getUserServiceAnnBundleFilesList()) {
@@ -237,7 +236,7 @@ HTTPResponse UserServiceDiscoveryHandler::buildBundleResponse(
     // order is load-bearing: adding the dependent SDP files first would produce a bundle that parses
     // but names the wrong root. Hence two passes rather than one, whatever the number of matches or
     // sessions.
-    CJson root_json = descriptions.toJSON(false);
+    CJson root_json = UserServiceDesc::descriptionsDocument(described);
     std::string root_str = root_json.serialise();
     std::vector<char> root_body(root_str.begin(), root_str.end());
     // cl.5.3.1A / clause E.2.1: MIME media type for a UserServiceDescriptions document.
