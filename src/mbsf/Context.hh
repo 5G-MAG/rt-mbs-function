@@ -273,6 +273,9 @@ private:
     std::shared_ptr<Open5GSSBIServer> getServerForAddr(const ogs_sockaddr_t *addr, int add_to_server_type);
     const std::shared_ptr<Open5GSSBIServer> &findServerForAddr(const ogs_sockaddr_t *addr) const;
     const std::shared_ptr<Open5GSSBIServer> &findServerForAddr(const ogs_socknode_t *node) const;
+    /** Check the files of every tls block of mbsaf.server before any server is started, throwing std::runtime_error for the first that cannot be
+     * used. The MBSF is then refused at start whether or not another server could run; a password for a key that is not encrypted is warned about. */
+    void checkUserServAnnTls() const;
     void startUserServAnnServers();
     void createUserServAnnRequestHandler();
 

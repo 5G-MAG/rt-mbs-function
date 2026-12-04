@@ -90,7 +90,7 @@ mbsf:
 
   # The certificates that the MBSF trusts for the HTTPS servers it calls, among them the MBSTF's object manifest push endpoint (Nmb2) when that is
   # served over HTTPS (TS 26.517 V19.3.0 clause 8.2.1.1: "TLS [24] shall be supported on these interfaces"): a PEM file, given to libcurl in place of
-  # its default bundle file for every HTTPS request the MBSF makes. Not set: libcurl's defaults. A file that cannot be read stops the MBSF at start.
+  # its default bundle file for every HTTPS request the MBSF makes. Not set: libcurl's defaults. A file that cannot be read, is a directory or holds no PEM certificate stops the MBSF at start.
   #tlsCaFile: /etc/open5gs/tls/ca.pem
   activeDistributionSessionsSoftLimit: 1000
   activeUserServicesSoftLimit: 50
@@ -107,8 +107,9 @@ mbsaf:
 #
 #   TLS (TS 26.517 V19.3.0 clause 8.2.1.1: "TLS [24] shall be supported on these interfaces"). Add a tls block to an entry to serve
 #   HTTPS, and only HTTPS, on that address: "pem" is the certificate file (followed by any intermediates), "key" the file of its private
-#   key, "password" the password of the key if it is encrypted. Files that cannot be used (missing, empty, a key that is not the
-#   certificate's) leave that address unserved with an error; it never falls back to cleartext. The URLs announced for the first server
+#   key, "password" the password of the key if it is encrypted. Files that cannot be used (unreadable, a directory, empty, not PEM, a key that is not the
+#   certificate's, or an encrypted key that does not open with the password) stop the MBSF at start with an error naming the file, whether or not
+#   another entry could be served; it never falls back to cleartext. A password for a key that is not encrypted is warned about and not used. The URLs announced for the first server
 #   are then https URLs, with the address of the entry as their host unless "advertise" gives a name, which has to be one that the
 #   certificate carries. The object locator that the MBSTF is given (MBS-11) names the server that the MBSTF reaches, with that
 #   entry's address, port and scheme, so entries of different schemes can be mixed. The MBSTF and the clients have to trust the certificate.

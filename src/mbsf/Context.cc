@@ -40,6 +40,7 @@
 #include <HTTPServer.hh>
 #include <fstream>
 #include "UserServAnnServer.hh"
+#include "TlsCheck.hh"
 #include "Curl.hh"
 #include <PathDelegatorHTTPRequestHandler.hh>
 #include <SockAddr.hh>
@@ -267,9 +268,10 @@ bool Context::parseConfig()
                      actPeriodEstablishedStateDuration = std::stoll( act_period_established_state_dur);
                 } else if (mbsf_key == "tlsCaFile") {
                     const std::string ca_file(mbsf_iter.value() ? mbsf_iter.value() : "");
-                    /* A file that cannot be read is refused at start, rather than showing as every HTTPS request failing its handshake. */
-                    if (!ca_file.empty() && !std::ifstream(ca_file).good()) {
-                        throw std::runtime_error(std::format("mbsf.tlsCaFile \"{}\" cannot be read", ca_file));
+                    /* A file that cannot hold a certificate is refused at start, rather than showing as every HTTPS request failing its handshake. */
+                    if (!ca_file.empty()) {
+                        const std::string problem = caFileProblem(ca_file);
+                        if (!problem.empty()) throw std::runtime_error(std::format("mbsf.tlsCaFile \"{}\" {}", ca_file, problem));
                     }
                     Curl::setCaFile(ca_file);
                 } else if (mbsf_key == "maxRequestBodySize") {
@@ -366,6 +368,7 @@ bool Context::parseConfig()
     }
 
     if (!m_userServAnnAddresses.empty()) {
+        checkUserServAnnTls();
         startUserServAnnServers();
 
         if (m_userServAnnServers.empty()) {
@@ -921,6 +924,17 @@ static std::string userServAnnServerHeader(const std::string &type)
     }();
     return serverident::headerValue(type, host_name,
             std::format("{}; {}", HTTPServer::httpLibraryVersion(), HTTPServer::httpLibraryVersionComment()));
+}
+
+void Context::checkUserServAnnTls() const
+{
+    /* TS 26.517 V19.3.0 clause 8.2.1.1: "TLS [24] shall be supported on these interfaces"; the clause says nothing of how a server behaves when its TLS settings cannot be
+       used. That the MBSF does not start is this implementation's choice, the same as for mbsf.tlsCaFile and as the MBSTF makes for its servers. */
+    for (const auto &[address, tls] : m_userServAnnTls) {
+        std::string error, warning;
+        if (!checkTlsFiles(tls, error, warning)) throw std::runtime_error(std::format("mbsaf.server {} tls: {}", address, error));
+        if (!warning.empty()) ogs_warn("mbsaf.server %s tls: %s", std::format("{}", address).c_str(), warning.c_str());
+    }
 }
 
 void Context::startUserServAnnServers() {

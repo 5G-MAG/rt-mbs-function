@@ -64,6 +64,7 @@ libmbsf_dist_sources = files('''
     AnnouncementBundleRequestHandler.hh
     AnnouncementBundleUrl.hh
     UserServAnnServer.hh
+    TlsCheck.hh
     AnnouncementModes.hh
     AssociatedSessId.cc
     AssociatedSessId.hh
@@ -257,7 +258,7 @@ mbsf_config_source = '''
 
 mbsf_include = include_directories('.')
 
-executable('open5gs-mbsfd',
+mbsfd_exe = executable('open5gs-mbsfd',
     sources : mbsf_sources,
     c_args : '-DDEFAULT_CONFIG_FILENAME="@0@/mbsf.yaml"'.format(open5gs_sysconfdir),
     cpp_args : '-DDEFAULT_CONFIG_FILENAME="@0@/mbsf.yaml"'.format(open5gs_sysconfdir),

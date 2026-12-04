@@ -186,6 +186,17 @@ test_user_serv_ann_locator_exe = executable('test_user_serv_ann_locator', 'test_
     install : false)
 test('test_user_serv_ann_locator', test_user_serv_ann_locator_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# checkTlsFiles() and caFileProblem(): whether the TLS settings of a server, and the CA file, can be used, see the test's own file comment.
+test_tls_check_exe = executable('test_tls_check', 'test_tls_check.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_tls_check', test_tls_check_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# open5gs-mbsfd started with TLS settings that cannot be used: it stops at start, see the test's own file comment.
+test_tls_startup_exe = executable('test_tls_startup', 'test_tls_startup.cc', install : false)
+test('test_tls_startup', test_tls_startup_exe, args : [mbsfd_exe], suite: 'unit', timeout: 600, protocol: 'exitcode')
+
 # Curl::setCaFile(): the certificates that the MBSF verifies the HTTPS servers it calls against, see the test's own file comment.
 test_curl_tls_exe = executable('test_curl_tls', 'test_curl_tls.cc',
     include_directories : [libmbsf_libinc, libinc],
