@@ -58,6 +58,7 @@
 
 // Header include for this class
 #include "UserService.hh"
+#include "UserServiceFeatures.hh"
 
 using fiveg_mag_reftools::CJson;
 using fiveg_mag_reftools::ModelException;
@@ -94,6 +95,7 @@ UserService::UserService(CJson &json, bool as_request)
     ,m_userDataIngSessions()
     ,m_postDeleteEvent(nullptr)
 {
+    userservicefeat::negotiate(*m_MBSUserService);
     validate_serv_name_descs(m_MBSUserService);
 
     ogs_uuid_t uuid;
@@ -198,6 +200,7 @@ void UserService::update(CJson &json, bool as_request)
                               fiveg_mag_reftools::ProblemCause::MANDATORY_IE_INCORRECT);
     }
     validate_serv_name_descs(new_service);
+    userservicefeat::negotiate(*new_service);
     m_MBSUserService = std::move(new_service);
 }
 

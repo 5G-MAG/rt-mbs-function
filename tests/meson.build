@@ -296,3 +296,11 @@ test_1207c35df965_af_ssm_only_in_create_exe = executable('test_1207c35df965_af_s
     dependencies : [libmbsf_dep],
     install : false)
 test('test_1207c35df965_af_ssm_only_in_create', test_1207c35df965_af_ssm_only_in_create_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The suppFeat of an MBS User Service: the Nmbsf_MBSUserService API defines no optional feature, see the test's own file comment.
+test_78e0c449dadb_user_service_supp_feat_exe = executable('test_78e0c449dadb_user_service_supp_feat',
+    'test_78e0c449dadb_user_service_supp_feat.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_78e0c449dadb_user_service_supp_feat', test_78e0c449dadb_user_service_supp_feat_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
