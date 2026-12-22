@@ -288,3 +288,11 @@ test_eb3e968be652_status_notify_malformed_exe = executable('test_eb3e968be652_st
     dependencies : [libmbsf_dep],
     install : false)
 test('test_eb3e968be652_status_notify_malformed', test_eb3e968be652_status_notify_malformed_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# ingestaddr::forRequest(), afSsm is sent to the MBSTF in the Create request and not in a whole-document update, see the test's own file comment.
+test_1207c35df965_af_ssm_only_in_create_exe = executable('test_1207c35df965_af_ssm_only_in_create',
+    'test_1207c35df965_af_ssm_only_in_create.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_1207c35df965_af_ssm_only_in_create', test_1207c35df965_af_ssm_only_in_create_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
