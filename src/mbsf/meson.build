@@ -189,6 +189,7 @@ libmbsf_dist_sources = files('''
     UserService.cc
     UserService.hh
     UserServiceFeatures.hh
+    UserServicePatch.hh
     UserServiceAnnBundle.cc
     UserServiceAnnBundle.hh
     UserServiceAnnChannel.cc

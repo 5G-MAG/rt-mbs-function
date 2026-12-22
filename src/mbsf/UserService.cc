@@ -48,6 +48,7 @@
 #include "UserDataIngSession.hh"
 #include "openapi/model/MBSUserService.h"
 #include "openapi/model/MBSUserServicePatch.h"
+#include "UserServicePatch.hh"
 #include "openapi/model/CreateReqData.h"
 #include "openapi/model/TunnelAddress.h"
 #include "openapi/model/MbsServiceType.h"
@@ -217,11 +218,8 @@ void UserService::modify(CJson &json, bool as_request)
        reached from here. servType is deliberately absent from that table, which is the same rule
        update() enforces for a PUT.
 
-       An attribute the patch does not mention is left alone. Explicitly removing an attribute by
-       sending null, which RFC 7396 also defines, is not reachable through this type: its accessors
-       report presence, not an explicit null, and every attribute in the table is optional with no
-       stated removal semantics. Anything beyond replacement therefore needs the model to
-       distinguish the two, and is not attempted here rather than guessed at. */
+       An attribute the patch does not mention is left alone, one it gives as null is removed (RFC 7396), see userservicepatch::removals().
+       Basis: 3GPP TS 29.580 V19.6.0, clause 6.1.2.2.2. */
     if (!m_MBSUserService) {
         throw ModelException("No MBS User Service to modify", "MBSUserService", std::string(),
                               fiveg_mag_reftools::ProblemCause::SYSTEM_FAILURE);
@@ -242,6 +240,10 @@ void UserService::modify(CJson &json, bool as_request)
         }
     }
 
+    /* An attribute that the patch gives as null is removed, which the type of the patch below does not see, and a required one cannot be: that is refused
+       here, before the patch changes anything. */
+    const std::set<std::string> removed(userservicepatch::removals(json));
+
     MBSUserServicePatch patch(json, as_request);
 
     if (patch.getExtServiceIds().has_value()) m_MBSUserService->setExtServiceIds(patch.getExtServiceIds().value());
@@ -251,6 +253,8 @@ void UserService::modify(CJson &json, bool as_request)
     if (patch.getMainServLang().has_value()) m_MBSUserService->setMainServLang(patch.getMainServLang().value());
 
     validate_serv_name_descs(m_MBSUserService);
+
+    userservicepatch::remove(*m_MBSUserService, removed);
 }
 
 const std::shared_ptr<UserService> &UserService::find(const std::string &id)

@@ -313,3 +313,11 @@ test_80dfb60d20ab_09081d7e0aed_release_and_reestablish_exe = executable('test_80
     dependencies : [libmbsf_dep],
     install : false)
 test('test_80dfb60d20ab_09081d7e0aed_release_and_reestablish', test_80dfb60d20ab_09081d7e0aed_release_and_reestablish_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# userservicepatch::removals() and remove(), the PATCH of an MBS User Service is a JSON Merge Patch in which null removes an attribute, see the test's own file comment.
+test_5adf6f1194ab_user_service_patch_removals_exe = executable('test_5adf6f1194ab_user_service_patch_removals',
+    'test_5adf6f1194ab_user_service_patch_removals.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_5adf6f1194ab_user_service_patch_removals', test_5adf6f1194ab_user_service_patch_removals_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
