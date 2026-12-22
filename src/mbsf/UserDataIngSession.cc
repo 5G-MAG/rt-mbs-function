@@ -2846,16 +2846,19 @@ bool UserDataIngSession::sendNmbsfMbsUserDataIngestResponse(const std::shared_pt
 
     try {
         std::shared_ptr<UserDataIngSession> ing_sess = find(ids->first);
-        if (ing_sess->mbsUserService() && ing_sess->mbsUserService()->isServiceAnnModePassedBack() &&
-                        ing_sess->checkIfAllMBSDistributionSessionsEstablishedOrActive())
-        {
+        // An update deferred until its additions were settled is answered as the PUT and PATCH handlers answer one that was not.
+        const bool is_update = ogs_strcasecmp(message.method(), OGS_SBI_HTTP_METHOD_POST) != 0;
+        const announcementmodes::ResponseAttributes announced = announcementmodes::responseAttributes(
+                ing_sess->mbsUserService() ? ing_sess->mbsUserService()->announcementModes() : announcementmodes::Set(),
+                ing_sess->checkIfAllMBSDistributionSessionsEstablishedOrActive(), is_update);
+        if (announced.announcement) {
             std::shared_ptr<UserServiceDesc> user_service_desc = userServiceDesc();
 
             ing_sess->userServiceAnnouncement(user_service_desc->userServiceDescription());
         } else {
             ing_sess->userServiceAnnouncement(nullptr);
         }
-        ing_sess->userServiceAnnouncementUrl(ing_sess->viaMbs5AnnouncementUrl());
+        ing_sess->userServiceAnnouncementUrl(announced.announcementUrl ? ing_sess->viaMbs5AnnouncementUrl() : std::nullopt);
 
         // This gate must admit a VIA_MBS_5-only service as well, not only VIA_MBS_DISTRIBUTION_SESSION;
         // see UserDataIngSession::requiresUserServiceAnnouncement() for the reasoning. Gating on that
@@ -2890,7 +2893,6 @@ bool UserDataIngSession::sendNmbsfMbsUserDataIngestResponse(const std::shared_pt
            the MBS User Service create. */
         /* An update deferred until its additions were settled is answered as the PUT and PATCH
            handlers answer one that was not: 200, with the resource as it now stands. */
-        const bool is_update = ogs_strcasecmp(message.method(), OGS_SBI_HTTP_METHOD_POST) != 0;
         std::string location(is_update ? std::string(request->uri()) :
                              NfServer::resourceUri(stream, message,
                                 {std::string(message.resourceComponent(0)),
