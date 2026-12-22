@@ -49,6 +49,25 @@ inline bool passedBackOnly(const Set &modes)
     return modes.passedBack && !modes.viaMbs5 && !modes.viaDistributionSession;
 }
 
+/** Which of the two announcement attributes of an MBS User Data Ingest Session a response carries. */
+struct ResponseAttributes {
+    bool announcement = false;     ///< mbsUserServiceAnmt: the User Service Description itself (PASSED_BACK)
+    bool announcementUrl = false;  ///< mbsUserServiceAnmtUrl: where it is retrieved at MBS-5 (VIA_MBS_5)
+};
+
+/** Which announcement attributes the response to a create or to an update of an Ingest Session carries: an attribute needs the service to have the
+ * mode it stands for and every Distribution Session of the Ingest Session to be ESTABLISHED or ACTIVE. */
+inline ResponseAttributes responseAttributes(const Set &modes, bool all_established_or_active, bool is_update)
+{
+    ResponseAttributes attrs;
+    /* The announcement attributes belong in the response to an update only, never in the answer to a create.
+       Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.2. */
+    if (!is_update || !all_established_or_active) return attrs;
+    attrs.announcement = modes.passedBack;
+    attrs.announcementUrl = modes.viaMbs5;
+    return attrs;
+}
+
 } // namespace announcementmodes
 
 MBSF_NAMESPACE_STOP

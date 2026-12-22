@@ -224,3 +224,11 @@ test_object_repair_locator_exe = executable('test_object_repair_locator', 'test_
     dependencies : [libmbsf_dep],
     install : false)
 test('test_object_repair_locator', test_object_repair_locator_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# Which announcement attributes the response to a create and to an update of an Ingest Session carries, see the test's own file comment.
+test_d67320ef7b62_21dc478b2e33_anmt_in_update_response_exe = executable('test_d67320ef7b62_21dc478b2e33_anmt_in_update_response',
+    'test_d67320ef7b62_21dc478b2e33_anmt_in_update_response.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_d67320ef7b62_21dc478b2e33_anmt_in_update_response', test_d67320ef7b62_21dc478b2e33_anmt_in_update_response_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
