@@ -86,6 +86,7 @@
 #include "UserDataIngStatSubsc.hh"
 #include "UserService.hh"
 #include "ServTypeAttributeRules.hh"
+#include "ExtTgtServAreasRule.hh"
 #include "MbsmfActivityStatus.hh"
 #include "UserServiceAnnBundle.hh"
 #include "UserServiceAnnChannel.hh"
@@ -754,6 +755,13 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                         try {
                             MBSUserDataIngSession update_model(user_data_ing_sess_update, true);
                             validate_traffic_marking(update_model);
+                            /* extTgtServAreas is not accepted at Nmb10/Nmb5, as on the create: see ExtTgtServAreasRule.hh. */
+                            const std::map<std::string, std::string> ext_area_params(extservarea::invalidParams(update_model));
+                            if (!ext_area_params.empty()) {
+                                ogs_assert(true == NfServer::sendError(stream, ProblemCause::OPTIONAL_IE_INCORRECT, 3, message,
+                                                                        app_meta, api, std::nullopt, std::nullopt, std::nullopt, ext_area_params));
+                                return true;
+                            }
                             if (update_model.getActPeriods() && update_model.getActPeriodsRepRule()) {
                                 std::map<std::string,std::string> invalid_params;
                                 invalid_params["actPeriods"] = "actPeriods cannot be present if actPeriodsRepRule is present";
@@ -957,6 +965,14 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                         try {
                             MBSUserDataIngSession patched_model(patched, true);
                             validate_traffic_marking(patched_model);
+                            /* extTgtServAreas is not accepted at Nmb10/Nmb5, as on the create: see ExtTgtServAreasRule.hh. The stored
+                               session never holds it, so the patch is the only way it can be here. */
+                            const std::map<std::string, std::string> ext_area_params(extservarea::invalidParams(patched_model));
+                            if (!ext_area_params.empty()) {
+                                ogs_assert(true == NfServer::sendError(stream, ProblemCause::OPTIONAL_IE_INCORRECT, 3, message,
+                                                                        app_meta, api, std::nullopt, std::nullopt, std::nullopt, ext_area_params));
+                                return true;
+                            }
                             if (patched_model.getActPeriods() && patched_model.getActPeriodsRepRule()) {
                                 std::map<std::string,std::string> invalid_params;
                                 invalid_params["actPeriods"] = "actPeriods cannot be present if actPeriodsRepRule is present";
@@ -5286,6 +5302,10 @@ static bool validate_state_setting_options(const std::shared_ptr<UserDataIngSess
         invalid_params["actPeriods"] = "actPeriods cannot be present if any mbsDistSessState or actPeriodRepRule are present";
         invalid_params["actPeriodRepRule"] = "actPeriodRepRule cannot be present if any mbsDistSessState or actPeriods are present";
     }
+    /* extTgtServAreas is not accepted at Nmb10/Nmb5, see ExtTgtServAreasRule.hh; PUT and PATCH apply the same rule to their body. */
+    for (const auto &[param, reason] : extservarea::invalidParams(*mbs_user_data_ing_session)) {
+        invalid_params[param] = reason;
+    }
     std::shared_ptr<Context> context = App::self().context();
     for (auto &[dist_sess_id, dist_sess_info] : mbs_user_data_ing_session->getMbsDisSessInfos()) {
         if (dist_sess_info.has_value())
@@ -5460,11 +5480,8 @@ static std::shared_ptr<MBSMFMBSSession> populate_mb_smf_mbs_session(
         mb_smf_mbs_session->setServiceArea(mbs_service_area.value());
     }
 
-    const std::optional<std::shared_ptr< ExternalMbsServiceArea > > &ext_mbs_service_area = context_data->info->getExtTgtServAreas();
-    if (ext_mbs_service_area.has_value()) {
-
-        mb_smf_mbs_session->setExternalServiceArea(ext_mbs_service_area.value());
-    }
+    /* The MB-SMF is given the MBS Service Area as the TAI and Cell ID lists of tgtServAreas above; an external area is not accepted at Nmb10/Nmb5.
+       Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.9. */
 
     const std::optional<std::shared_ptr< AssociatedSessionId > > &associated_session_id = context_data->info->getAssociatedSessionId();
     if (associated_session_id.has_value()) {

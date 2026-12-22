@@ -206,3 +206,11 @@ test_82f25ab88c57_multicast_activation_time_exe = executable('test_82f25ab88c57_
     dependencies : [libmbsf_dep],
     install : false)
 test('test_82f25ab88c57_multicast_activation_time', test_82f25ab88c57_multicast_activation_time_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# extservarea::invalidParams(), extTgtServAreas is not accepted at Nmb10/Nmb5, see the test's own file comment.
+test_dd54e8c68c4d_ext_tgt_serv_areas_at_nmb10_exe = executable('test_dd54e8c68c4d_ext_tgt_serv_areas_at_nmb10',
+    'test_dd54e8c68c4d_ext_tgt_serv_areas_at_nmb10.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_dd54e8c68c4d_ext_tgt_serv_areas_at_nmb10', test_dd54e8c68c4d_ext_tgt_serv_areas_at_nmb10_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
