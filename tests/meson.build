@@ -321,3 +321,11 @@ test_5adf6f1194ab_user_service_patch_removals_exe = executable('test_5adf6f1194a
     dependencies : [libmbsf_dep],
     install : false)
 test('test_5adf6f1194ab_user_service_patch_removals', test_5adf6f1194ab_user_service_patch_removals_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# notifyoutcome::classify(), what the answer of a notification receiver means for the status subscription, see the test's own file comment.
+test_90305113d728_notify_subscription_gone_exe = executable('test_90305113d728_notify_subscription_gone',
+    'test_90305113d728_notify_subscription_gone.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_90305113d728_notify_subscription_gone', test_90305113d728_notify_subscription_gone_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

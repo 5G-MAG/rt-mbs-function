@@ -30,6 +30,7 @@
 #include "common.hh"
 #include "App.hh"
 #include "ConditionalRequest.hh"
+#include "NotificationOutcome.hh"
 #include "hash.hh"
 #include "ObjManifest.hh"
 #include "Open5GSSBIMessage.hh"
@@ -50,6 +51,7 @@
 #include "utilities.hh"
 
 #include "UserDataIngStatSubsc.hh"
+#include "NotificationOutcome.hh"
 
 using reftools::mbsf::Event;
 using reftools::mbsf::EventNotification;
@@ -1029,12 +1031,24 @@ bool UserDataIngStatSubsc::processClientResponse(const Open5GSEvent &event)
                 // m_cache->notifyRetried so a persistently failing peer gets exactly one extra attempt rather
                 // than an unbounded loop. A full retry queue would be more than this needs.
                 bool notify_failed = (event.sbiState() != OGS_OK);
+                bool subscription_gone = false;
                 if (!notify_failed) {
                     auto resp = event.sbiResponse(true);
                     ogs_debug("Got %i response from notification(s) to %s", resp.status(), req_data->request->uri());
-                    if (resp.status() < 200 || resp.status() >= 300) {
+                    /* A receiver that says it has no such subscription ends it: see notifyoutcome::classify(). */
+                    switch (notifyoutcome::classify(resp.status(), resp.content(), resp.contentLength())) {
+                    case notifyoutcome::Outcome::DELIVERED:
+                        break;
+                    case notifyoutcome::Outcome::SUBSCRIPTION_GONE:
+                        ogs_warn("Notification to %s rejected with HTTP status %i, the receiver has no such subscription",
+                                 req_data->request->uri(), resp.status());
+                        subscription_gone = true;
+                        notify_failed = true;
+                        break;
+                    case notifyoutcome::Outcome::FAILED:
                         ogs_warn("Notification to %s rejected with HTTP status %i", req_data->request->uri(), resp.status());
                         notify_failed = true;
+                        break;
                     }
                 } else {
                     ogs_debug("Problem sending notification(s) to %s", req_data->request->uri());
@@ -1043,6 +1057,21 @@ bool UserDataIngStatSubsc::processClientResponse(const Open5GSEvent &event)
                 req_data->request->setOwner(true);
                 req_data->request.reset();
                 delete req_data;
+
+                if (subscription_gone) {
+                    /* The Context's reference to this subscription goes with the entry, so this one keeps it alive until the function returns, and the caller
+                       that is walking the subscriptions returns at once on the true below. No retry: the receiver has said that there is nothing to notify.
+                       Basis: 3GPP TS 29.500 V19.7.1, clause 6.2.3. */
+                    const std::shared_ptr<UserDataIngStatSubsc> keep(shared_from_this());
+                    ogs_warn("UserDataIngStatSubsc[%p]: terminating subscription %s, as its notification receiver has none", this, m_subscriptionId.c_str());
+                    if (m_userDataIngSession.lock()) removeEventSubscriptions();
+                    try {
+                        App::self().context()->deleteUserDataIngStatSubsc(m_subscriptionId);
+                    } catch (const std::out_of_range &) {
+                        /* already gone */
+                    }
+                    return true;
+                }
 
                 if (m_cache) {
                     if (!notify_failed) {
