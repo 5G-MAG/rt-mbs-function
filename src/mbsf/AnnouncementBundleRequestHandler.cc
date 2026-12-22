@@ -15,6 +15,7 @@
 #include <system_error>
 
 #include "common.hh"
+#include "AnnouncementBundleResponse.hh"
 #include "App.hh"
 #include "Context.hh"
 #include "UserServiceDiscoveryHttp.hh"
@@ -46,10 +47,8 @@ HTTPResponse AnnouncementBundleRequestHandler::doRequest(const HTTPRequest &requ
 
     /* TS 26.517 V19.2.0 clause 8.2.3.4: a response that carries a resource message body includes "a predicted
        time-to-live period for the resource, conveyed in a Cache-Control: max-age response header". */
-    if ((response.statusCode() == 200 || response.statusCode() == 304) && !response.getHeader("Cache-Control")) {
-        response.addHeader("Cache-Control",
+    bundleresponse::addCacheControlIfMissing(response,
                            discovery::cacheControlMaxAge(App::self().context()->cacheControl.UserServiceDescriptionMaxAge));
-    }
 
     return response;
 }

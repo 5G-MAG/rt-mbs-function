@@ -264,3 +264,12 @@ test_0d52ac98a8c2_ing_session_rules_on_update_exe = executable('test_0d52ac98a8c
     dependencies : [libmbsf_dep],
     install : false)
 test('test_0d52ac98a8c2_ing_session_rules_on_update', test_0d52ac98a8c2_ing_session_rules_on_update_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# bundleresponse::make() and addCacheControlIfMissing(), the validators, the lifetime and the conditional requests of the announcement bundle at
+# MBS-1 and MBS-11, see the test's own file comment.
+test_188ae59142c0_announcement_bundle_http_caching_exe = executable('test_188ae59142c0_announcement_bundle_http_caching',
+    'test_188ae59142c0_announcement_bundle_http_caching.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_188ae59142c0_announcement_bundle_http_caching', test_188ae59142c0_announcement_bundle_http_caching_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
