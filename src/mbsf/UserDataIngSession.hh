@@ -127,6 +127,9 @@ public:
         bool patchUpdateSucceded = false;
         bool stateUpdate = false;
         bool needsUpdate = false;
+        // The MBSTF reported an error while this Distribution Session was ACTIVE and the MBSF stopped it (see SevereErrorHold.hh). Kept until the schedule
+        // is no longer ACTIVE, so that the schedule does not put the Distribution Session back to ACTIVE in the same active period. Guarded by m_distSessInfosMutex.
+        bool severeErrorHold = false;
         bool markForDeletion = false;
         std::string distSessionId = std::string{};
         bool MBSTFDistSessionDeleted = false;
@@ -215,6 +218,14 @@ public:
     UserDataIngSession &createCurrentStateTimer();
     bool startTimer();
     const reftools::mbsf::DistSessionState &getDistSessionState(const std::optional<std::shared_ptr<reftools::mbsf::DistSessionState> > &user_state) const;
+    /** The state to apply to a Distribution Session: the one the schedule gives, except that a Distribution Session held back by a severe error is not
+     *  ACTIVE. Every place that wants the state from the schedule asks here, so that the schedule alone never puts such a session back to ACTIVE.
+     *  @p context_data may be null, for a Distribution Session with no context yet. */
+    reftools::mbsf::DistSessionState wantedDistSessionState(const std::shared_ptr<ContextData> &context_data,
+                                                            const std::optional<std::shared_ptr<reftools::mbsf::DistSessionState> > &user_state) const;
+    /** The MBSTF reported an error severe enough that the Distribution Session cannot continue: DEACTIVATING, stop advertising it, tell the MB-SMF and the
+     *  MBSTF, then INACTIVE. Steps 4c and 4d of the life-cycle (the release at the MBSTF and at the MB-SMF) are not taken. */
+    void deactivateOnSevereError(const std::shared_ptr<ContextData> &context_data);
 
     void processUserDataIngSessionUpdate(ogs_pool_id_t stream_id, const std::shared_ptr<Open5GSSBIRequest> &request, fiveg_mag_reftools::CJson &json,
                                           const std::list<std::string> &nulled_dist_sess_keys = {});
@@ -512,6 +523,7 @@ public:
 private:
     void updateContexts(ogs_pool_id_t stream_id, const std::shared_ptr<Open5GSSBIRequest> &request);
     void _changeDistSessionState();
+    void stopAdvertisingAfterSevereError();
     UserDataIngSession &setUserServiceAnnBundler();
     void populateCarouselObject(const std::shared_ptr<Open5GSSBINFInstance> &nf_instance);
     void populateObjectCarousel(const std::string &object_locator);

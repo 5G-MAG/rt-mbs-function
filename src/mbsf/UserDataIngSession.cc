@@ -88,6 +88,7 @@
 #include "ServTypeAttributeRules.hh"
 #include "ExtTgtServAreasRule.hh"
 #include "MbsmfActivityStatus.hh"
+#include "SevereErrorHold.hh"
 #include "UserServiceAnnBundle.hh"
 #include "UserServiceAnnChannel.hh"
 #include "UniqueMBSSessionId.hh"
@@ -1180,7 +1181,7 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                 std::shared_ptr<UserDataIngSession::ContextData> context_data_ptr(ing_session->getDistributionSessionInfoData(ids->second->second));
                 if (context_data_ptr->needsUpdate || (context_data_ptr->stateUpdate &&
                         context_data_ptr->last_reported_state !=
-                                ing_session->getDistSessionState(context_data_ptr->info->getMbsDistSessState())
+                                ing_session->wantedDistSessionState(context_data_ptr, context_data_ptr->info->getMbsDistSessState())
                         )
                    ) {
                     if (!ing_session->nmbstfDiscoverAndSend(ids->second, Nmb2Build::buildNmb2DistSessionPatch, nullptr, ids)) {
@@ -1244,7 +1245,7 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                 std::shared_ptr<UserDataIngSession::ContextData> context_data_ptr(ing_session->getDistributionSessionInfoData(ids->second->second));
                 if (context_data_ptr->needsUpdate || (context_data_ptr->stateUpdate &&
                         context_data_ptr->last_reported_state !=
-                                ing_session->getDistSessionState(context_data_ptr->info->getMbsDistSessState()))) {
+                                ing_session->wantedDistSessionState(context_data_ptr, context_data_ptr->info->getMbsDistSessState()))) {
                     ing_session->nmbstfDiscoverAndSend(ids->second, Nmb2Build::buildNmb2DistSessionPatch, nullptr, ids);
                 }
             } catch (const std::out_of_range &e) {
@@ -1333,6 +1334,29 @@ const DistSessionState &UserDataIngSession::getDistSessionState(const std::optio
         throw std::runtime_error("Distribution Session State is null");
     }
     return *dist_sess_state;
+}
+
+static DistSessionState::Enum state_value(const std::optional<std::shared_ptr<DistSessionState>> &state)
+{
+    return (state && state.value()) ? state.value()->getValue() : DistSessionState::NO_VAL;
+}
+
+DistSessionState UserDataIngSession::wantedDistSessionState(const std::shared_ptr<ContextData> &context_data,
+                                                            const std::optional<std::shared_ptr<DistSessionState>> &user_state) const
+{
+    const DistSessionState &scheduled = getDistSessionState(user_state);
+    if (!context_data) return scheduled;
+
+    std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+    /* The hold keeps a Distribution Session stopped by a severe error INACTIVE for the rest of the active period, and ends when the schedule leaves ACTIVE so
+       that the next active period starts afresh.
+       Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+    if (context_data->severeErrorHold && !severeerror::holdStillNeeded(scheduled.getValue())) context_data->severeErrorHold = false;
+    const DistSessionState::Enum effective = severeerror::effectiveState(scheduled.getValue(), context_data->severeErrorHold);
+    if (effective == scheduled.getValue()) return scheduled;
+    DistSessionState wanted;
+    wanted = effective;
+    return wanted;
 }
 
 void UserDataIngSession::sendMbsmfActivityStatus(
@@ -1597,8 +1621,7 @@ void UserDataIngSession::_changeDistSessionState()
     std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
     for (auto &[dist_sess_id, context_data] : m_distributionSessionInfos) {
         if (!context_data->mbstfDistSessionId.empty()) { // Only deal with established MBSTF DistSessions
-            const auto &dist_sess_state = context_data->info->getMbsDistSessState();
-            const auto &want_dist_sess_state = m_activePeriods->currentState(dist_sess_state);
+            const DistSessionState want_dist_sess_state = wantedDistSessionState(context_data, context_data->info->getMbsDistSessState());
             if (want_dist_sess_state != context_data->last_requested_state) {
                 std::shared_ptr<UserDataIngDistSessId> ids_ptr(new UserDataIngDistSessId{m_UserDataIngSessionId, dist_sess_id});
 
@@ -1617,6 +1640,83 @@ void UserDataIngSession::_changeDistSessionState()
         }
     }
     startTimer();
+}
+
+void UserDataIngSession::deactivateOnSevereError(const std::shared_ptr<ContextData> &context_data)
+{
+    /* The Distribution Session of the announcement channel is kept ACTIVE by the channel's own worker and is not one an Application Provider provisioned,
+       and a Distribution Session the MBSTF has no identifier for yet has nothing to deactivate. Both are left to the way a failure was handled before. */
+    if (!context_data || !context_data->distributionSessionInfo || !context_data->info ||
+        isUserServiceAnnouncementChannel(context_data->distSessionInfoKey) || context_data->mbstfDistSessionId.empty()) {
+        return;
+    }
+
+    std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+    std::shared_ptr<UserDataIngDistSessId> ids_ptr(new UserDataIngDistSessId{m_UserDataIngSessionId, context_data->distSessionInfoKey});
+
+    /* The error is severe, so the MBS Distribution Session transitions to DEACTIVATING; the hold keeps the schedule from putting it back to ACTIVE, and its
+       state as reported by the MBSTF is DEACTIVATING, as when the MBSTF reports the end of ingest.
+       Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+    context_data->severeErrorHold = true;
+    std::shared_ptr<DistSessionState> deactivating(new DistSessionState());
+    *deactivating = severeerror::STATE_ON_SEVERE_ERROR;
+    context_data->info->setMbsDistSessState(deactivating);
+    context_data->distributionSessionInfo->setDistSessionState(deactivating);
+    context_data->last_reported_state = DistSessionState::VAL_DEACTIVATING;
+    context_data->stateUpdate = true;
+
+    /* Step 4a, the announcement goes first, as in the life-cycle. Step 4b follows.
+       Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+    stopAdvertisingAfterSevereError();
+
+    /* The MB-SMF is told that the Distribution Session is not active, as at the end of an active period. DEACTIVATING reports INACTIVE. */
+    if (context_data->MBSSession) sendMbsmfActivityStatus(ids_ptr);
+
+    /* Step 4b: the deactivation to the MBSTF, a PATCH of the state whose value the hold turns into INACTIVE (Nmb2Build::buildNmb2DistSessionPatch()).
+       Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+    SessionIdContainer session_id{context_data->mbstfDistSessionId, ids_ptr};
+    if (!nmbstfDiscoverAndSend(ids_ptr, Nmb2Build::buildNmb2DistSessionPatch, nullptr, &session_id)) {
+        ogs_error("The deactivation of MBS Distribution Session %s of Ingest Session %s could not be sent to the MBSTF",
+                  context_data->distSessionInfoKey.c_str(), m_UserDataIngSessionId.c_str());
+    }
+
+    /* Steps 4c and 4d are not taken. DEACTIVATING does not wait for an answer of the MBSTF, which may never come: the request is issued, so it is INACTIVE.
+       A request that could not be issued is retried by the next tick or update, since what was last requested of the MBSTF is still ACTIVE. */
+    std::shared_ptr<DistSessionState> inactive(new DistSessionState());
+    *inactive = severeerror::STATE_ONCE_DEACTIVATION_ISSUED;
+    context_data->info->setMbsDistSessState(inactive);
+    context_data->distributionSessionInfo->setDistSessionState(inactive);
+}
+
+void UserDataIngSession::stopAdvertisingAfterSevereError()
+{
+    std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+
+    /* The announcement given to the Application Provider and its MBS-5 URL exist while every Distribution Session is ESTABLISHED or ACTIVE, which the one
+       that failed is no longer. */
+    if (!checkIfAllMBSDistributionSessionsEstablishedOrActive()) {
+        userServiceAnnouncement(nullptr);
+        userServiceAnnouncementUrl(std::nullopt);
+    }
+
+    /* The bundle served at MBS-5 and put on the announcement channel is rebuilt without the Distribution Session that failed, or withdrawn when no
+       Distribution Session of this Ingest Session is left to advertise. A session that was never announced has no bundle and is not given one here. */
+    if (!m_userServiceAnnBundle) return;
+    bool others_advertised = false;
+    for (const auto &[key, ctx] : m_distributionSessionInfos) {
+        if (!ctx || !ctx->distributionSessionInfo) continue;
+        if (severeerror::advertised(state_value(ctx->distributionSessionInfo->distSessionState()), ctx->severeErrorHold)) {
+            others_advertised = true;
+            break;
+        }
+    }
+    if (others_advertised) {
+        m_userServiceAnnBundle->rebuildBundle();
+    } else {
+        userServiceAnnBundleAvailable(false);
+    }
+    const std::shared_ptr<UserServiceAnnChannel> &ann_channel = App::self().context()->userServiceAnnouncementChannel();
+    if (ann_channel) ann_channel->notify();
 }
 
 void UserDataIngSession::handleUserDataIngSessionUpdate(ogs_pool_id_t stream_id, const std::shared_ptr<Open5GSSBIRequest> &request)
@@ -2407,6 +2507,14 @@ void UserDataIngSession::processUserDataIngSessionUpdate(ogs_pool_id_t stream_id
             m_MBSUserDataIngSession->removeMbsDisSessInfos(planned.key);
         } else if (planned.context_data) {
             // update
+            /* A state that the Application Provider gives for itself replaces the decision the MBSF took when it stopped this Distribution Session after an
+               error, so the hold ends. An update that gives no state, or the stored one, does not end it. A choice of this MBSF, not of the specification. */
+            if (planned.context_data->severeErrorHold) {
+                std::lock_guard<decltype(m_distSessInfosMutex)::element_type> hold_lock(*m_distSessInfosMutex);
+                if (severeerror::holdReleasedByUpdate(state_value(planned.orig_update_state), state_value(planned.stored_info->getMbsDistSessState()))) {
+                    planned.context_data->severeErrorHold = false;
+                }
+            }
             if (planned.content_changed) {
                 planned.context_data->needsUpdate = true;
                 /* Kept so that an update the MB-SMF refuses can be undone. The update replaces members
@@ -2456,7 +2564,7 @@ void UserDataIngSession::processUserDataIngSessionUpdate(ogs_pool_id_t stream_id
     for(const auto &[key, sess_info] : current_dist_sess_infos) {
         if (!sess_info || !sess_info.value()) continue;
         const std::shared_ptr<MBSDistributionSessionInfo> &info = sess_info.value();
-        const auto &new_dist_state = m_activePeriods->currentState(info->getMbsDistSessState());
+        const DistSessionState new_dist_state = wantedDistSessionState(getDistributionSessionInfoData(key), info->getMbsDistSessState());
         std::shared_ptr<DistSessionState> dist_state(new DistSessionState(new_dist_state));
         info->setMbsDistSessState(dist_state);
     }
@@ -2494,7 +2602,7 @@ void UserDataIngSession::processDistributionSessionInfo(ogs_pool_id_t stream_id,
     const MBSUserDataIngSession::MbsDisSessInfosType &dist_sess_infos = m_MBSUserDataIngSession->getMbsDisSessInfos();
     for (const auto &[key, sess_info]: dist_sess_infos) {
         if (!sess_info || !sess_info.value()) continue;
-        const auto &new_dist_state = m_activePeriods->currentState(sess_info.value()->getMbsDistSessState());
+        const DistSessionState new_dist_state = wantedDistSessionState(getDistributionSessionInfoData(key), sess_info.value()->getMbsDistSessState());
         std::shared_ptr<DistSessionState> dist_state(new DistSessionState(new_dist_state));
         sess_info.value()->setMbsDistSessState(dist_state);
     }
@@ -2743,7 +2851,7 @@ void UserDataIngSession::setMbstfsInDesiredState()
     for (const auto &[dist_sess_id, dist_sess_ctx] : m_distributionSessionInfos) {
         if (!dist_sess_ctx || !dist_sess_ctx->info) continue;
         const auto &current_dist_session_state = dist_sess_ctx->info->getMbsDistSessState();
-        const DistSessionState &want_dist_session_state = getDistSessionState(current_dist_session_state);
+        const DistSessionState want_dist_session_state = wantedDistSessionState(dist_sess_ctx, current_dist_session_state);
         if (!current_dist_session_state || !current_dist_session_state.value() ||
             *current_dist_session_state.value() != want_dist_session_state) {
             changeDistSessionState(reinterpret_cast<void*>(const_cast<char*>(m_UserDataIngSessionId.c_str())));
@@ -4654,6 +4762,9 @@ std::list<std::shared_ptr<DistributionSessionDesc>> UserDataIngSession::distribu
     std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
     for (const auto &dist_sess_info : m_distributionSessionInfos) {
         if (!dist_sess_info.second->distributionSessionInfo) continue;
+        /* A Distribution Session the MBSF stopped after a severe error is left out of the announcement.
+           Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+        if (dist_sess_info.second->severeErrorHold) continue;
         std::shared_ptr< DistributionSessionDesc > distribution_session_desc = dist_sess_info.second->distributionSessionInfo->populateDistributionSessionDesc( m_UserDataIngSessionId, dist_sess_info.first, broadcast_service);
         distribution_session_descs.push_back(std::move(distribution_session_desc));
     }

@@ -248,3 +248,11 @@ test_dd54e8c68c4d_ext_tgt_serv_areas_at_nmb10_exe = executable('test_dd54e8c68c4
     dependencies : [libmbsf_dep],
     install : false)
 test('test_dd54e8c68c4d_ext_tgt_serv_areas_at_nmb10', test_dd54e8c68c4d_ext_tgt_serv_areas_at_nmb10_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# severeerror, the decisions taken when the MBSTF reports an error for an ACTIVE Distribution Session, see the test's own file comment.
+test_fcb1b76192ac_83c39c5dd2fe_ea9d58513119_deactivating_on_severe_error_exe = executable('test_fcb1b76192ac_83c39c5dd2fe_ea9d58513119_deactivating_on_severe_error',
+    'test_fcb1b76192ac_83c39c5dd2fe_ea9d58513119_deactivating_on_severe_error.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_fcb1b76192ac_83c39c5dd2fe_ea9d58513119_deactivating_on_severe_error', test_fcb1b76192ac_83c39c5dd2fe_ea9d58513119_deactivating_on_severe_error_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
