@@ -273,3 +273,10 @@ test_188ae59142c0_announcement_bundle_http_caching_exe = executable('test_188ae5
     dependencies : [libmbsf_dep],
     install : false)
 test('test_188ae59142c0_announcement_bundle_http_caching', test_188ae59142c0_announcement_bundle_http_caching_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# to_time_point_iso8601(), reading a DateTime whose time zone is Z or an offset, see the test's own file comment.
+test_date_time_offsets_exe = executable('test_date_time_offsets', 'test_date_time_offsets.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_date_time_offsets', test_date_time_offsets_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

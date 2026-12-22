@@ -16,6 +16,7 @@
  * See the License for the specific language governing permissions and limitations
  * under the License.
  */
+#include <cctype>
 #include <chrono>
 #include <format>
 #include <string>
@@ -50,6 +51,8 @@ std::string time_point_to_iso8601_utc_str(const std::chrono::system_clock::time_
     return oss.str();
 }
 
+/* A DateTime is an RFC 3339 date-time, so its time zone is Z or an offset +hh:mm or -hh:mm, and the offset is applied to give the instant it names.
+   Basis: 3GPP TS 29.571 V19.8.0, clause 5.2.2. */
 std::chrono::system_clock::time_point to_time_point_iso8601(const std::string &datetime)
 {
     using sys_us = std::chrono::time_point<std::chrono::system_clock, std::chrono::microseconds>;
@@ -62,25 +65,29 @@ std::chrono::system_clock::time_point to_time_point_iso8601(const std::string &d
         return std::chrono::system_clock::time_point{}; // epoch indicates failure
     }
 
-    // Accept optional 'Z' (or 'z') but do not require it.
-    char c = 0;
-    if (iss >> c) {
-        if (c != 'Z' && c != 'z') {
-            iss.unget(); // not a Z, put it back
-        }
-    } else {
-        // clear eof state so ws/eof check below works
-        iss.clear();
-    }
+    // What follows the seconds: nothing, Z (or z), or an offset, and only trailing whitespace after that.
+    std::string zone;
+    if (!iss.eof()) std::getline(iss, zone);
+    while (!zone.empty() && std::isspace(static_cast<unsigned char>(zone.front()))) zone.erase(zone.begin());
+    while (!zone.empty() && std::isspace(static_cast<unsigned char>(zone.back()))) zone.pop_back();
 
-    // Allow only trailing whitespace after optional Z
-    iss >> std::ws;
-    if (!iss.eof()) {
+    std::chrono::minutes offset(0);
+    if (zone.empty() || zone == "Z" || zone == "z") {
+        // UTC, or no designator
+    } else if (zone.size() == 6 && (zone[0] == '+' || zone[0] == '-') && zone[3] == ':' &&
+               std::isdigit(static_cast<unsigned char>(zone[1])) && std::isdigit(static_cast<unsigned char>(zone[2])) &&
+               std::isdigit(static_cast<unsigned char>(zone[4])) && std::isdigit(static_cast<unsigned char>(zone[5]))) {
+        const int hours = (zone[1] - '0') * 10 + (zone[2] - '0');
+        const int minutes = (zone[4] - '0') * 10 + (zone[5] - '0');
+        if (hours > 23 || minutes > 59) return std::chrono::system_clock::time_point{}; // not a time-numoffset
+        offset = std::chrono::hours(hours) + std::chrono::minutes(minutes);
+        if (zone[0] == '-') offset = -offset;
+    } else {
         return std::chrono::system_clock::time_point{}; // leftover characters -> failure
     }
 
-    // Convert microsecond-precision sys_time to system_clock::time_point
-    return std::chrono::time_point_cast<std::chrono::system_clock::duration>(tp_us);
+    // Convert microsecond-precision sys_time to system_clock::time_point; the local time minus its offset is the instant
+    return std::chrono::time_point_cast<std::chrono::system_clock::duration>(tp_us) - offset;
 }
 
 std::string time_t_to_str(time_t time)

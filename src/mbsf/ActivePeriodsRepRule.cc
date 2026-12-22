@@ -34,6 +34,7 @@
 #include "Context.hh"
 #include "ActivePeriodsBase.hh"
 #include "ServiceScheduleDesc.hh"
+#include "utilities.hh"
 
 #include "openapi/model/RepetitionRule.h"
 #include "openapi/model/DistSessionState.h"
@@ -191,41 +192,10 @@ std::optional<std::list<std::shared_ptr<ServiceScheduleDesc> > > ActivePeriodsRe
 }
 
 static std::optional<std::chrono::system_clock::time_point> parse_date_time(const std::string& date_time) {
-    std::string dt = date_time;
-
-    if (!dt.empty() && dt.back() == 'Z') {
-        dt.pop_back();
-    }
-
-    std::string main_time;
-    int milliseconds = 0;
-    size_t dot_pos = dt.find('.');
-    if (dot_pos != std::string::npos) {
-        main_time = dt.substr(0, dot_pos);
-        std::string msec_str = dt.substr(dot_pos + 1);
-        if (msec_str.size() > 3) msec_str = msec_str.substr(0, 3);
-        while (msec_str.size() < 3) msec_str += '0';
-        milliseconds = std::stoi(msec_str);
-    } else {
-        main_time = dt;
-    }
-
-    std::tm tm = {};
-    std::istringstream ss(main_time);
-    ss >> std::get_time(&tm, "%Y-%m-%dT%H:%M:%S");
-    if (ss.fail()) {
-        return std::nullopt;
-    }
-
-    std::time_t time = std::mktime(&tm);
-    if (time == -1) {
-
-        return std::nullopt;
-    }
-
-    auto tp = std::chrono::system_clock::from_time_t(time);
-    tp += std::chrono::milliseconds(milliseconds);
-    return tp;
+    // The one reader of a DateTime, which applies a Z or an offset instead of reading the time as local time and ignoring the zone.
+    const std::chrono::system_clock::time_point result = to_time_point_iso8601(date_time);
+    if (result == std::chrono::system_clock::time_point{}) return std::nullopt;
+    return result;
 }
 
 static void ensure_dist_session_state_statics()
