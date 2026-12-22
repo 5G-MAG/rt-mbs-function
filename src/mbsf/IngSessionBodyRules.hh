@@ -48,27 +48,14 @@ namespace ingbody {
 
 /** The instant @p date_time names, or nothing when it cannot be read.
  *
- * The time zone is Z or an offset of the form +hh:mm or -hh:mm, as the DateTime of the model admits. to_time_point_iso8601() reads the form with Z and
- * not the one with an offset, so the offset is taken off and applied here, which keeps two windows with different offsets comparable.
+ * The time zone is Z or an offset of the form +hh:mm or -hh:mm, as the DateTime of the model admits; to_time_point_iso8601() applies it, the same as
+ * the scheduler does, so two windows with different offsets are compared as the instants they name.
  */
 inline std::optional<std::chrono::system_clock::time_point> instantOf(const std::string &date_time)
 {
-    std::string local(date_time);
-    std::chrono::minutes offset(0);
-    const size_t n = local.size();
-    if (n >= 6 && (local[n - 6] == '+' || local[n - 6] == '-') && local[n - 3] == ':') {
-        const std::string hh(local.substr(n - 5, 2)), mm(local.substr(n - 2, 2));
-        if (!std::isdigit(static_cast<unsigned char>(hh[0])) || !std::isdigit(static_cast<unsigned char>(hh[1])) ||
-            !std::isdigit(static_cast<unsigned char>(mm[0])) || !std::isdigit(static_cast<unsigned char>(mm[1]))) {
-            return std::nullopt;
-        }
-        offset = std::chrono::hours(std::stoi(hh)) + std::chrono::minutes(std::stoi(mm));
-        if (local[n - 6] == '-') offset = -offset;
-        local.resize(n - 6);
-    }
-    const std::chrono::system_clock::time_point instant(to_time_point_iso8601(local));
+    const std::chrono::system_clock::time_point instant(to_time_point_iso8601(date_time));
     if (instant == std::chrono::system_clock::time_point{}) return std::nullopt;
-    return instant - offset;
+    return instant;
 }
 
 /** Why the actPeriods of @p ing_session are refused, empty when they are accepted.
