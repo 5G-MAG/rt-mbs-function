@@ -49,6 +49,7 @@
 #include "hash.hh"
 #include "MBSFNetworkFunction.hh"
 #include "MBSMFMBSSession.hh"
+#include "MbStfIngestAddrRules.hh"
 #include "NfServer.hh"
 #include "ObjManifest.hh"
 #include "Open5GSEvent.hh"
@@ -122,9 +123,10 @@ static std::shared_ptr<TunnelAddress> populate_mbstf_mb_upf_tunnel_addr(ogs_sock
 static std::shared_ptr<UpTrafficFlowInfo> populate_mbstf_up_traffic_flow_info(const std::shared_ptr<UserDataIngSession::ContextData> &ds_context);
 static std::shared_ptr<DistSessionState> populate_mbstf_dist_session_state(const std::shared_ptr<UserDataIngSession> &ing_session,
                                                         const std::shared_ptr<UserDataIngSession::ContextData> &context_data_ptr);
-static std::optional<std::shared_ptr<PktDistributionData> >  populate_mbstf_pkt_distribution_data(std::shared_ptr<MBSDistributionSessionInfo> mbs_dist_session_info);
+static std::optional<std::shared_ptr<PktDistributionData> >  populate_mbstf_pkt_distribution_data(std::shared_ptr<MBSDistributionSessionInfo> mbs_dist_session_info, bool create_request);
 static std::shared_ptr<DistSessionSubscription> make_mbstf_dist_session_subscription(const std::string &user_data_ing_session_id, std::shared_ptr<UserDataIngSession::ContextData> context_data_ptr);
-static std::shared_ptr<DistSession> build_nmb2_create_dist_session(const std::shared_ptr<UserDataIngSession> &ing_session, const std::shared_ptr<UserDataIngSession::ContextData> &context_data_ptr);
+static std::shared_ptr<DistSession> build_nmb2_create_dist_session(const std::shared_ptr<UserDataIngSession> &ing_session, const std::shared_ptr<UserDataIngSession::ContextData> &context_data_ptr,
+                                                                   bool create_request);
 static std::string make_dist_session_subscription_notif_url(const std::string &user_data_ing_session_id,
                                                             const std::string &dist_session_info_key);
 static std::string make_mbstf_dist_session_subscription_notify_correlation_id(const std::string &user_data_ing_session_id, const std::string &dist_session_info_key);
@@ -159,7 +161,7 @@ ogs_sbi_request_t *Nmb2Build::buildNmb2DistSession(void *context, void *data) {
         std::shared_ptr<UserDataIngSession::ContextData> context_data_ptr(ing_session->getDistributionSessionInfoData(ids_ptr->second));
 
         create_req_data.reset(new CreateReqData());
-        std::shared_ptr<DistSession> dist_session = build_nmb2_create_dist_session(ing_session, context_data_ptr);
+        std::shared_ptr<DistSession> dist_session = build_nmb2_create_dist_session(ing_session, context_data_ptr, true);
 
         UserDataIngSession::setDistSessionId(context_data_ptr, generate_uuid());
         std::string sess_id(context_data_ptr->mbstfDistSessionId);
@@ -244,7 +246,7 @@ ogs_sbi_request_t *Nmb2Build::buildNmb2DistSessionPatch(void *context, void *dat
     if (context_data_ptr->needsUpdate) {
         // RFC 6901: the whole document is addressed by the empty JSON Pointer "".
         status_item.path = (char *)"";
-        std::shared_ptr<DistSession> dist_session = build_nmb2_create_dist_session(ing_session, context_data_ptr);
+        std::shared_ptr<DistSession> dist_session = build_nmb2_create_dist_session(ing_session, context_data_ptr, false);
 
         std::string sess_id(context_data_ptr->mbstfDistSessionId);
 
@@ -447,7 +449,7 @@ static std::shared_ptr<DistSessionState> populate_mbstf_dist_session_state(const
     return std::shared_ptr<DistSessionState>(new DistSessionState(current_state));
 }
 
-static std::optional<std::shared_ptr<PktDistributionData>> populate_mbstf_pkt_distribution_data(std::shared_ptr<MBSDistributionSessionInfo> mbs_dist_session_info)
+static std::optional<std::shared_ptr<PktDistributionData>> populate_mbstf_pkt_distribution_data(std::shared_ptr<MBSDistributionSessionInfo> mbs_dist_session_info, bool create_request)
 {
 
     std::optional<std::shared_ptr<PktDistributionData>> mbstf_pkt_dist_data;
@@ -459,7 +461,7 @@ static std::optional<std::shared_ptr<PktDistributionData>> populate_mbstf_pkt_di
                 const auto &pkt_distr_meth_info = pkt_distr_meth_info_opt.value();
                 const auto &operating_mode = pkt_distr_meth_info->getOperatingMode();
                 const auto &pkt_ingest_method = pkt_distr_meth_info->getPckIngMethod();
-                const auto &ingest_addr = pkt_distr_meth_info->getIngEndpointAddrs();
+                const auto ingest_addr = ingestaddr::forRequest(pkt_distr_meth_info->getIngEndpointAddrs(), create_request);
 
                 auto pkt_dist_data = std::make_shared<PktDistributionData>();
                 pkt_dist_data->setPktDistributionOperatingMode(operating_mode);
@@ -558,7 +560,8 @@ static std::string make_dist_session_subscription_notif_url(const std::string &u
 #endif
 }
 
-static std::shared_ptr< DistSession > build_nmb2_create_dist_session(const std::shared_ptr<UserDataIngSession> &ing_session, const std::shared_ptr<UserDataIngSession::ContextData> &context_data_ptr)
+static std::shared_ptr< DistSession > build_nmb2_create_dist_session(const std::shared_ptr<UserDataIngSession> &ing_session, const std::shared_ptr<UserDataIngSession::ContextData> &context_data_ptr,
+                                                                     bool create_request)
 {
     std::shared_ptr<ObjDistributionData> mbstf_obj_distribution_data = nullptr;
     std::optional<std::shared_ptr<PktDistributionData> > mbstf_pkt_distribution_data = std::nullopt;
@@ -575,7 +578,7 @@ static std::shared_ptr< DistSession > build_nmb2_create_dist_session(const std::
         mbstf_obj_distribution_data = populate_mbstf_obj_distribution_data(context_data_ptr->info);
     }
     if (distribution_method && distribution_method->getString() == "PACKET") {
-        mbstf_pkt_distribution_data = populate_mbstf_pkt_distribution_data(context_data_ptr->info);
+        mbstf_pkt_distribution_data = populate_mbstf_pkt_distribution_data(context_data_ptr->info, create_request);
     }
     mbstf_up_traffic_flow_info = populate_mbstf_up_traffic_flow_info(context_data_ptr);
 
