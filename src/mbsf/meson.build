@@ -112,6 +112,7 @@ libmbsf_dist_sources = files('''
     IngSessionBodyRules.hh
     StatusNotifyContent.hh
     NotificationOutcome.hh
+    ServiceLanguage.hh
     MbStfIngestAddrRules.hh
     AnnouncementBundleResponse.hh
     MBSNcgi.cc

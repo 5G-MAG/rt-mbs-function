@@ -90,6 +90,7 @@
 #include "IngSessionBodyRules.hh"
 #include "MbsmfActivityStatus.hh"
 #include "SevereErrorHold.hh"
+#include "ServiceLanguage.hh"
 #include "UserServiceAnnBundle.hh"
 #include "UserServiceAnnChannel.hh"
 #include "UniqueMBSSessionId.hh"
@@ -5142,7 +5143,8 @@ std::shared_ptr<UserServiceDesc> UserDataIngSession::userServiceDesc()
        const std::shared_ptr<UserService> &mbs_user_service = UserService::find(mbs_user_service_id);
        user_service_desc.reset(new UserServiceDesc(mbs_user_service->serviceIds(), mbs_user_service->serviceClass(),
                               mbs_user_service->UserServiceDescriptionNames(), mbs_user_service->UserServiceDescriptionDescs(),
-                              distributionSessionDescs(), serviceScheduleDescs()) );
+                              distributionSessionDescs(), serviceScheduleDescs(),
+                              servicelang::announced(mbs_user_service->mainServiceLanguage())) );
    } catch (std::out_of_range &ex) {
        ogs_error("Unable to find the parent MBS User Service");
        return nullptr;

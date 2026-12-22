@@ -329,3 +329,11 @@ test_90305113d728_notify_subscription_gone_exe = executable('test_90305113d728_n
     dependencies : [libmbsf_dep],
     install : false)
 test('test_90305113d728_notify_subscription_gone', test_90305113d728_notify_subscription_gone_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# servicelang::announced(), the main service language that the announcement carries as serviceLanguage, see the test's own file comment.
+test_757bc680a51d_3998dd7a7878_service_language_exe = executable('test_757bc680a51d_3998dd7a7878_service_language',
+    'test_757bc680a51d_3998dd7a7878_service_language.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_757bc680a51d_3998dd7a7878_service_language', test_757bc680a51d_3998dd7a7878_service_language_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
