@@ -261,7 +261,10 @@ ogs_sbi_request_t *Nmb2Build::buildNmb2DistSessionPatch(void *context, void *dat
         if (state) req_state = *state;
     } else if (context_data_ptr->stateUpdate) {
         auto &current_state = context_data_ptr->last_reported_state;
-        auto &want_state = ing_session->getDistSessionState(context_data_ptr->info->getMbsDistSessState());
+        /* The state that goes on the wire is the schedule's, except that a Distribution Session stopped by a severe error is sent INACTIVE for the rest of
+           the active period, the deactivation that makes the MBSTF cease sending.
+           Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+        const DistSessionState want_state = ing_session->wantedDistSessionState(context_data_ptr, context_data_ptr->info->getMbsDistSessState());
         if (want_state != current_state) {
             if (want_state.getValue() == DistSessionState::VAL_ESTABLISHED &&
                 current_state.getValue() == DistSessionState::VAL_ACTIVE) {
@@ -438,7 +441,9 @@ static std::shared_ptr< ObjDistributionData > populate_mbstf_obj_distribution_da
 static std::shared_ptr<DistSessionState> populate_mbstf_dist_session_state(const std::shared_ptr<UserDataIngSession> &ing_session,
                                                         const std::shared_ptr<UserDataIngSession::ContextData> &context_data_ptr)
 {
-    const auto &current_state = ing_session->getDistSessionState(context_data_ptr->info->getMbsDistSessState());
+    /* A whole-document update or a create sent while the Distribution Session is held back by a severe error carries the deactivation as well.
+       Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+    const DistSessionState current_state = ing_session->wantedDistSessionState(context_data_ptr, context_data_ptr->info->getMbsDistSessState());
     return std::shared_ptr<DistSessionState>(new DistSessionState(current_state));
 }
 

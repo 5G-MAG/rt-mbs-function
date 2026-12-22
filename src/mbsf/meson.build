@@ -104,6 +104,7 @@ libmbsf_dist_sources = files('''
     MBSMFMBSSession.cc
     MBSMFMBSSession.hh
     MbsmfActivityStatus.hh
+    SevereErrorHold.hh
     ExtTgtServAreasRule.hh
     MBSNcgi.cc
     MBSNcgi.hh

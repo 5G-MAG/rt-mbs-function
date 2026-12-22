@@ -44,6 +44,7 @@
 #include "DistributionSessionDesc.hh"
 #include "ObjRepairParameters.hh"
 #include "LocalEvents.hh"
+#include "SevereErrorHold.hh"
 #include "SubscribedEvents.hh"
 #include "UserDataIngStatSubsc.hh"
 #include "UniqueMBSSessionId.hh"
@@ -451,6 +452,23 @@ DistributionSessionInfo &DistributionSessionInfo::distributionSessionEventReport
     return *this;
 }
 
+/* An error reported by the MBSTF for a Distribution Session the MBSF has as ACTIVE is of a severity that the Distribution Session cannot continue, so the
+   MBSF takes it through DEACTIVATING (the Ingest Session does so: the announcement, the MB-SMF and the MBSTF). A failure in any other state is not handled here.
+   Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+static void deactivate_on_severe_error(const DistributionSessionInfo &info, const std::shared_ptr<UserDataIngSession> &ing_sess,
+                                       DistSessionEventType::Enum event_type)
+{
+    const auto &state = info.distSessionState();
+    if (!state || !state.value() || !severeerror::isSevere(event_type, state.value()->getValue())) return;
+    ing_sess->forEachDistributionSessionInfo([&info, &ing_sess](const auto &id, const auto &context) -> bool {
+        if (context->distributionSessionInfo.get() == &info) {
+            ing_sess->deactivateOnSevereError(context);
+            return false;
+        }
+        return true;
+    });
+}
+
 DistributionSessionInfo &DistributionSessionInfo::processEvents(std::shared_ptr<UserDataIngSession> ing_sess)
 {
     std::lock_guard<std::recursive_mutex> lock(m_mutex);
@@ -463,9 +481,11 @@ DistributionSessionInfo &DistributionSessionInfo::processEvents(std::shared_ptr<
         DistSessionEventType dist_session_event_type = *distribution_session_event_type;
         switch (dist_session_event_type) {
         case DistSessionEventType::VAL_SERVICE_MANAGEMENT_FAILURE:
+            deactivate_on_severe_error(*this, ing_sess, dist_session_event_type.getValue());
             processServiceManagementFailure(dist_sess_event_report);
             break;
         case DistSessionEventType::VAL_DATA_INGEST_FAILURE:
+            deactivate_on_severe_error(*this, ing_sess, dist_session_event_type.getValue());
             processDataIngestFailure(dist_sess_event_report);
             break;
         case DistSessionEventType::VAL_DATA_INGEST_SESSION_ESTABLISHED:
