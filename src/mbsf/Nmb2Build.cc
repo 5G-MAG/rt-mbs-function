@@ -582,7 +582,7 @@ static std::shared_ptr< DistSession > build_nmb2_create_dist_session(const std::
     }
     mbstf_up_traffic_flow_info = populate_mbstf_up_traffic_flow_info(context_data_ptr);
 
-    ogs_sockaddr_t *tunnel_addr = context_data_ptr->MBSSession->tunnelAddr();
+    ogs_sockaddr_t *tunnel_addr = context_data_ptr->MBSSession ? context_data_ptr->MBSSession->tunnelAddr() : nullptr;
     mbstf_mb_upf_tunnel_addr = populate_mbstf_mb_upf_tunnel_addr(tunnel_addr);
 
     dist_session_state = populate_mbstf_dist_session_state(ing_session, context_data_ptr);

@@ -49,6 +49,7 @@
 #include "ActivePeriods.hh"
 #include "ActivePeriodsRepRule.hh"
 #include "DistributionSessionInfo.hh"
+#include "SessionRelease.hh"
 #include "SubscribedEvents.hh"
 
 namespace fiveg_mag_reftools {
@@ -130,6 +131,11 @@ public:
         // The MBSTF reported an error while this Distribution Session was ACTIVE and the MBSF stopped it (see SevereErrorHold.hh). Kept until the schedule
         // is no longer ACTIVE, so that the schedule does not put the Distribution Session back to ACTIVE in the same active period. Guarded by m_distSessInfosMutex.
         bool severeErrorHold = false;
+        // Where the Distribution Session is in the release after a severe error and the establishment at the next active period (see SessionRelease.hh).
+        // Guarded by m_distSessInfosMutex.
+        sessionrelease::ReleaseCycle release;
+        /** Whether the Distribution Session is left out of the announcement: it was stopped by a severe error, or it is being released or established. */
+        bool advertisementWithheld() const { return severeErrorHold || release.active(); }
         bool markForDeletion = false;
         std::string distSessionId = std::string{};
         bool MBSTFDistSessionDeleted = false;
@@ -185,7 +191,8 @@ public:
         MBSF_LOCAL_SEND_MBSTF_PATCH_ROLLBACK,
         MBSF_LOCAL_SEND_MBSTF_PATCH_BUILD,
         MBSF_LOCAL_SEND_MBSTF_CAROUSE_OBJECT_MANIFEST_BUILD,
-        MBSF_LOCAL_SET_DIST_SESSION_STATE
+        MBSF_LOCAL_SET_DIST_SESSION_STATE,
+        MBSF_LOCAL_PROGRESS_RELEASE
     };
 
     const std::string &userDataIngSessionId() const { return m_UserDataIngSessionId; };
@@ -224,7 +231,8 @@ public:
     reftools::mbsf::DistSessionState wantedDistSessionState(const std::shared_ptr<ContextData> &context_data,
                                                             const std::optional<std::shared_ptr<reftools::mbsf::DistSessionState> > &user_state) const;
     /** The MBSTF reported an error severe enough that the Distribution Session cannot continue: DEACTIVATING, stop advertising it, tell the MB-SMF and the
-     *  MBSTF, then INACTIVE. Steps 4c and 4d of the life-cycle (the release at the MBSTF and at the MB-SMF) are not taken. */
+     *  MBSTF (steps 4a and 4b), release it in the MBSTF and at the MB-SMF (steps 4c and 4d), after which it is INACTIVE, still provisioned and established
+     *  again at the next active period (see SessionRelease.hh). */
     void deactivateOnSevereError(const std::shared_ptr<ContextData> &context_data);
 
     void processUserDataIngSessionUpdate(ogs_pool_id_t stream_id, const std::shared_ptr<Open5GSSBIRequest> &request, fiveg_mag_reftools::CJson &json,
@@ -524,6 +532,19 @@ private:
     void updateContexts(ogs_pool_id_t stream_id, const std::shared_ptr<Open5GSSBIRequest> &request);
     void _changeDistSessionState();
     void stopAdvertisingAfterSevereError();
+    /** The peers of the release cycle of a Distribution Session: the MBSTF and the MB-SMF as this MBSF reaches them. */
+    std::unique_ptr<sessionrelease::Peers> releasePeers(const std::shared_ptr<ContextData> &context_data);
+    /** A request to the MBSTF for the Distribution Session has ended: go on with the release if it was waiting for that. Queued as an event so that the
+     *  request is gone from the registry when it is looked at. */
+    void queueReleaseProgress(const std::shared_ptr<ContextData> &context_data);
+    void releaseMbstfEnded(const std::shared_ptr<ContextData> &context_data);
+    void mbsSessionReleased(const std::shared_ptr<ContextData> &context_data);
+    /** Whether this Ingest Session is being removed, by its Application Provider or with its MBS User Service: then the whole teardown has the Distribution
+     *  Sessions, and a release in progress gives way to it. */
+    bool teardownRequested();
+    /** The MB-SMF answered the creation of the MBS Session of a Distribution Session that is being established again. */
+    void reestablishMbsSessionResult(const std::shared_ptr<ContextData> &context_data, bool created);
+    void reestablishMbstfResult(const std::shared_ptr<ContextData> &context_data, bool created);
     UserDataIngSession &setUserServiceAnnBundler();
     void populateCarouselObject(const std::shared_ptr<Open5GSSBINFInstance> &nf_instance);
     void populateObjectCarousel(const std::string &object_locator);

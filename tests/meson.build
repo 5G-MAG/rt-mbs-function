@@ -304,3 +304,12 @@ test_78e0c449dadb_user_service_supp_feat_exe = executable('test_78e0c449dadb_use
     dependencies : [libmbsf_dep],
     install : false)
 test('test_78e0c449dadb_user_service_supp_feat', test_78e0c449dadb_user_service_supp_feat_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# sessionrelease::ReleaseCycle, the release of a Distribution Session after a severe error and its establishment at the next active period, with a fake MBSTF
+# and a fake MB-SMF, see the test's own file comment.
+test_80dfb60d20ab_09081d7e0aed_release_and_reestablish_exe = executable('test_80dfb60d20ab_09081d7e0aed_release_and_reestablish',
+    'test_80dfb60d20ab_09081d7e0aed_release_and_reestablish.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_80dfb60d20ab_09081d7e0aed_release_and_reestablish', test_80dfb60d20ab_09081d7e0aed_release_and_reestablish_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

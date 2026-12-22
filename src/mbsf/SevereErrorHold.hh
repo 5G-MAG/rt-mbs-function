@@ -37,9 +37,8 @@ using Event = reftools::mbsf::DistSessionEventType::Enum;
 /** The state the MBSF moves a Distribution Session to when it judges an error to be severe. */
 constexpr State STATE_ON_SEVERE_ERROR = reftools::mbsf::DistSessionState::VAL_DEACTIVATING;
 
-/** The state a Distribution Session is left in once the MBSTF has been sent the deactivation. Steps 4c and 4d, the release in the MBSTF and at the MB-SMF
- * which end DEACTIVATING in the life-cycle, are not taken, and the MBSF does not wait for the answer of the MBSTF to a request, so the state does not
- * depend on a message that may never come. It is the state the MBSTF is sent. */
+/** The state the MBSTF is sent as the deactivation (step 4b), and the state a Distribution Session takes once it has been released in the MBSTF and at the
+ * MB-SMF (steps 4c and 4d, see SessionRelease.hh), which end DEACTIVATING in the life-cycle. */
 constexpr State STATE_ONCE_DEACTIVATION_ISSUED = reftools::mbsf::DistSessionState::VAL_INACTIVE;
 
 /** Whether an error reported by the MBSTF for a Distribution Session whose state at the MBSF is @p current_state is of a severity that stops it.

@@ -1172,7 +1172,10 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                         context_data->distributionSessionInfo->registerEvent(SubscribedEvents::DIST_SESS_STARTING);
                     }
                 }
-                ing_session->nmbstfDiscoverAndSend(ids_ptr, Nmb2Build::buildNmb2DistSession, new UserDataIngDistSessId(*ids), nullptr);
+                if (!ing_session->nmbstfDiscoverAndSend(ids_ptr, Nmb2Build::buildNmb2DistSession, new UserDataIngDistSessId(*ids), nullptr)) {
+                    std::shared_ptr<ContextData> establishing(ing_session->getDistributionSessionInfoData(ids->second));
+                    if (establishing && establishing->release.establishing()) ing_session->reestablishMbstfResult(establishing, false);
+                }
                 return true;
             } catch (const std::out_of_range &e) {
                 std::ostringstream err;
@@ -1229,6 +1232,21 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
             delete request;
             return true;
         }
+        case MBSF_LOCAL_PROGRESS_RELEASE:
+        {
+            std::unique_ptr<UserDataIngDistSessId> ids(reinterpret_cast<UserDataIngDistSessId*>(event.sbiData()));
+            try {
+                std::shared_ptr<UserDataIngSession> ing_session = locate(ids->first);
+                std::shared_ptr<ContextData> context_data = ing_session->getDistributionSessionInfoData(ids->second);
+                if (context_data) {
+                    std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*ing_session->m_distSessInfosMutex);
+                    context_data->release.progress(*ing_session->releasePeers(context_data));
+                }
+            } catch (const std::out_of_range &e) {
+                ogs_debug("MBS User Data Ingest Session [%s] no longer exists, release progress dropped", ids->first.c_str());
+            }
+            return true;
+        }
         case MBSF_LOCAL_SEND_MBSTF_DELETE_SESSION:
         {
             SessionIdContainer *ids = reinterpret_cast<SessionIdContainer*>(event.sbiData());
@@ -1236,9 +1254,14 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                 //std::shared_ptr<UserDataIngSession> ing_session = find(ids->second->first);
                 std::shared_ptr<UserDataIngSession> ing_session = locate(ids->second->first);
                 std::shared_ptr<ContextData> context_data = ing_session->getDistributionSessionInfoData(ids->second->second);
-                context_data->MBSSession->setActivityStatusFor(*ids->second, MBS_SESSION_ACTIVITY_STATUS_INACTIVE);
-                context_data->MBSSession->pushChanges();
-                ing_session->nmbstfDiscoverAndSend(ids->second, Nmb2Build::buildNmb2DistSessionDelete, nullptr, ids);
+                if (context_data->MBSSession) {
+                    context_data->MBSSession->setActivityStatusFor(*ids->second, MBS_SESSION_ACTIVITY_STATUS_INACTIVE);
+                    context_data->MBSSession->pushChanges();
+                }
+                if (!ing_session->nmbstfDiscoverAndSend(ids->second, Nmb2Build::buildNmb2DistSessionDelete, nullptr, ids)) {
+                    /* Nothing will answer a release that was not sent: step 4c is over, and the release goes on with step 4d. */
+                    ing_session->releaseMbstfEnded(context_data);
+                }
             } catch (const std::out_of_range &e) {
                 std::ostringstream err;
                 err << "MBS User Data Ingest Session [" << ids->second->first << "] does not exist.";
@@ -1379,6 +1402,9 @@ void UserDataIngSession::sendMbsmfActivityStatus(
     if (!dist_session_state.has_value()) return;
 
     std::shared_ptr< DistSessionState > dist_sess_state = dist_session_state.value();
+
+    /* A Distribution Session that has been released holds no MBS Session at the MB-SMF. */
+    if (!context_data->MBSSession) return;
 
     context_data->MBSSession->setActivityStatusFor(UserDataIngDistSessId(context_data->ingSessionId, context_data->distSessionInfoKey),
                                                    mbsmfactivity::activityStatus(context_data->MBSSession->getServiceType(), dist_sess_state->getValue()));
@@ -1631,6 +1657,16 @@ void UserDataIngSession::_changeDistSessionState()
 {
     std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
     for (auto &[dist_sess_id, context_data] : m_distributionSessionInfos) {
+        /* A Distribution Session that was released after a severe error is established again once the schedule asks for it, which is the next active
+           period, as the hold lasts until the schedule has left ACTIVE. While it is being released or established, the schedule has nothing to move.
+           Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+        if (context_data->release.active()) {
+            if (context_data->release.released() && !context_data->markForDeletion &&
+                    sessionrelease::wantsEstablishment(wantedDistSessionState(context_data, context_data->info->getMbsDistSessState()).getValue())) {
+                context_data->release.establish(*releasePeers(context_data));
+            }
+            continue;
+        }
         if (!context_data->mbstfDistSessionId.empty()) { // Only deal with established MBSTF DistSessions
             const DistSessionState want_dist_sess_state = wantedDistSessionState(context_data, context_data->info->getMbsDistSessState());
             if (want_dist_sess_state != context_data->last_requested_state) {
@@ -1691,12 +1727,185 @@ void UserDataIngSession::deactivateOnSevereError(const std::shared_ptr<ContextDa
                   context_data->distSessionInfoKey.c_str(), m_UserDataIngSessionId.c_str());
     }
 
-    /* Steps 4c and 4d are not taken. DEACTIVATING does not wait for an answer of the MBSTF, which may never come: the request is issued, so it is INACTIVE.
-       A request that could not be issued is retried by the next tick or update, since what was last requested of the MBSTF is still ACTIVE. */
-    std::shared_ptr<DistSessionState> inactive(new DistSessionState());
-    *inactive = severeerror::STATE_ONCE_DEACTIVATION_ISSUED;
-    context_data->info->setMbsDistSessState(inactive);
-    context_data->distributionSessionInfo->setDistSessionState(inactive);
+    /* Steps 4c and 4d: the release in the MBSTF and at the MB-SMF, once the MBSTF has dealt with the deactivation. The Distribution Session stays
+       DEACTIVATING until both are done, which they are whatever the peers answer (an answer, a refusal or a timeout each ends a step), and it is then
+       INACTIVE and established again at the next active period. The TMGI of a broadcast MBS Session stays allocated.
+       Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+    bool has_tmgi = false;
+    const auto &mbs_session_id = context_data->info->getMbsSessionId();
+    if (mbs_session_id && mbs_session_id.value() && mbs_session_id.value()->getTmgi()) has_tmgi = true;
+    context_data->release.deactivationIssued(*releasePeers(context_data), has_tmgi);
+}
+
+std::unique_ptr<sessionrelease::Peers> UserDataIngSession::releasePeers(const std::shared_ptr<ContextData> &context_data)
+{
+    class ContextPeers : public sessionrelease::Peers {
+    public:
+        ContextPeers(UserDataIngSession &ing_session, const std::shared_ptr<ContextData> &context_data)
+            :m_ingSession(ing_session), m_ctx(context_data) {}
+
+        bool mbstfRequestInFlight() override
+        {
+            return UserDataIngSession::hasMbstfRequestInFlight(m_ingSession.m_UserDataIngSessionId, m_ctx->distSessionInfoKey);
+        }
+
+        bool releaseInMbstf() override
+        {
+            /* Step 4c: the Distribution Session is released at the MBSTF by its identifier, the one registered for it. None registered, none to release.
+               Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+            return m_ingSession.sendMbstfDelRequests(m_ctx->distSessionInfoKey) > 0;
+        }
+
+        bool releaseAtMbsmf() override
+        {
+            /* Step 4d: the resources at the MB-SMF are released, the TMGI is not de-allocated as it is a step of its own.
+               Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+            if (!m_ctx->MBSSession || !m_ctx->MBSSession->mbsmfMBSSession()) return false;
+            m_ctx->MBSSession->deleteSessionFor(UserDataIngDistSessId(m_ctx->ingSessionId, m_ctx->distSessionInfoKey));
+            return true;
+        }
+
+        void released() override
+        {
+            const std::string old_mbstf_id(m_ctx->mbstfDistSessionId);
+            if (!old_mbstf_id.empty()) removeFromRegistry(old_mbstf_id);
+
+            /* Neither peer holds anything for it now. What was learned from them is dropped, and the MB-SMF is not told anything more about it. The
+               MBSF keeps the Distribution Session as the Application Provider provisioned it. */
+            m_ctx->MBSSession.reset();
+            m_ctx->tmgi = nullptr;
+            m_ctx->MBSSessionStatus = MBSSessionState::DELETED;
+            m_ctx->MBSTFDistSessionDeleted = true;
+            m_ctx->mbstfDistSessionId.clear();
+            m_ctx->receivedMBSTFResponse = false;
+            m_ctx->receivedMBSTFPatchResponse = false;
+            m_ctx->mbstfCreateFailed = false;
+            m_ctx->distSession = nullptr;
+            m_ctx->request = nullptr;
+            m_ctx->needsUpdate = false;
+            m_ctx->stateUpdate = false;
+            m_ctx->last_requested_state = DistSessionState::VAL_INACTIVE;
+            m_ctx->last_reported_state = DistSessionState::VAL_INACTIVE;
+
+            /* As a result of the release of the resources the MBS Distribution Session is INACTIVE.
+               Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+            std::shared_ptr<DistSessionState> inactive(new DistSessionState());
+            *inactive = severeerror::STATE_ONCE_DEACTIVATION_ISSUED;
+            m_ctx->info->setMbsDistSessState(inactive);
+            m_ctx->distributionSessionInfo->setDistSessionState(inactive);
+        }
+
+        bool createAtMbsmf(bool keep_tmgi) override
+        {
+            /* Step 2a again at the next active period: the resources are reserved at the MB-SMF, under the TMGI that was kept.
+               Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+            m_ctx->MBSSessionStatus = MBSSessionState::NO;
+            m_ctx->MBSTFDistSessionDeleted = false;
+            m_ctx->mbsmfProblemCause = std::nullopt;
+            m_ctx->mbsmfProblemDetailJson = std::nullopt;
+            /* The Distribution Session takes the state the schedule gives (ESTABLISHED shortly before the active period, as when it was provisioned), which
+               is also what the MB-SMF is told of its activity and the MBSTF of its state. It is not announced until it is established. */
+            std::shared_ptr<DistSessionState> wanted(new DistSessionState(m_ingSession.wantedDistSessionState(m_ctx, m_ctx->info->getMbsDistSessState())));
+            m_ctx->info->setMbsDistSessState(wanted);
+            m_ctx->distributionSessionInfo->setDistSessionState(wanted);
+            if (keep_tmgi) {
+                /* The TMGI allocated to the MBS Session identifies it again, instead of a new one being asked for. The MBSF holds it in the mbsSessionId. */
+                const auto &session_id = m_ctx->info->getMbsSessionId();
+                if (session_id && session_id.value() && session_id.value()->getTmgi()) m_ctx->afSuppliedTmgi = session_id.value()->getTmgi().value();
+            }
+            return m_ingSession.createMbsSession(m_ctx);
+        }
+
+        bool createInMbstf() override
+        {
+            /* Step 2b again: the Distribution Session is established in the MBSTF once the resources are reserved.
+               Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+            m_ingSession.sendLocalEvent(MBSF_LOCAL_SEND_MBSTF_REQ_BUILD, new UserDataIngDistSessId(m_ctx->ingSessionId, m_ctx->distSessionInfoKey));
+            return true;
+        }
+
+        void established() override
+        {
+            /* Advertised again, and moved on to the state of the schedule if the active period began while it was being established. */
+            m_ingSession._changeDistSessionState();
+            m_ingSession.configureUserServiceAnnouncementBundler();
+        }
+
+        void establishmentFailed() override
+        {
+            std::shared_ptr<DistSessionState> inactive(new DistSessionState());
+            *inactive = severeerror::STATE_ONCE_DEACTIVATION_ISSUED;
+            m_ctx->info->setMbsDistSessState(inactive);
+            m_ctx->distributionSessionInfo->setDistSessionState(inactive);
+            ogs_error("The MBS Distribution Session %s of Ingest Session %s could not be established again, it stays INACTIVE until the schedule asks for it again",
+                      m_ctx->distSessionInfoKey.c_str(), m_ctx->ingSessionId.c_str());
+        }
+
+    private:
+        UserDataIngSession &m_ingSession;
+        std::shared_ptr<ContextData> m_ctx;
+    };
+
+    return std::make_unique<ContextPeers>(*this, context_data);
+}
+
+void UserDataIngSession::queueReleaseProgress(const std::shared_ptr<ContextData> &context_data)
+{
+    if (!context_data || !context_data->release.releasing()) return;
+    sendLocalEvent(MBSF_LOCAL_PROGRESS_RELEASE, new UserDataIngDistSessId(context_data->ingSessionId, context_data->distSessionInfoKey));
+}
+
+void UserDataIngSession::releaseMbstfEnded(const std::shared_ptr<ContextData> &context_data)
+{
+    if (!context_data) return;
+    std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+    context_data->release.mbstfReleaseEnded(*releasePeers(context_data));
+}
+
+void UserDataIngSession::mbsSessionReleased(const std::shared_ptr<ContextData> &context_data)
+{
+    if (!context_data) return;
+    std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+    context_data->release.mbsSessionReleased(*releasePeers(context_data));
+    /* The Application Provider removed it while it was being released: the usual removal takes over. */
+    if (context_data->release.released() && context_data->markForDeletion) {
+        removeDistributionSessionInfo(context_data->distSessionInfoKey);
+        configureUserServiceAnnouncementBundler();
+    }
+}
+
+bool UserDataIngSession::teardownRequested()
+{
+    std::lock_guard<decltype(m_deleteRequestsMutex)::element_type> lock(*m_deleteRequestsMutex);
+    return m_removalRequested || !m_deleteRequests.empty();
+}
+
+void UserDataIngSession::reestablishMbsSessionResult(const std::shared_ptr<ContextData> &context_data, bool created)
+{
+    if (!context_data) return;
+    std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+    std::unique_ptr<sessionrelease::Peers> peers(releasePeers(context_data));
+    if (created) {
+        context_data->release.mbsSessionCreated(*peers);
+        return;
+    }
+    context_data->release.mbsSessionCreateFailed(*peers);
+    /* The MB-SMF reserved nothing, and the next attempt makes the MBS Session afresh. */
+    context_data->MBSSession.reset();
+    context_data->tmgi = nullptr;
+    context_data->MBSSessionStatus = MBSSessionState::DELETED;
+}
+
+void UserDataIngSession::reestablishMbstfResult(const std::shared_ptr<ContextData> &context_data, bool created)
+{
+    if (!context_data) return;
+    std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+    std::unique_ptr<sessionrelease::Peers> peers(releasePeers(context_data));
+    if (created) {
+        context_data->release.mbstfCreated(*peers);
+    } else {
+        context_data->release.mbstfCreateFailed(*peers);
+    }
 }
 
 void UserDataIngSession::stopAdvertisingAfterSevereError()
@@ -1716,7 +1925,7 @@ void UserDataIngSession::stopAdvertisingAfterSevereError()
     bool others_advertised = false;
     for (const auto &[key, ctx] : m_distributionSessionInfos) {
         if (!ctx || !ctx->distributionSessionInfo) continue;
-        if (severeerror::advertised(state_value(ctx->distributionSessionInfo->distSessionState()), ctx->severeErrorHold)) {
+        if (severeerror::advertised(state_value(ctx->distributionSessionInfo->distSessionState()), ctx->advertisementWithheld())) {
             others_advertised = true;
             break;
         }
@@ -1755,6 +1964,13 @@ void UserDataIngSession::updateContexts(ogs_pool_id_t stream_id, const std::shar
                 std::shared_ptr<ContextData> context_data = getDistributionSessionInfoData(key);
 
                 if (context_data) {
+                    if (context_data->release.active()) {
+                        /* Released, or being released or established: a change is not sent to peers that do not hold the Distribution Session, and the
+                           establishment is made from the Distribution Session as it stands then. */
+                        context_data->needsUpdate = false;
+                        context_data->stateUpdate = false;
+                        continue;
+                    }
                     if (context_data->needsUpdate || context_data->stateUpdate) {
 
                         populate_mb_smf_mbs_session(context_data, context_data->MBSSession);
@@ -2677,6 +2893,12 @@ bool UserDataIngSession::processDistSession(const std::shared_ptr<DistSession> &
             return true;
         }
 
+        if (context_data->release.establishing()) {
+            /* Step 2b of the establishment at the next active period is done. */
+            ing_sess->reestablishMbstfResult(context_data, true);
+            return true;
+        }
+
         if (ing_sess->checkIfAllMBSTFResponsesReceived()) {
             ing_sess->finishMbstfCreate(ids);
         }
@@ -2745,6 +2967,11 @@ bool UserDataIngSession::handleMbstfCreateFailure(const std::shared_ptr<UserData
     try {
         std::shared_ptr<UserDataIngSession> ing_sess = locate(ids->first);
         std::shared_ptr<ContextData> context_data = ing_sess->getDistributionSessionInfoData(ids->second);
+        if (context_data && context_data->release.establishing()) {
+            /* The establishment of a Distribution Session after its release failed: nobody waits for an answer, and it returns to INACTIVE. */
+            ing_sess->reestablishMbstfResult(context_data, false);
+            return false;
+        }
         /* Without MBSErrorHandling the consumer cannot be told which sessions failed, so it gets one error
            and nothing is kept, as before. */
         if (!context_data || ing_sess->isUserServiceAnnouncementChannel(ids->second) ||
@@ -2790,6 +3017,8 @@ bool UserDataIngSession::checkIfAllMBSTFResponsesReceived()
 {
     std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
     for (const auto &dist_sess_info : m_distributionSessionInfos) {
+        /* A released Distribution Session has no MBSTF session to answer for it. */
+        if (dist_sess_info.second->release.holdsNothing()) continue;
         if (!dist_sess_info.second->receivedMBSTFResponse) {
             return false;
         }
@@ -2882,6 +3111,8 @@ bool UserDataIngSession::checkIfAllMBSDistributionSessionsEstablishedOrActive()
     size_t dist_sessions = m_distributionSessionInfos.size();
     size_t number_of_established_or_active_sessions = 0;
     for (const auto &dist_sess_info : m_distributionSessionInfos) {
+        /* A Distribution Session that is being released or established is not announced. */
+        if (dist_sess_info.second->release.active()) return false;
         const std::optional<std::shared_ptr< reftools::mbsf::DistSessionState > > &dist_session_state = dist_sess_info.second->distributionSessionInfo->distSessionState();
         if (!dist_session_state.has_value()) return false;
         std::shared_ptr< reftools::mbsf::DistSessionState > dist_sess_state = dist_session_state.value();
@@ -3393,6 +3624,8 @@ bool UserDataIngSession::handlePatchUpdateResponse(ogs_sbi_xact_t *xact, const s
         context_data->stateUpdate = false;
         if (dist_session) context_data->distSession = dist_session; // none with a 204
         ing_session->noteUpdateOutcome(ids->second, false, std::nullopt, std::nullopt);
+        /* The release after a severe error waits for this answer before it goes on to step 4c. */
+        ing_session->queueReleaseProgress(context_data);
         if (ing_session->isUserServiceAnnouncementChannel(ids->second))
         {
             const std::shared_ptr<UserServiceAnnChannel> &ann_channel = App::self().context()->userServiceAnnouncementChannel();
@@ -3444,6 +3677,13 @@ void UserDataIngSession::rollbackMBSTFDistSessionState(ogs_sbi_xact_t *xact, int
                                         (status >= 400 && status <= 599) ? ProblemCause::INBOUND_SERVER_ERROR
                                                                           : ProblemCause::UNSPECIFIED_NF_FAILURE,
                                         refusal);
+        }
+        if (context_data->release.active()) {
+            /* The deactivation of a Distribution Session that is being released was refused or failed. The release that follows stops the MBSTF all the
+               same, so nothing is rolled back and nothing is sent again, which a refusal would otherwise repeat for ever. */
+            context_data->stateUpdate = false;
+            ing_sess->queueReleaseProgress(context_data);
+            return;
         }
         ing_sess->setMbstfsInDesiredState();
         if (!context_data->stateUpdate) return;
@@ -3513,6 +3753,7 @@ bool UserDataIngSession::checkIfAllMBSSessionCreated()
 
     std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
     for (const auto &dist_sess_info : m_distributionSessionInfos) {
+        if (dist_sess_info.second->release.holdsNothing()) continue;
         if (dist_sess_info.second->MBSSessionStatus != MBSSessionState::CREATED) {
             all_mbs_sessions_created = false;
             break;
@@ -3619,6 +3860,20 @@ void UserDataIngSession::sendLocalEventPatch(const std::optional<std::string>& k
 
 void UserDataIngSession::updateMbstfRemovedDistSession()
 {
+    {
+        /* A Distribution Session the Application Provider removes while it is released has nothing at the MBSTF or the MB-SMF to delete, so it is removed
+           here, and one that is being released or established leaves that to the usual removal, which follows. */
+        std::lock_guard<decltype(m_distSessInfosMutex)::element_type> dist_lock(*m_distSessInfosMutex);
+        std::list<std::string> removed;
+        for (const auto &[key, context_data] : m_distributionSessionInfos) {
+            if (!context_data || !context_data->markForDeletion || !context_data->release.active()) continue;
+            if (context_data->release.released()) removed.push_back(key);
+            context_data->release.abandon();
+        }
+        for (const auto &key : removed) removeDistributionSessionInfo(key);
+        if (!removed.empty()) configureUserServiceAnnouncementBundler();
+    }
+
     std::lock_guard<decltype(s_registry_mutex)> lock(s_registry_mutex);
 
     for (auto &[dist_sess_id, user_ing_sess_id_ptr] : s_distSessionIdRegistry) {
@@ -3688,6 +3943,12 @@ void UserDataIngSession::setMBSSessionFlag(const UserDataIngDistSessId &ids)
         std::shared_ptr<UserDataIngSession> ing_sess = locate(ids.first);
         std::shared_ptr<ContextData> context_data = ing_sess->getDistributionSessionInfoData(ids.second);
         context_data->MBSSessionStatus = MBSSessionState::CREATED;
+        if (context_data->release.establishing()) {
+            /* Step 2a of the establishment at the next active period; step 2b, the Distribution Session in the MBSTF, follows. Nothing answers a
+               request here, the Ingest Session was answered when it was created. */
+            ing_sess->reestablishMbsSessionResult(context_data, true);
+            return;
+        }
         if (ing_sess->isUserServiceAnnouncementChannel(ids.second))
         {
             const std::shared_ptr<UserServiceAnnChannel> &ann_channel = App::self().context()->userServiceAnnouncementChannel();
@@ -3723,6 +3984,15 @@ void UserDataIngSession::setMBSSessionDeleted(const UserDataIngDistSessId &ids)
             ogs_debug("MBS Session of Distribution Session [%s] deleted after its context was removed",
                       ids.second.c_str());
             return;
+        }
+        if (context_data->release.active() && ing_sess->teardownRequested()) {
+            std::lock_guard<decltype(ing_sess->m_distSessInfosMutex)::element_type> lock(*ing_sess->m_distSessInfosMutex);
+            context_data->release.abandon();
+        }
+        if (context_data->release.stage() == sessionrelease::Stage::RELEASING_MBS_SESSION) {
+            /* Step 4d is done, or the establishment that failed has released what it had reserved: the Distribution Session is INACTIVE.
+               Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+            ing_sess->mbsSessionReleased(context_data);
         }
         context_data->MBSSessionStatus = MBSSessionState::DELETED;
         if (ing_sess->checkIfAllMBSSessionDeletionsReceived()) {
@@ -3783,6 +4053,14 @@ void UserDataIngSession::setMBSSessionFailureFlag(const UserDataIngDistSessId &i
         // could never be recorded and would fall through to the catch below.
         std::shared_ptr<UserDataIngSession> ing_sess = locate(ids.first);
         std::shared_ptr<ContextData> context_data = ing_sess->getDistributionSessionInfoData(ids.second);
+        if (context_data->release.establishing()) {
+            /* The MB-SMF could not reserve the resources: the Distribution Session returns to INACTIVE and is tried again at the next opportunity, it is
+               not removed from the Ingest Session.
+               Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+            ing_sess->registerDistSessionEstFailure(std::make_shared<UserDataIngDistSessId>(ids), "The MB-SMF refused the MBS Session");
+            ing_sess->reestablishMbsSessionResult(context_data, false);
+            return;
+        }
         context_data->MBSSessionStatus = MBSSessionState::FAILED;
         //context_data->hasMBSSession = true;
         /* Keep what the MB-SMF said about this session, not just that it failed. handleFailedMBSSession()
@@ -3894,11 +4172,11 @@ void UserDataIngSession::noteUpdateOutcome(const std::string &key, bool from_mbs
 
 void UserDataIngSession::mbstfRequestTimedOut(ogs_sbi_xact_t *xact)
 {
-    /* Only an MBSTF PATCH can be what a waiting update waits for. */
     if (!xact || !xact->request) return;
     const ogs_sbi_header_t &h = xact->request->h;
-    if (!h.method || ogs_strcasecmp(h.method, OGS_SBI_HTTP_METHOD_PATCH) != 0) return;
-    if (!h.service.name || std::string(h.service.name) != "nmbstf-distsession") return;
+    if (!h.method || !h.service.name || std::string(h.service.name) != "nmbstf-distsession") return;
+    const bool is_patch = ogs_strcasecmp(h.method, OGS_SBI_HTTP_METHOD_PATCH) == 0;
+    const bool is_delete = ogs_strcasecmp(h.method, OGS_SBI_HTTP_METHOD_DELETE) == 0;
 
     std::shared_ptr<UserDataIngDistSessId> ids;
     {
@@ -3908,7 +4186,21 @@ void UserDataIngSession::mbstfRequestTimedOut(ogs_sbi_xact_t *xact)
     }
     if (!ids) return;
     try {
-        locate(ids->first)->noteUpdateOutcome(ids->second, false, ProblemCause::UNSPECIFIED_NF_FAILURE, std::nullopt);
+        std::shared_ptr<UserDataIngSession> ing_sess = locate(ids->first);
+        /* A request of the release or of the establishment after a severe error that the MBSTF did not answer ends the step it belongs to: the release goes
+           on, and the establishment has failed. */
+        std::shared_ptr<ContextData> context_data = ing_sess->getDistributionSessionInfoData(ids->second);
+        if (context_data) {
+            if (is_delete && context_data->release.stage() == sessionrelease::Stage::RELEASING_MBSTF) {
+                ing_sess->releaseMbstfEnded(context_data);
+            } else if (is_mbstf_create_request(xact->request) && context_data->release.establishing()) {
+                ing_sess->reestablishMbstfResult(context_data, false);
+            } else if (is_patch) {
+                ing_sess->queueReleaseProgress(context_data);
+            }
+        }
+        /* Only an MBSTF PATCH can be what a waiting update waits for. */
+        if (is_patch) ing_sess->noteUpdateOutcome(ids->second, false, ProblemCause::UNSPECIFIED_NF_FAILURE, std::nullopt);
     } catch (const std::out_of_range &) {
     }
 }
@@ -4295,6 +4587,7 @@ bool UserDataIngSession::checkIfAllMBSSessionResponsesReceived()
 {
     std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
     for (const auto &dist_sess_info : m_distributionSessionInfos) {
+        if (dist_sess_info.second->release.holdsNothing()) continue;
         if (dist_sess_info.second->MBSSessionStatus != MBSSessionState::CREATED &&
             dist_sess_info.second->MBSSessionStatus != MBSSessionState::FAILED) {
             return false;
@@ -4333,6 +4626,19 @@ void UserDataIngSession::setMBSTFDistSessionDeletedFlag(const std::string &dist_
     if (!ing_sess) return;
 
     std::shared_ptr<ContextData> context_data = getContextData(ids);
+    if (context_data && context_data->release.active() && ing_sess->teardownRequested()) {
+        /* The whole Ingest Session is being taken down: the usual teardown below has the Distribution Session, which is released with the rest. */
+        std::lock_guard<decltype(ing_sess->m_distSessInfosMutex)::element_type> lock(*ing_sess->m_distSessInfosMutex);
+        context_data->release.abandon();
+    }
+    if (context_data && context_data->release.stage() == sessionrelease::Stage::RELEASING_MBSTF && !context_data->markForDeletion) {
+        /* Step 4c is done: the MBSTF has released the Distribution Session and has stopped ingesting. Step 4d follows, the release of the resources at the
+           MB-SMF, and the MBSF is INACTIVE once that is done. The Distribution Session stays provisioned.
+           Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+        removeFromRegistry(dist_session_id);
+        ing_sess->releaseMbstfEnded(context_data);
+        return;
+    }
     if (context_data) {
         context_data->MBSTFDistSessionDeleted = true;
         if (context_data->MBSSession) {
@@ -4775,7 +5081,7 @@ std::list<std::shared_ptr<DistributionSessionDesc>> UserDataIngSession::distribu
         if (!dist_sess_info.second->distributionSessionInfo) continue;
         /* A Distribution Session the MBSF stopped after a severe error is left out of the announcement.
            Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
-        if (dist_sess_info.second->severeErrorHold) continue;
+        if (dist_sess_info.second->advertisementWithheld()) continue;
         std::shared_ptr< DistributionSessionDesc > distribution_session_desc = dist_sess_info.second->distributionSessionInfo->populateDistributionSessionDesc( m_UserDataIngSessionId, dist_sess_info.first, broadcast_service);
         distribution_session_descs.push_back(std::move(distribution_session_desc));
     }
