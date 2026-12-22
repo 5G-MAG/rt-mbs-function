@@ -35,6 +35,7 @@
 #include "Open5GSSBIStream.hh"
 #include "Open5GSSBIRequest.hh"
 #include "Open5GSSBIResponse.hh"
+#include "StatusNotifyContent.hh"
 #include "UserService.hh"
 #include "UserDataIngSession.hh"
 #include "openapi/model/CreateRspData.h"
@@ -130,13 +131,15 @@ bool Nmb2Handler::processEvent(Open5GSEvent &event)
             }
             std::shared_ptr<UserDataIngSession> ing_sess = nullptr;
             CJson notification_from_mbstf(CJson::Null);
-            try {
-                notification_from_mbstf = CJson::parse(request.content());
-            } catch (std::exception &ex) {
-                static const char *err = "Unable to parse Notification from MBSTF as JSON.";
-                ogs_error("%s", err);
-                ogs_assert(true == Open5GSSBIServer::sendError(stream, std::nullopt, ProblemCause::INBOUND_SERVER_ERROR,
-                                                                      "Bad Notification received from MBSTF"));
+            const NfServer::AppMetadata &app_meta = App::self().mbsfAppMetadata();
+            /* A notification that cannot be read is answered with a 4xx status code and a ProblemDetails with a cause, see StatusNotifyContent.hh.
+               Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.8.1. */
+            if (const std::optional<statusnotify::Refusal> refusal = statusnotify::read(request.content(), notification_from_mbstf)) {
+                ogs_error("Bad Notification received from MBSTF: %s", refusal->detail.c_str());
+                ogs_assert(true == NfServer::sendError(stream, refusal->cause, 1, message, app_meta, g_nmbsf_userdataingstatsubsc_api_metadata,
+                                                       refusal->cause.reason(), refusal->detail, std::nullopt,
+                                                       refusal->invalidParams.empty() ? std::nullopt :
+                                                           std::optional<std::map<std::string,std::string> >(refusal->invalidParams)));
                 return true;
             }
             {
@@ -164,8 +167,14 @@ bool Nmb2Handler::processEvent(Open5GSEvent &event)
                                                                       "Unable to retrieve the associated Distribution Session"));
                 return true;
             }
-            context_data->distributionSessionInfo->processStatusNotifyReqData(ing_sess, notification_from_mbstf, true);
-            const NfServer::AppMetadata &app_meta = App::self().mbsfAppMetadata();
+            try {
+                context_data->distributionSessionInfo->processStatusNotifyReqData(ing_sess, notification_from_mbstf, true);
+            } catch (const std::exception &ex) {
+                /* The content has been read by statusnotify::read() above, so this is a failure of the MBSF and not of the request. */
+                ogs_error("Unable to process the Notification from MBSTF: %s", ex.what());
+                ogs_assert(true == Open5GSSBIServer::sendError(stream, std::nullopt, ProblemCause::SYSTEM_FAILURE, "Unable to process the notification"));
+                return true;
+            }
             std::shared_ptr<Open5GSSBIResponse> response(NfServer::newResponse(std::nullopt, std::nullopt, std::nullopt, std::nullopt, 0, std::nullopt, g_nmbsf_userdataingstatsubsc_api_metadata, app_meta));
             NfServer::populateResponse(response, "", OGS_SBI_HTTP_STATUS_NO_CONTENT);
             ogs_assert(true == Open5GSSBIServer::sendResponse(stream, *response));

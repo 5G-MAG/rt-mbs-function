@@ -246,3 +246,11 @@ test_date_time_offsets_exe = executable('test_date_time_offsets', 'test_date_tim
     dependencies : [libmbsf_dep],
     install : false)
 test('test_date_time_offsets', test_date_time_offsets_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# statusnotify::read(), what the MBSF answers to a StatusNotify request from the MBSTF that the model refuses, see the test's own file comment.
+test_eb3e968be652_status_notify_malformed_exe = executable('test_eb3e968be652_status_notify_malformed',
+    'test_eb3e968be652_status_notify_malformed.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_eb3e968be652_status_notify_malformed', test_eb3e968be652_status_notify_malformed_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
