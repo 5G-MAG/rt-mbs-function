@@ -198,3 +198,11 @@ test_d67320ef7b62_21dc478b2e33_anmt_in_update_response_exe = executable('test_d6
     dependencies : [libmbsf_dep],
     install : false)
 test('test_d67320ef7b62_21dc478b2e33_anmt_in_update_response', test_d67320ef7b62_21dc478b2e33_anmt_in_update_response_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# mbsmfactivity::activityStatus(), the activity status reported to the MB-SMF for a Distribution Session, see the test's own file comment.
+test_82f25ab88c57_multicast_activation_time_exe = executable('test_82f25ab88c57_multicast_activation_time',
+    'test_82f25ab88c57_multicast_activation_time.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_82f25ab88c57_multicast_activation_time', test_82f25ab88c57_multicast_activation_time_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

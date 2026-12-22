@@ -103,6 +103,7 @@ libmbsf_dist_sources = files('''
     MBSFNetworkFunction.hh
     MBSMFMBSSession.cc
     MBSMFMBSSession.hh
+    MbsmfActivityStatus.hh
     MBSNcgi.cc
     MBSNcgi.hh
     MBSNcgiTai.cc

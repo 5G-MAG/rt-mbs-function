@@ -86,6 +86,7 @@
 #include "UserDataIngStatSubsc.hh"
 #include "UserService.hh"
 #include "ServTypeAttributeRules.hh"
+#include "MbsmfActivityStatus.hh"
 #include "UserServiceAnnBundle.hh"
 #include "UserServiceAnnChannel.hh"
 #include "UniqueMBSSessionId.hh"
@@ -1328,12 +1329,8 @@ void UserDataIngSession::sendMbsmfActivityStatus(
 
     std::shared_ptr< DistSessionState > dist_sess_state = dist_session_state.value();
 
-    if (( *dist_sess_state == DistSessionState::VAL_ACTIVE ) ||
-                *dist_sess_state == DistSessionState::VAL_ESTABLISHED) {
-           context_data->MBSSession->setActivityStatusFor(UserDataIngDistSessId(context_data->ingSessionId, context_data->distSessionInfoKey), MBS_SESSION_ACTIVITY_STATUS_ACTIVE);
-        } else {
-            context_data->MBSSession->setActivityStatusFor(UserDataIngDistSessId(context_data->ingSessionId, context_data->distSessionInfoKey), MBS_SESSION_ACTIVITY_STATUS_INACTIVE);
-        }
+    context_data->MBSSession->setActivityStatusFor(UserDataIngDistSessId(context_data->ingSessionId, context_data->distSessionInfoKey),
+                                                   mbsmfactivity::activityStatus(context_data->MBSSession->getServiceType(), dist_sess_state->getValue()));
     context_data->MBSSession->pushChanges();
 
 }
@@ -5437,13 +5434,7 @@ static std::shared_ptr<MBSMFMBSSession> populate_mb_smf_mbs_session(
 
         std::shared_ptr< DistSessionState > dist_sess_state = dist_session_state.value();
 
-        if (*dist_sess_state == DistSessionState::VAL_ACTIVE ||
-                *dist_sess_state == DistSessionState::VAL_ESTABLISHED) {
-            mb_smf_mbs_session->setActivityStatus(MBS_SESSION_ACTIVITY_STATUS_ACTIVE);
-        } else {
-
-            mb_smf_mbs_session->setActivityStatus(MBS_SESSION_ACTIVITY_STATUS_INACTIVE);
-        }
+        mb_smf_mbs_session->setActivityStatus(mbsmfactivity::activityStatus(mb_smf_mbs_session->getServiceType(), dist_sess_state->getValue()));
     }
 
     const std::optional<std::shared_ptr< MbsServiceInfo > > &mbs_service_info = context_data->info->getMbsServInfo();
