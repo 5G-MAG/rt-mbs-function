@@ -256,3 +256,11 @@ test_fcb1b76192ac_83c39c5dd2fe_ea9d58513119_deactivating_on_severe_error_exe = e
     dependencies : [libmbsf_dep],
     install : false)
 test('test_fcb1b76192ac_83c39c5dd2fe_ea9d58513119_deactivating_on_severe_error', test_fcb1b76192ac_83c39c5dd2fe_ea9d58513119_deactivating_on_severe_error_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# ingbody::invalidParams(), the rules on the body of an MBS User Data Ingest Session that the create, PUT and PATCH apply alike, see the test's own file comment.
+test_0d52ac98a8c2_ing_session_rules_on_update_exe = executable('test_0d52ac98a8c2_ing_session_rules_on_update',
+    'test_0d52ac98a8c2_ing_session_rules_on_update.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_0d52ac98a8c2_ing_session_rules_on_update', test_0d52ac98a8c2_ing_session_rules_on_update_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

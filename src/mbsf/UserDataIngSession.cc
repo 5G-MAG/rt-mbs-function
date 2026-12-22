@@ -87,6 +87,7 @@
 #include "UserService.hh"
 #include "ServTypeAttributeRules.hh"
 #include "ExtTgtServAreasRule.hh"
+#include "IngSessionBodyRules.hh"
 #include "MbsmfActivityStatus.hh"
 #include "SevereErrorHold.hh"
 #include "UserServiceAnnBundle.hh"
@@ -194,6 +195,10 @@ static bool validate_state_setting_options(const std::shared_ptr<UserDataIngSess
                                            Open5GSSBIStream &stream, Open5GSSBIMessage &message,
                                            const NfServer::AppMetadata &app_meta,
                                            const std::optional<NfServer::InterfaceMetadata> &api);
+static bool refuse_invalid_ing_session_body(const std::shared_ptr<UserDataIngSession> &user_data_ing_session,
+                                            const MBSUserDataIngSession &body, Open5GSSBIStream &stream,
+                                            Open5GSSBIMessage &message, const NfServer::AppMetadata &app_meta,
+                                            const std::optional<NfServer::InterfaceMetadata> &api);
 static void send_invalid_user_data_ing_session_err(const std::out_of_range &e, Open5GSSBIStream &stream,
                                                    size_t number_of_components, const Open5GSSBIMessage &message,
                                                    const NfServer::AppMetadata &app_meta,
@@ -763,6 +768,9 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                                                                         app_meta, api, std::nullopt, std::nullopt, std::nullopt, ext_area_params));
                                 return true;
                             }
+                            /* The body is checked as a create's is: the active periods and the attributes the servType of the parent MBS User Service
+                               and the operating mode permit, see IngSessionBodyRules.hh. */
+                            if (refuse_invalid_ing_session_body(user_data_ing_sess, update_model, stream, message, app_meta, api)) return true;
                             if (update_model.getActPeriods() && update_model.getActPeriodsRepRule()) {
                                 std::map<std::string,std::string> invalid_params;
                                 invalid_params["actPeriods"] = "actPeriods cannot be present if actPeriodsRepRule is present";
@@ -974,6 +982,9 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                                                                         app_meta, api, std::nullopt, std::nullopt, std::nullopt, ext_area_params));
                                 return true;
                             }
+                            /* The merged session is checked as a create's body is, see IngSessionBodyRules.hh; the stored Distribution Sessions passed
+                               it when they were created, so what it can refuse is what the patch brings. */
+                            if (refuse_invalid_ing_session_body(user_data_ing_sess, patched_model, stream, message, app_meta, api)) return true;
                             if (patched_model.getActPeriods() && patched_model.getActPeriodsRepRule()) {
                                 std::map<std::string,std::string> invalid_params;
                                 invalid_params["actPeriods"] = "actPeriods cannot be present if actPeriodsRepRule is present";
@@ -5388,6 +5399,13 @@ static std::optional<std::string> negotiate_supp_feat(const std::optional<std::s
     return std::string(1, hex_digits[negotiated & 0xf]);
 }
 
+/* The servType of the parent MBS User Service of @p user_data_ing_session, empty when it has none. */
+static std::string parent_serv_type(const std::shared_ptr<UserDataIngSession> &user_data_ing_session)
+{
+    const std::shared_ptr<UserService> &parent_user_service = user_data_ing_session->mbsUserService();
+    return parent_user_service ? parent_user_service->getMBSUserServiceType() : std::string();
+}
+
 static bool validate_state_setting_options(const std::shared_ptr<UserDataIngSession> &user_data_ing_session,
                                            Open5GSSBIStream &stream, Open5GSSBIMessage &message,
                                            const NfServer::AppMetadata &app_meta,
@@ -5413,6 +5431,11 @@ static bool validate_state_setting_options(const std::shared_ptr<UserDataIngSess
     }
     /* extTgtServAreas is not accepted at Nmb10/Nmb5, see ExtTgtServAreasRule.hh; PUT and PATCH apply the same rule to their body. */
     for (const auto &[param, reason] : extservarea::invalidParams(*mbs_user_data_ing_session)) {
+        invalid_params[param] = reason;
+    }
+    /* The active periods, the attributes the parent MBS User Service's servType permits and the packets ingest method are named in
+       IngSessionBodyRules.hh, with the citations; PUT and PATCH apply the same rules to their body. */
+    for (const auto &[param, reason] : ingbody::invalidParams(*mbs_user_data_ing_session, parent_serv_type(user_data_ing_session))) {
         invalid_params[param] = reason;
     }
     std::shared_ptr<Context> context = App::self().context();
@@ -5477,38 +5500,6 @@ static bool validate_state_setting_options(const std::shared_ptr<UserDataIngSess
                     invalid_params[std::format("mbsDisSessInfos.{}.tgtServAreas", dist_sess_id)] =
                         "tgtServAreas and extTgtServAreas are mutually exclusive";
                 }
-
-                /* Which attributes and which identifier type the parent MBS User Service's own
-                   servType permits. The rule is named in ServTypeAttributeRules.hh, with the
-                   citations and with why its two directions are not symmetric; keeping it there
-                   lets it be tested without building a provisioning request. */
-                const std::shared_ptr<UserService> &parent_user_service = user_data_ing_session->mbsUserService();
-                const std::string serv_type = parent_user_service ? parent_user_service->getMBSUserServiceType() : std::string();
-                ServTypeAttributes serv_type_attrs;
-                serv_type_attrs.nrRedCapUeInfo = info->getNrRedCapUeInfo().has_value();
-                serv_type_attrs.mbsFSAId = info->getMbsFSAId().has_value();
-                serv_type_attrs.restrictedFlag = info->getRestrictedFlag().has_value();
-                const auto &serv_type_session_id = info->getMbsSessionId();
-                serv_type_attrs.ssmMbsSessionId = serv_type_session_id.has_value() && serv_type_session_id.value() &&
-                                                  serv_type_session_id.value()->getSsm().has_value();
-                for (const auto &[attr_name, reason] : servTypeViolations(serv_type, serv_type_attrs)) {
-                    invalid_params[std::format("mbsDisSessInfos.{}.{}", dist_sess_id, attr_name)] = reason;
-                }
-
-                // TS 29.580 V18.8.0 table 5.6.2.8-1, pckIngMethod row: "When the "operatingMode"
-                // attribute is set to "PACKET_FORWARD_ONLY", only the value "UNICAST" is applicable
-                // for this attribute."
-                const auto &pkt_distr_info = info->getPckDistrInfo();
-                if (pkt_distr_info) {
-                    const auto &oper_mode = pkt_distr_info.value()->getOperatingMode();
-                    const auto &ing_method = pkt_distr_info.value()->getPckIngMethod();
-                    if (oper_mode && ing_method &&
-                        oper_mode->getValue() == PktDistributionOperatingMode::VAL_PACKET_FORWARD_ONLY &&
-                        ing_method->getValue() != PktIngestMethod::VAL_UNICAST) {
-                        invalid_params[std::format("mbsDisSessInfos.{}.pckDistrInfo.pckIngMethod", dist_sess_id)] =
-                            "only UNICAST is applicable when operatingMode is PACKET_FORWARD_ONLY";
-                    }
-                }
             }
         }
     }
@@ -5551,6 +5542,21 @@ static bool validate_state_setting_options(const std::shared_ptr<UserDataIngSess
         }
     }
 
+    return true;
+}
+
+/* Answers an update whose body @p body (the PUT body, or the stored session with the PATCH merged into it) breaks a rule a create is held to:
+   400 with OPTIONAL_IE_INCORRECT and the attributes in invalidParams, as for the other refusals of the body. True when it did, and the request is
+   finished. The rules are those of IngSessionBodyRules.hh, which the create applies in validate_state_setting_options(). */
+static bool refuse_invalid_ing_session_body(const std::shared_ptr<UserDataIngSession> &user_data_ing_session,
+                                            const MBSUserDataIngSession &body, Open5GSSBIStream &stream,
+                                            Open5GSSBIMessage &message, const NfServer::AppMetadata &app_meta,
+                                            const std::optional<NfServer::InterfaceMetadata> &api)
+{
+    const std::map<std::string, std::string> invalid_params(ingbody::invalidParams(body, parent_serv_type(user_data_ing_session)));
+    if (invalid_params.empty()) return false;
+    ogs_assert(true == NfServer::sendError(stream, ProblemCause::OPTIONAL_IE_INCORRECT, 3, message,
+                                            app_meta, api, std::nullopt, std::nullopt, std::nullopt, invalid_params));
     return true;
 }
 
