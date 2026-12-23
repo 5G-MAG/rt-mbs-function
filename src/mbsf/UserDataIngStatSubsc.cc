@@ -54,6 +54,7 @@
 #include "UserDataIngStatSubsc.hh"
 #include "NotificationOutcome.hh"
 #include "StatusNotifyCallbackRules.hh"
+#include "RequestLimitRules.hh"
 
 using reftools::mbsf::Event;
 using reftools::mbsf::EventNotification;
@@ -75,7 +76,7 @@ static const NfServer::InterfaceMetadata g_nmbsf_userdataingstatsubsc_api_metada
 std::recursive_mutex UserDataIngStatSubsc::m_mutex;
 
 static bool check_for_user_data_ing_session_and_distributions_sessions( CJson &subsc);
-/* TS 29.500 V18.10.0 cl.5.2.7.2/table 5.2.7.1-1: 413 (Payload Too Large), mandatory for PATCH and
+/* TS 29.500 V19.7.1 cl.5.2.7.2/table 5.2.7.1-1: 413 (Content Too Large), mandatory for PATCH and
  * POST; see UserService.cc's own copy of this helper for the full citation and the residual
  * shared-framework gap it does not close. */
 static bool request_too_large(Open5GSSBIRequest &request, Open5GSSBIStream &stream, int path_segments,
@@ -484,15 +485,14 @@ static bool request_too_large(Open5GSSBIRequest &request, Open5GSSBIStream &stre
                               Open5GSSBIMessage &message, const NfServer::AppMetadata &app_meta,
                               const std::optional<NfServer::InterfaceMetadata> &api)
 {
-    const auto &max_size = App::self().context()->maxRequestBodySize;
-    if (!max_size || request.contentLength() <= *max_size) return false;
+    const std::size_t max_size = requestlimit::maximum(App::self().context()->maxRequestBodySize);
+    if (request.contentLength() <= max_size) return false;
 
     std::ostringstream err;
-    err << "Request body of " << request.contentLength() << " bytes exceeds the configured maximum of "
-        << *max_size << " bytes";
+    err << "Request body of " << request.contentLength() << " bytes exceeds the maximum of " << max_size << " bytes";
     ogs_error("%s", err.str().c_str());
-    ogs_assert(true == NfServer::sendError(stream, OGS_SBI_HTTP_STATUS_PAYLOAD_TOO_LARGE, path_segments, message,
-                                            app_meta, api, "Payload Too Large", err.str()));
+    ogs_assert(true == NfServer::sendError(stream, requestlimit::maxJsonSizeExceeded(), path_segments, message,
+                                            app_meta, api, std::nullopt, err.str()));
     return true;
 }
 

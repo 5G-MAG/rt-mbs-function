@@ -231,12 +231,12 @@ public:
 
     std::optional<std::string> allowedMulticastRange;
 
-    // TS 29.500 V18.10.0 cl.5.2.7.2/table 5.2.7.1-1: 413 (Payload Too Large) is mandatory for
-    // PATCH and POST. No clause, and no MBSF documented default, names a byte limit
-    // -- unset means no limit is enforced, as before this option existed. Only partially closes
-    // the requirement even when set: the shared open5gs SBI server silently truncates bodies
-    // past its own OGS_MAX_SDU_LEN before this check (or any NF's) ever runs -- see
-    // rt-mbs-transport-function.md's own M8 entry for the full account of that residual gap.
+    // TS 29.500 V19.7.1 cl.5.2.7.2/table 5.2.7.1-1: 413 (Content Too Large) is mandatory for
+    // PATCH and POST. Unset, the 16 million octets that TS 29.501 V19.5.0 cl.6.2 allows a JSON
+    // body apply (RequestLimitRules.hh). Only partially closes the requirement: the shared
+    // open5gs SBI server silently truncates bodies past its own OGS_MAX_SDU_LEN before this
+    // check (or any NF's) ever runs -- see rt-mbs-transport-function.md's own M8 entry for the
+    // full account of that residual gap.
     std::optional<size_t> maxRequestBodySize;
 
     // The link MTU, in bytes, that the MBS Distribution Session's packets are sent over. Used only to

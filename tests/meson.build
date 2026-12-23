@@ -485,3 +485,11 @@ t_dd7eba51b822_status_notify_callback_header_exe = executable('test_dd7eba51b822
     dependencies : [libmbsf_dep],
     install : false)
 test('test_dd7eba51b822_status_notify_callback_header', t_dd7eba51b822_status_notify_callback_header_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# open5gs-mbsfd without a configured maximum for the body of a request: a JSON body of more than 16 million octets is refused with 413 and the cause
+# MAX_JSON_SIZE_EXCEEDED at the three Nmbsf APIs, see the test's own file comment.
+test_b5cae9f9a40d_request_limits_exe = executable('test_b5cae9f9a40d_request_limits',
+    'test_b5cae9f9a40d_request_limits.cc',
+    dependencies : [dependency('libcurl')],
+    install : false)
+test('test_b5cae9f9a40d_request_limits', test_b5cae9f9a40d_request_limits_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')

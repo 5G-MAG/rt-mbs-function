@@ -132,6 +132,7 @@
 // Header include for this class
 #include "AnnouncementBundleUrl.hh"
 #include "UserDataIngSession.hh"
+#include "RequestLimitRules.hh"
 #include "ExpiryRules.hh"
 
 using fiveg_mag_reftools::CJson;
@@ -188,7 +189,7 @@ static std::string print_mbs_session_error(const std::shared_ptr<UserDataIngSess
 static void handle_failed_mbstf_nf_instance_discover(ogs_sbi_xact_t *xact);
 static bool is_mbstf_create_request(const ogs_sbi_request_t *request);
 static void answer_mbstf_request_failed(ogs_pool_id_t stream_id, const std::string &detail);
-/* TS 29.500 V18.10.0 cl.5.2.7.2/table 5.2.7.1-1: 413 (Payload Too Large), mandatory for PATCH and
+/* TS 29.500 V19.7.1 cl.5.2.7.2/table 5.2.7.1-1: 413 (Content Too Large), mandatory for PATCH and
  * POST; see UserService.cc's own copy of this helper for the full citation and the residual
  * shared-framework gap it does not close. */
 static bool request_too_large(Open5GSSBIRequest &request, Open5GSSBIStream &stream, int path_segments,
@@ -2740,7 +2741,6 @@ void UserDataIngSession::processUserDataIngSessionUpdate(ogs_pool_id_t stream_id
         plan.push_back(PlannedChange{key_in_update, nullptr, nullptr, sess_info_update.value(), false, true, std::nullopt});
     }
 
-    // TS 29.580 V18.8.0 table 6.2.6.2.2-1, mbsDisSessInfos row: "M", cardinality 1..N on the full
     /* The MBS Session Identifiers of the Distribution Sessions as they are once this update is applied. An update may change
        the target service areas of a Distribution Session at any time, so its area is judged again against those of the others
        that share its identifier, as an added Distribution Session is above.
@@ -2822,6 +2822,7 @@ void UserDataIngSession::processUserDataIngSessionUpdate(ogs_pool_id_t stream_id
         }
     }
 
+    // TS 29.580 V18.8.0 table 6.2.6.2.2-1, mbsDisSessInfos row: "M", cardinality 1..N on the full
     // stored representation. A request whose deletions and additions would leave none behind is
     // rejected outright, matching clause 5.3.2.5's answer for a consumer that wants none: delete
     // the whole Ingest Session instead.
@@ -2861,10 +2862,10 @@ void UserDataIngSession::processUserDataIngSessionUpdate(ogs_pool_id_t stream_id
     } else {
         alwaysActive();
     }
-    for (const auto &planned : plan) {
     /* The identifiers that the changed Distribution Sessions held before and hold now: the registry is changed once all are updated, the old ones
        out first, so that a multiplex whose members move together does not keep an area that it has left. */
     std::vector<std::pair<UniqueMbsSessionId, UniqueMbsSessionId>> registry_moves;
+    for (const auto &planned : plan) {
         if (planned.context_data) planned.context_data->needsUpdate = false;
         if (planned.is_delete) {
             planned.context_data->markForDeletion = true;
@@ -2891,10 +2892,10 @@ void UserDataIngSession::processUserDataIngSessionUpdate(ogs_pool_id_t stream_id
                    rather than changing the objects they point to, so a copy taken now is the session as
                    it stood. */
                 planned.context_data->preUpdateInfo = std::make_shared<MBSDistributionSessionInfo>(*planned.stored_info);
-                planned.context_data->distributionSessionInfo->updateMBSDistributionSessionInfo(planned.update_info);
                 const UniqueMbsSessionId held_before = planned.context_data->distributionSessionInfo->getUniqueMbsSessionId();
-            } else if (planned.orig_update_state != planned.stored_info->getMbsDistSessState()) {
+                planned.context_data->distributionSessionInfo->updateMBSDistributionSessionInfo(planned.update_info);
                 registry_moves.emplace_back(held_before, planned.context_data->distributionSessionInfo->getUniqueMbsSessionId());
+            } else if (planned.orig_update_state != planned.stored_info->getMbsDistSessState()) {
                 planned.context_data->stateUpdate = true;
                 planned.stored_info->setMbsDistSessState(planned.orig_update_state);
                 // buildNmb2DistSessionPatch()'s stateUpdate branch reads the wanted
@@ -2920,7 +2921,6 @@ void UserDataIngSession::processUserDataIngSessionUpdate(ogs_pool_id_t stream_id
         }
     }
 
-    // needsUpdate reflects this cycle only. A stored key this update leaves untouched (in neither
     for (const auto &[held_before, held_now] : registry_moves) {
         if (held_before && app_context->haveMbsSessionId(held_before)) app_context->deleteMbsSessionId(held_before);
     }
@@ -2928,6 +2928,7 @@ void UserDataIngSession::processUserDataIngSessionUpdate(ogs_pool_id_t stream_id
         if (held_now) app_context->addMbsSessionId(held_now);
     }
 
+    // needsUpdate reflects this cycle only. A stored key this update leaves untouched (in neither
     // `plan` above) must not carry forward a flag an earlier cycle left set.
     for (const auto &key : stored_keys) {
         bool in_plan = false;
@@ -4287,22 +4288,22 @@ void UserDataIngSession::restoreFromSnapshot(const std::string &key, const std::
     if (!context_data || !context_data->preUpdateInfo) return;
     const auto &stored = m_MBSUserDataIngSession->getMbsDisSessInfos();
     auto it = stored.find(key);
-    if (it != stored.end() && it->second.has_value() && it->second.value()) {
     /* The registry of the MBS Session Identifiers follows the target service areas the session goes back to */
     const bool have_identifier = context_data->distributionSessionInfo != nullptr;
     const UniqueMbsSessionId held_before = have_identifier ? context_data->distributionSessionInfo->getUniqueMbsSessionId() : UniqueMbsSessionId();
+    if (it != stored.end() && it->second.has_value() && it->second.value()) {
         *it->second.value() = *context_data->preUpdateInfo;
     }
     if (context_data->info && (it == stored.end() || context_data->info != it->second.value())) {
         *context_data->info = *context_data->preUpdateInfo;
     }
-    context_data->preUpdateInfo.reset();
     if (have_identifier) {
         const auto app_context = App::self().context();
         if (held_before && app_context->haveMbsSessionId(held_before)) app_context->deleteMbsSessionId(held_before);
         const UniqueMbsSessionId held_now = context_data->distributionSessionInfo->getUniqueMbsSessionId();
         if (held_now) app_context->addMbsSessionId(held_now);
     }
+    context_data->preUpdateInfo.reset();
     /* A peer that applied the change is sent the restored session. The MB-SMF is sent nothing when it is
        the one that refused: the service consumer has already put its own copy back. */
     if (resync_mbsmf && context_data->MBSSession) populate_mb_smf_mbs_session(context_data, context_data->MBSSession);
@@ -5818,15 +5819,14 @@ static bool request_too_large(Open5GSSBIRequest &request, Open5GSSBIStream &stre
                               Open5GSSBIMessage &message, const NfServer::AppMetadata &app_meta,
                               const std::optional<NfServer::InterfaceMetadata> &api)
 {
-    const auto &max_size = App::self().context()->maxRequestBodySize;
-    if (!max_size || request.contentLength() <= *max_size) return false;
+    const std::size_t max_size = requestlimit::maximum(App::self().context()->maxRequestBodySize);
+    if (request.contentLength() <= max_size) return false;
 
     std::ostringstream err;
-    err << "Request body of " << request.contentLength() << " bytes exceeds the configured maximum of "
-        << *max_size << " bytes";
+    err << "Request body of " << request.contentLength() << " bytes exceeds the maximum of " << max_size << " bytes";
     ogs_error("%s", err.str().c_str());
-    ogs_assert(true == NfServer::sendError(stream, OGS_SBI_HTTP_STATUS_PAYLOAD_TOO_LARGE, path_segments, message,
-                                            app_meta, api, "Payload Too Large", err.str()));
+    ogs_assert(true == NfServer::sendError(stream, requestlimit::maxJsonSizeExceeded(), path_segments, message,
+                                            app_meta, api, std::nullopt, err.str()));
     return true;
 }
 

@@ -60,6 +60,7 @@
 // Header include for this class
 #include "UserService.hh"
 #include "UserServiceFeatures.hh"
+#include "RequestLimitRules.hh"
 
 using fiveg_mag_reftools::CJson;
 using fiveg_mag_reftools::ModelException;
@@ -167,26 +168,23 @@ static std::string serv_type_of(const std::shared_ptr<MBSUserService> &service)
     return mbs_service_type ? mbs_service_type->getString() : std::string();
 }
 
-/* TS 29.500 V18.10.0 cl.5.2.7.2/table 5.2.7.1-1: 413 (Payload Too Large) is mandatory for PATCH and
- * POST; its own table 5.2.7.2-1 defines no named cause for it, so this constructs the numeric status
- * directly, the same pattern as the 405/406/415/501 direct-dispatch checks already in this file.
- * Returns true (and has already sent the 413 response) only when App::self().context()->
- * maxRequestBodySize is configured and the request exceeds it. Does not close the requirement for a
- * body genuinely exceeding the shared open5gs SBI server's own OGS_MAX_SDU_LEN -- see
+/* TS 29.500 V19.7.1 cl.5.2.7.2/table 5.2.7.1-1: 413 (Content Too Large) is mandatory for PATCH and POST, with the cause MAX_JSON_SIZE_EXCEEDED of its
+ * table 5.2.7.2-1 for a JSON body over the limit of TS 29.501 V19.5.0 cl.6.2, 16 million octets. That is the limit when mbsf.maxRequestBodySize is not
+ * configured (RequestLimitRules.hh). Returns true (and has already sent the 413 response) only when the request exceeds it. Does not close the
+ * requirement for a body genuinely exceeding the shared open5gs SBI server's own OGS_MAX_SDU_LEN -- see
  * rt-mbs-transport-function.md's own M8 entry for that residual gap, which this repository shares. */
 static bool request_too_large(Open5GSSBIRequest &request, Open5GSSBIStream &stream, int path_segments,
                               Open5GSSBIMessage &message, const NfServer::AppMetadata &app_meta,
                               const std::optional<NfServer::InterfaceMetadata> &api)
 {
-    const auto &max_size = App::self().context()->maxRequestBodySize;
-    if (!max_size || request.contentLength() <= *max_size) return false;
+    const std::size_t max_size = requestlimit::maximum(App::self().context()->maxRequestBodySize);
+    if (request.contentLength() <= max_size) return false;
 
     std::ostringstream err;
-    err << "Request body of " << request.contentLength() << " bytes exceeds the configured maximum of "
-        << *max_size << " bytes";
+    err << "Request body of " << request.contentLength() << " bytes exceeds the maximum of " << max_size << " bytes";
     ogs_error("%s", err.str().c_str());
-    ogs_assert(true == NfServer::sendError(stream, OGS_SBI_HTTP_STATUS_PAYLOAD_TOO_LARGE, path_segments, message,
-                                            app_meta, api, "Payload Too Large", err.str()));
+    ogs_assert(true == NfServer::sendError(stream, requestlimit::maxJsonSizeExceeded(), path_segments, message,
+                                            app_meta, api, std::nullopt, err.str()));
     return true;
 }
 
