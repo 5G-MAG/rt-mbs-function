@@ -127,6 +127,7 @@ libmbsf_dist_sources = files('''
     AnyUeIndRules.hh
     ProvisionedBitRateRules.hh
     ContentCodingRules.hh
+    IntendedServiceAreaRules.hh
     StatSubscEventRules.hh
     StatSubscCollectionRules.hh
     ServiceLanguage.hh

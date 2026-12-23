@@ -39,6 +39,7 @@
 #include "common.hh"
 #include "UserDataIngSession.hh"
 #include "TimeSyncParameters.hh"
+#include "IntendedServiceAreaRules.hh"
 #include "openapi/model/MbsSessionId.h"
 
 namespace reftools::mbsf {
@@ -270,6 +271,13 @@ public:
     const std::vector<NrFrequency> &nrFrequencies() const { return m_nrFrequencies; }
     std::vector<NrFrequency> nrFrequenciesFor(const std::optional<std::string> &mbs_fsa_id) const;
 
+    /** The Intended Service Areas the operator has configured (mbsf.intendedServiceAreas), as the geographic areas that the announcement of a Broadcast
+     * MBS Distribution Session states for its MBS FSA id, see IntendedServiceAreaRules.hh. None is configured by default, and then none is announced.
+     * Basis: 3GPP TS 38.300 V19.5.0, clause 16.14.12. */
+    const std::vector<intendedservicearea::Area> &intendedServiceAreas() const { return m_intendedServiceAreas; }
+    std::vector<intendedservicearea::Area> intendedServiceAreasFor(const std::optional<std::string> &mbs_fsa_id) const
+    { return intendedservicearea::select(m_intendedServiceAreas, mbs_fsa_id); }
+
     /** The time synchronisation the operator has configured for the announced Distribution Sessions (mbsf.timeSynchronization), as a model of its own for the
      * description of each one, or nullptr when none is configured.
      *
@@ -291,11 +299,13 @@ private:
     void parseUserServiceAnnouncement(const std::string &pc_key, Open5GSYamlIter &iter);
     void parseBroadcastDistribution(Open5GSYamlIter &iter);
     void parseNrParameters(Open5GSYamlIter &iter);
+    void parseIntendedServiceAreas(Open5GSYamlIter &iter);
     void parseTimeSynchronization(Open5GSYamlIter &iter);
     void checkTimeSynchronization() const;
     std::optional<timesync::Endpoint> mbsAsTimeService() const;
     void parseTimeServiceEndpoint(Open5GSYamlIter &iter, timesync::Parameters &parameters);
     std::vector<NrFrequency> m_nrFrequencies;
+    std::vector<intendedservicearea::Area> m_intendedServiceAreas;
     std::optional<timesync::Parameters> m_timeSynchronization;
     void configureMBSAF(const std::string &pc_key, Open5GSYamlIter &iter);
     std::shared_ptr<Open5GSSBIServer> getServerForAddr(const ogs_sockaddr_t *addr, int add_to_server_type);

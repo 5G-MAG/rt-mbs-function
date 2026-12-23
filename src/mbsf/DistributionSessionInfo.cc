@@ -561,8 +561,13 @@ std::shared_ptr<AvailabilityInfo> DistributionSessionInfo::populateAvailabilityI
     const  std::optional<std::string > &mbs_fSa_id = m_mbsDistributionSessionInfo->getMbsFSAId();
     const auto &nr_red_cap_ue_info = m_mbsDistributionSessionInfo->getNrRedCapUeInfo();
     const bool target_ue_classes = broadcast_service && nr_red_cap_ue_info.has_value() && nr_red_cap_ue_info.value();
-    if (!tgt_serv_areas.has_value() && !mbs_fSa_id.has_value() && !target_ue_classes) return nullptr;
+    /* The Intended Service Areas the operator configured for the MBS FSA of a Broadcast session are announced with its target service areas.
+       Basis: 3GPP TS 38.300 V19.5.0, clause 16.14.12. */
+    const auto intended_service_areas = broadcast_service ? App::self().context()->intendedServiceAreasFor(mbs_fSa_id)
+                                                          : std::vector<intendedservicearea::Area>();
+    if (!tgt_serv_areas.has_value() && !mbs_fSa_id.has_value() && !target_ue_classes && intended_service_areas.empty()) return nullptr;
     std::shared_ptr<AvailabilityInfo> availability_info(new AvailabilityInfo(tgt_serv_areas, mbs_fSa_id));
+    availability_info->addTargetServiceArea(intendedservicearea::targetServiceArea(intended_service_areas));
     if (broadcast_service) {
         /* The Target UE classes are what the Application Provider gave as nrRedCapUeInfo, for a broadcast session only.
            Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.9. */

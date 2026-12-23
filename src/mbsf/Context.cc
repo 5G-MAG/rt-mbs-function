@@ -310,6 +310,21 @@ bool Context::parseConfig()
                             throw std::out_of_range("Bad configuration node at mbsf.nrParameters");
                         }
                     } while (nr_array.type() == YAML_SEQUENCE_NODE);
+                } else if (mbsf_key == "intendedServiceAreas") {
+                    Open5GSYamlIter isa_array(mbsf_iter);
+                    do {
+                        if (isa_array.type() == YAML_MAPPING_NODE) {
+                            parseIntendedServiceAreas(isa_array);
+                        } else if (isa_array.type() == YAML_SEQUENCE_NODE) {
+                            if (!isa_array.next()) break;
+                            Open5GSYamlIter isa_iter(isa_array);
+                            parseIntendedServiceAreas(isa_iter);
+                        } else if (isa_array.type() == YAML_SCALAR_NODE) {
+                            break;
+                        } else {
+                            throw std::out_of_range("Bad configuration node at mbsf.intendedServiceAreas");
+                        }
+                    } while (isa_array.type() == YAML_SEQUENCE_NODE);
                 } else if (mbsf_key == "timeSynchronization") {
                     Open5GSYamlIter ts_iter(mbsf_iter);
                     if (ts_iter.type() != YAML_MAPPING_NODE) {
@@ -654,6 +669,28 @@ void Context::parseNrParameters(Open5GSYamlIter &iter) {
         throw std::out_of_range("mbsf.nrParameters entries need both freqBandIndicator and aRFCNValue");
     }
     m_nrFrequencies.push_back(entry);
+}
+
+void Context::parseIntendedServiceAreas(Open5GSYamlIter &iter) {
+    std::optional<std::string> mbs_fsa_id, polygon, circle;
+    while (iter.next()) {
+        std::string key(iter.key());
+        std::string val(iter.value());
+        if (key == "mbsFSAId") {
+            mbs_fsa_id = val;
+        } else if (key == "polygon") {
+            polygon = val;
+        } else if (key == "circle") {
+            circle = val;
+        } else {
+            ogs_warn("Unknown key `mbsf.intendedServiceAreas.%s` in configuration", key.c_str());
+        }
+    }
+    if (polygon.has_value() == circle.has_value()) {
+        throw std::out_of_range("mbsf.intendedServiceAreas entries need exactly one of polygon and circle");
+    }
+    m_intendedServiceAreas.push_back(polygon ? intendedservicearea::parsePolygon(mbs_fsa_id, *polygon)
+                                             : intendedservicearea::parseCircle(mbs_fsa_id, *circle));
 }
 
 void Context::parseTimeSynchronization(Open5GSYamlIter &iter) {

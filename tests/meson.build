@@ -550,3 +550,11 @@ t_58f43b7537f1_gzip_exe = executable('test_58f43b7537f1_f7e70b1aab1e_gzip_conten
     dependencies : [libmbsf_dep],
     install : false)
 test('test_58f43b7537f1_f7e70b1aab1e_gzip_content_coding', t_58f43b7537f1_gzip_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# intendedservicearea::, the Intended Service Areas of a Broadcast MBS session in the announcement, see the test's own file comment.
+t_3f111c4c47de_isa_exe = executable('test_3f111c4c47de_intended_service_areas',
+    'test_3f111c4c47de_intended_service_areas.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_3f111c4c47de_intended_service_areas', t_3f111c4c47de_isa_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

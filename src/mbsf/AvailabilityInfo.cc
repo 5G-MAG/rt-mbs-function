@@ -135,6 +135,12 @@ AvailabilityInfo::~AvailabilityInfo()
 {
 }
 
+AvailabilityInfo &AvailabilityInfo::addTargetServiceArea(const std::shared_ptr<reftools::mbsf::TargetServiceArea> &target_service_area)
+{
+    if (target_service_area) m_availabilityInformation->addTargetServiceAreas(target_service_area);
+    return *this;
+}
+
 AvailabilityInfo &AvailabilityInfo::addNrParameters(int32_t freq_band_indicator, int32_t arfcn_value)
 {
     std::shared_ptr<reftools::mbsf::NrParameterSet> nr_parameter_set(new reftools::mbsf::NrParameterSet());
