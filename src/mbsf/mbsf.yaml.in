@@ -26,6 +26,19 @@ mbsf:
     - addr: 127.0.0.67
       port: 7777
 
+  # OAuth 2.0 access tokens (TS 33.501 clause 13.4.1, TS 29.500 clause 6.7.3, TS 29.580 clauses 6.1.9 and 6.2.9). All of it is off unless set, and the check
+  # and the requests for tokens are those of the Open5GS SBI library, the one of the NRF of Open5GS.
+  #  o require_token: the MBSF rejects a request to the Nmbsf_MBSUserService or the Nmbsf_MBSUserDataIngestSession API that has no valid access token, with 401
+  #    (no token or an invalid one) or 403 (not the audience, or the scope of the API is missing) and the WWW-Authenticate challenge. The scope of an API is the
+  #    name of its service (nmbsf-mbs-us, nmbsf-mbs-ud-ingest). The notifications that the MBSF receives are not protected. The MBSF checks the ES256 signature
+  #    with the public key (or the certificate) of the NRF, a PEM file; it stops at start if it is set to require a token and the key cannot be used.
+  #  o use_token: the MBSF asks the NRF (sbi.client.nrf above) for an access token before a request to the Nmbstf-distsession or the Nmbsmf_MBSSession API.
+  #oauth2:
+  #  require_token: true
+  #  issuer: 5a0e0d8a-0000-4000-8000-000000000001                   # the NF instance id of the NRF
+  #  issuer_public_key: @sysconfdir@/open5gs/oauth2/nrf-ec-public.pem
+  #  use_token: true
+
   # The max-age, in seconds, of the Cache-Control header of the answers (TS 26.517 V18.6.0 clause 8.2.3.4).
   # defaultMaxAge applies to every resource that has no value of its own below, 60 where it is not set.
   # A value is a whole number of seconds from 0 to 2147483647 (RFC 9111 section 1.2.2); anything else is reported
