@@ -134,6 +134,7 @@ libmbsf_dist_sources = files('''
     ServiceLanguage.hh
     AccessToken.hh
     MbStfIngestAddrRules.hh
+    MbstfStatusSubscriptionRules.hh
     AnnouncementBundleResponse.hh
     TmgiRelease.hh
     MBSNcgi.cc

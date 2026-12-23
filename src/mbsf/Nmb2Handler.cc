@@ -222,6 +222,15 @@ bool Nmb2Handler::processEvent(Open5GSEvent &event)
                     ogs_error("SBI transaction has already been removed");
                     return true;
                 }
+                /* The answer to a request next to the Distribution Session (the subscription to its events, its retrieval) is not what the creation, the update
+                   and the release of it wait for. */
+                if (UserDataIngSession::asideRequest(sbi_xact)) {
+                    const std::string content((response.content() && response.contentLength()) ? std::string(response.content(), response.contentLength())
+                                                                                                : std::string());
+                    UserDataIngSession::handleMbstfAsideResponse(sbi_xact, message.resStatus(), message.location(), content);
+                    remove_xact(sbi_xact, sbi_xact_id);
+                    return true;
+                }
                 std::string method(message.method());
                 if (method == OGS_SBI_HTTP_METHOD_POST) {
                     if (message.resStatus() == OGS_SBI_HTTP_STATUS_OK || message.resStatus() == OGS_SBI_HTTP_STATUS_CREATED)

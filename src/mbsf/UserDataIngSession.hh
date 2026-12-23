@@ -158,6 +158,9 @@ public:
         // clause 5.3.2.2.2). It stays set when the MBS Session is created again under that TMGI, and tells the MBSF the TMGI is its own to de-allocate.
         bool tmgiRequestedFromMbsmf = false;
         std::string mbstfNotificationUrl = std::string{};
+        // The subscription that the MBSF made at the MBSTF with a StatusSubscribe request of its own (mbsf.mbstfStatusSubscription "separate"), as the MBSTF
+        // identified it, for the StatusUnsubscribe. Empty when there is none. Guarded by m_distSessInfosMutex.
+        std::string mbstfSubscriptionId = std::string{};
         uint64_t tsi;
         reftools::mbsf::DistSessionState last_requested_state;
         reftools::mbsf::DistSessionState last_reported_state;
@@ -210,6 +213,29 @@ public:
     const bool isIncludedInCarouselObjectManifest() const { return m_includedInCarouselObjectManifest;};
     ogs_sbi_xact_t *nmbstfDiscoverOnly(const std::shared_ptr<ContextData> &data);
     ogs_sbi_xact_t *nmbstfDiscoverAndSend(const std::shared_ptr<UserDataIngDistSessId> &ids, ogs_sbi_build_f build, void *context, void *data);
+
+    /** The requests that the MBSF makes at the MBSTF next to the creation, update and release of the Distribution Session. None of them is what a step of the
+     *  Ingest Session waits for: what they ask is not tracked with the requests that are (see hasMbstfRequestInFlight()), and a failure of one is reported in
+     *  the log and nowhere else. */
+    enum class AsideRequest {
+        SUBSCRIBE,   ///< Nmbstf_MBSDistributionSession_StatusSubscribe, a POST to the subscriptions of the Distribution Session
+        UNSUBSCRIBE, ///< Nmbstf_MBSDistributionSession_StatusUnsubscribe, a DELETE of the subscription
+        RETRIEVE     ///< Nmbstf_MBSDistributionSession_Retrieve, a GET of the Distribution Session
+    };
+    /** Subscribe to the events of the Distribution Session at the MBSTF with a request of its own, once the MBSTF has created it. Done only when the MBSF is
+     *  configured for it (mbsf.mbstfStatusSubscription "separate"), otherwise the subscription is in the creation of the Distribution Session.
+     *  Basis: 3GPP TS 26.502 V19.6.0, clause 5.3 step 12; 3GPP TS 29.581 V19.3.0, clause 5.2.2.6.2. */
+    bool subscribeToMbstfStatus(const std::shared_ptr<ContextData> &context_data);
+    /** Remove the subscription that subscribeToMbstfStatus() made, as the Distribution Session is released.
+     *  Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.7.1. */
+    void unsubscribeFromMbstfStatus(const std::shared_ptr<ContextData> &context_data);
+    /** Read the Distribution Session at the MBSTF, to learn the state it holds after an update that the MBSTF did not answer or refused.
+     *  Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.5.1. */
+    bool retrieveFromMbstf(const std::shared_ptr<ContextData> &context_data);
+    /** What an MBSTF transaction is, when it is one of the requests above. */
+    static std::optional<AsideRequest> asideRequest(ogs_sbi_xact_t *xact);
+    /** The MBSTF answered a request of the kind above: @p status, the Location header and the content of the answer. */
+    static void handleMbstfAsideResponse(ogs_sbi_xact_t *xact, int status, const char *location, const std::string &content);
     UserDataIngSession &setNFInstance(OpenAPI_service_name_e service_type, ogs_sbi_nf_instance_t *nf_instance);
 
     UserDataIngSession &alwaysActive() {m_activePeriods.reset(new AlwaysActive(m_UserDataIngSessionId)); return *this;};
@@ -535,7 +561,7 @@ public:
     static void removeXact(ogs_sbi_xact_t* xact, ogs_pool_id_t xact_id);
     static int numberOfDistributionSessions();
 
-    static void clearRegistries() { std::lock_guard<std::recursive_mutex> lock(s_registry_mutex); s_xactRegistry.clear(); s_distSessionIdRegistry.clear(); };
+    static void clearRegistries() { std::lock_guard<std::recursive_mutex> lock(s_registry_mutex); s_xactRegistry.clear(); s_asideXacts.clear(); s_distSessionIdRegistry.clear(); };
 
 private:
     void updateContexts(ogs_pool_id_t stream_id, const std::shared_ptr<Open5GSSBIRequest> &request);
@@ -555,11 +581,14 @@ private:
     void reestablishMbsSessionResult(const std::shared_ptr<ContextData> &context_data, bool created);
     void reestablishMbstfResult(const std::shared_ptr<ContextData> &context_data, bool created);
     UserDataIngSession &setUserServiceAnnBundler();
+    bool sendAside(const std::shared_ptr<ContextData> &context_data, AsideRequest kind, ogs_sbi_build_f build, const std::string &subscription_id);
     void populateCarouselObject(const std::shared_ptr<Open5GSSBINFInstance> &nf_instance);
     void populateObjectCarousel(const std::string &object_locator);
 
     static std::recursive_mutex s_registry_mutex;
     static std::map<ogs_sbi_xact_t*, std::shared_ptr<UserDataIngDistSessId>> s_xactRegistry;
+    // The transactions of s_xactRegistry that are an AsideRequest, and which one. Guarded by s_registry_mutex.
+    static std::map<ogs_sbi_xact_t*, AsideRequest> s_asideXacts;
     static std::map<std::string, std::shared_ptr<UserDataIngDistSessId>> s_distSessionIdRegistry;
 
     std::shared_ptr<reftools::mbsf::MBSUserDataIngSession> m_MBSUserDataIngSession;

@@ -567,3 +567,11 @@ t_d743edf18cff_status_events_exe = executable('test_d743edf18cff_mbs_session_sta
     install : false)
 test('test_d743edf18cff_mbs_session_status_events', t_d743edf18cff_status_events_exe, suite: 'unit',
      args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# mbstfstatussubscription::, the MBSF as consumer of the Nmbstf StatusSubscribe, StatusUnsubscribe and Retrieve operations, see the test's own file comment.
+t_a04_mbstf_status_subscription_exe = executable('test_2949c6cf4a4d_30078b417184_a0140d3e0b48_50212b4d1702_mbstf_status_subscription',
+    'test_2949c6cf4a4d_30078b417184_a0140d3e0b48_50212b4d1702_mbstf_status_subscription.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_2949c6cf4a4d_30078b417184_a0140d3e0b48_50212b4d1702_mbstf_status_subscription', t_a04_mbstf_status_subscription_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

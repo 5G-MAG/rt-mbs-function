@@ -49,6 +49,7 @@
 #include "AnnouncementBundleIndexHandler.hh"
 #include "AnnouncementBundleRequestHandler.hh"
 #include "AnnouncementBundleUrl.hh"
+#include "MbstfStatusSubscriptionRules.hh"
 #include "ServerIdentification.hh"
 #include "UserServiceDiscoveryHandler.hh"
 #include "App.hh"
@@ -295,6 +296,10 @@ bool Context::parseConfig()
                     if (idx != metadata_overhead.size()) {
                         throw std::out_of_range("Bad configuration value at mbsf.inBandMetadataOverheadPercent");
                     }
+                } else if (mbsf_key == "mbstfStatusSubscription") {
+                    const std::optional<mbstfstatussubscription::Mode> mode(mbstfstatussubscription::parseMode(std::string(mbsf_iter.value())));
+                    if (!mode) throw std::out_of_range("Bad configuration value at mbsf.mbstfStatusSubscription, it is create or separate");
+                    mbstfStatusSubscriptionSeparate = (*mode == mbstfstatussubscription::Mode::SEPARATE);
                 } else if (mbsf_key == "nrParameters") {
                     Open5GSYamlIter nr_array(mbsf_iter);
                     do {

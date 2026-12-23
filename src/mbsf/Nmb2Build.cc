@@ -50,6 +50,7 @@
 #include "MBSFNetworkFunction.hh"
 #include "ProvisionedBitRateRules.hh"
 #include "MBSMFMBSSession.hh"
+#include "MbstfStatusSubscriptionRules.hh"
 #include "MbStfIngestAddrRules.hh"
 #include "NfServer.hh"
 #include "ObjManifest.hh"
@@ -318,6 +319,78 @@ ogs_sbi_request_t *Nmb2Build::buildNmb2DistSessionPatch(void *context, void *dat
     if (req_state != DistSessionState::NO_VAL) context_data_ptr->last_requested_state = req_state;
 
     return request;
+}
+
+/* The request line of a request to the MBSTF about the Distribution Session: the method and the path components, which are as long as @p components lives. */
+static void set_mbstf_request_line(ogs_sbi_message_t &msg, const char *method, const std::vector<std::string> &components)
+{
+    memset(&msg, 0, sizeof(msg));
+    msg.h.method = const_cast<char*>(method);
+    msg.h.service.name = const_cast<char*>(OGS_SBI_SERVICE_NAME_NMBSTF_DISTSESSION);
+    msg.h.api.version = const_cast<char*>(OGS_SBI_API_V1);
+    for (size_t idx = 0; idx < components.size() && idx < OGS_SBI_MAX_NUM_OF_RESOURCE_COMPONENT; idx++) {
+        msg.h.resource.component[idx] = const_cast<char*>(components[idx].c_str());
+    }
+}
+
+ogs_sbi_request_t *Nmb2Build::buildNmb2DistSessionStatusSubscribe(void *context, void *data)
+{
+    const AsideArgs *args = reinterpret_cast<const AsideArgs*>(data);
+    if (!args || args->distSessionId.empty()) return nullptr;
+
+    std::shared_ptr<DistSessionSubscription> subscription;
+    try {
+        std::shared_ptr<UserDataIngSession> ing_session = UserDataIngSession::locate(args->ids.first);
+        std::shared_ptr<UserDataIngSession::ContextData> context_data(ing_session->getDistributionSessionInfoData(args->ids.second));
+        if (context_data) subscription = make_mbstf_dist_session_subscription(args->ids.first, context_data);
+    } catch (const std::out_of_range &e) {
+        ogs_error("MBS User Data Ingest Session [%s] does not exist.", args->ids.first.c_str());
+    }
+    if (!subscription) {
+        ogs_error("No subscription to the events of MBS Distribution Session [%s] can be made without a notification URI", args->distSessionId.c_str());
+        return nullptr;
+    }
+
+    /* The StatusSubscribe is a POST to the subscriptions of the Distribution Session, whose content names the events and the notification URI.
+       Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.6.2. */
+    const std::vector<std::string> components(mbstfstatussubscription::collectionResource(args->distSessionId));
+    ogs_sbi_message_t msg;
+    set_mbstf_request_line(msg, OGS_SBI_HTTP_METHOD_POST, components);
+
+    const std::string body(mbstfstatussubscription::requestContent(subscription));
+    ogs_sbi_request_t *req = ogs_sbi_build_request(&msg);
+    ogs_expect(req);
+    if (!req) return nullptr;
+    ogs_sbi_header_set(req->http.headers, OGS_SBI_CONTENT_TYPE, OGS_SBI_CONTENT_JSON_TYPE);
+    req->http.content = ogs_strdup(body.c_str());
+    req->http.content_length = body.size();
+    return req;
+}
+
+ogs_sbi_request_t *Nmb2Build::buildNmb2DistSessionStatusUnsubscribe(void *context, void *data)
+{
+    const AsideArgs *args = reinterpret_cast<const AsideArgs*>(data);
+    if (!args || args->distSessionId.empty() || args->subscriptionId.empty()) return nullptr;
+
+    /* The StatusUnsubscribe is a DELETE of the individual subscription.
+       Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.7.1. */
+    const std::vector<std::string> components(mbstfstatussubscription::subscriptionResource(args->distSessionId, args->subscriptionId));
+    ogs_sbi_message_t msg;
+    set_mbstf_request_line(msg, OGS_SBI_HTTP_METHOD_DELETE, components);
+    return ogs_sbi_build_request(&msg);
+}
+
+ogs_sbi_request_t *Nmb2Build::buildNmb2DistSessionRetrieve(void *context, void *data)
+{
+    const AsideArgs *args = reinterpret_cast<const AsideArgs*>(data);
+    if (!args || args->distSessionId.empty()) return nullptr;
+
+    /* The Retrieve is a GET of the resource of the Distribution Session.
+       Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.5.1. */
+    const std::vector<std::string> components(mbstfstatussubscription::distSessionResource(args->distSessionId));
+    ogs_sbi_message_t msg;
+    set_mbstf_request_line(msg, OGS_SBI_HTTP_METHOD_GET, components);
+    return ogs_sbi_build_request(&msg);
 }
 
 std::shared_ptr<UpTrafficFlowInfo> populate_mbstf_up_traffic_flow_info(const std::shared_ptr<UserDataIngSession::ContextData> &ds_context)
@@ -589,7 +662,12 @@ static std::shared_ptr< DistSession > build_nmb2_create_dist_session(const std::
         mbr = provisioned;
     }
 
-    std::shared_ptr<DistSessionSubscription> subscription = make_mbstf_dist_session_subscription(ing_session->userDataIngSessionId(), context_data_ptr);
+    /* The subscription is part of the creation unless the MBSF subscribes with a request of its own once the Distribution Session exists.
+       Basis: 3GPP TS 29.581 V19.3.0, clause 6.1.6.2.10. */
+    std::shared_ptr<DistSessionSubscription> subscription;
+    if (!App::self().context()->mbstfStatusSubscriptionSeparate) {
+        subscription = make_mbstf_dist_session_subscription(ing_session->userDataIngSessionId(), context_data_ptr);
+    }
 
     dist_session.reset(new DistSession());
     if (mbstf_obj_distribution_data) dist_session->setObjDistributionData(mbstf_obj_distribution_data);
@@ -601,7 +679,7 @@ static std::shared_ptr< DistSession > build_nmb2_create_dist_session(const std::
     dist_session->setMaxDelay(context_data_ptr->info->getMaxContDelay());
     dist_session->setFecInformation(context_data_ptr->info->getFecConfig());
     dist_session->setDscpMarking(context_data_ptr->info->getTrafficMarkingInfo());
-    dist_session->setDistSessionSubscription(subscription);
+    if (subscription) dist_session->setDistSessionSubscription(subscription);
 
     return dist_session;
 }

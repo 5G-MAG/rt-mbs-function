@@ -257,6 +257,12 @@ public:
     // Basis: 3GPP TS 26.517 V19.3.0, clause 6.1.1.
     std::optional<size_t> inBandMetadataOverheadPercent;
 
+    // Where the MBSF asks the MBSTF to notify the events of a Distribution Session: false (mbsf.mbstfStatusSubscription "create", the default) puts the
+    // subscription in the creation of the Distribution Session, true ("separate") makes the Nmbstf_MBSDistributionSession_StatusSubscribe request after it
+    // and the StatusUnsubscribe request when the Distribution Session is released. Both are provided for by the specifications.
+    // Basis: 3GPP TS 26.502 V19.6.0, clause 5.3 step 12; 3GPP TS 29.581 V19.3.0, clause 6.1.6.2.10.
+    bool mbstfStatusSubscriptionSeparate = false;
+
     /* The NR frequencies a Broadcast MBS Distribution Session is transmitted on. TS 26.517 V18.6.0 table 5.2.9-1 gives
      * nrParameters of AvailabilityInformation presence M, which CR0021r1 made conditional (5G-MAG/Standards#220).
      * TS 26.517 V18.6.0 clause 5.2.9, NOTE 2: “The radio frequencies may be obtained by interrogating the OAM using the value of the mbsFSAId property as a lookup key.”

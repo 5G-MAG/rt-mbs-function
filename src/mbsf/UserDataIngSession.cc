@@ -71,6 +71,7 @@
 #include "MBSProblemCause.hh"
 #include "ConditionalRequest.hh"
 #include "NfServer.hh"
+#include "MbstfStatusSubscriptionRules.hh"
 #include "Nmb2Build.hh"
 #include "ObjManifest.hh"
 #include "Open5GSEvent.hh"
@@ -237,6 +238,7 @@ static std::atomic<std::uint64_t> g_next_tsi = 2;
 
 std::recursive_mutex UserDataIngSession::s_registry_mutex;
 std::map<ogs_sbi_xact_t *, std::shared_ptr<UserDataIngSession::UserDataIngDistSessId>> UserDataIngSession::s_xactRegistry;
+std::map<ogs_sbi_xact_t *, UserDataIngSession::AsideRequest> UserDataIngSession::s_asideXacts;
 std::map<std::string, std::shared_ptr<UserDataIngSession::UserDataIngDistSessId>> UserDataIngSession::s_distSessionIdRegistry;
 
 UserDataIngSession::UserDataIngSession(CJson &json, bool as_request)
@@ -325,8 +327,10 @@ UserDataIngSession::~UserDataIngSession()
            a session created later with the same id is not held back by hasMbstfRequestInFlight(). */
         std::lock_guard<decltype(s_registry_mutex)> registry_lock(s_registry_mutex);
         for (auto it = s_xactRegistry.begin(); it != s_xactRegistry.end();) {
-            if (it->second && it->second->first == m_UserDataIngSessionId) it = s_xactRegistry.erase(it);
-            else ++it;
+            if (it->second && it->second->first == m_UserDataIngSessionId) {
+                s_asideXacts.erase(it->first);
+                it = s_xactRegistry.erase(it);
+            } else ++it;
         }
     }
     std::lock_guard<decltype(m_deleteRequestsMutex)::element_type> lock(*m_deleteRequestsMutex);
@@ -1282,6 +1286,9 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                     context_data->MBSSession->setActivityStatusFor(*ids->second, MBS_SESSION_ACTIVITY_STATUS_INACTIVE);
                     context_data->MBSSession->pushChanges();
                 }
+                /* The subscription made with a StatusSubscribe request goes before the Distribution Session it is of.
+                   Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.7.1. */
+                ing_session->unsubscribeFromMbstfStatus(context_data);
                 if (!ing_session->nmbstfDiscoverAndSend(ids->second, Nmb2Build::buildNmb2DistSessionDelete, nullptr, ids)) {
                     /* Nothing will answer a release that was not sent: step 4c is over, and the release goes on with step 4d. */
                     ing_session->releaseMbstfEnded(context_data);
@@ -1364,6 +1371,152 @@ ogs_sbi_xact_t *UserDataIngSession::nmbstfDiscoverAndSend(const std::shared_ptr<
        addToRegistry(xact, user_data_ing_dist_sess_id);
     }
     return xact;
+}
+
+bool UserDataIngSession::sendAside(const std::shared_ptr<ContextData> &context_data, AsideRequest kind, ogs_sbi_build_f build,
+                                   const std::string &subscription_id)
+{
+    if (!context_data || context_data->mbstfDistSessionId.empty()) return false;
+
+    std::shared_ptr<UserDataIngDistSessId> ids(new UserDataIngDistSessId(context_data->ingSessionId, context_data->distSessionInfoKey));
+    /* The build function reads these during the call below and keeps nothing of them. */
+    Nmb2Build::AsideArgs args{*ids, context_data->mbstfDistSessionId, subscription_id};
+
+    ogs_sbi_discovery_option_t *discovery_option = nullptr;
+    if (!context_data->mbstfNFInstanceId.empty()) {
+        discovery_option = ogs_sbi_discovery_option_new();
+        ogs_assert(discovery_option);
+        ogs_sbi_discovery_option_set_target_nf_instance_id(discovery_option, const_cast<char*>(context_data->mbstfNFInstanceId.c_str()));
+    }
+    /* No inbound stream is waiting for the answer, so there is none to associate the transaction with. */
+    ogs_sbi_xact_t *xact = m_sbiObject->discoverAndSend(OGS_INVALID_POOL_ID, OpenAPI_service_name_nmbstf_distsession, discovery_option, build, nullptr, &args);
+    if (!xact) {
+        ogs_error("The request to the MBSTF for MBS Distribution Session %s of Ingest Session %s could not be made",
+                  context_data->distSessionInfoKey.c_str(), context_data->ingSessionId.c_str());
+        return false;
+    }
+    std::lock_guard<decltype(s_registry_mutex)> lock(s_registry_mutex);
+    s_xactRegistry[xact] = ids;
+    s_asideXacts[xact] = kind;
+    return true;
+}
+
+bool UserDataIngSession::subscribeToMbstfStatus(const std::shared_ptr<ContextData> &context_data)
+{
+    if (!App::self().context()->mbstfStatusSubscriptionSeparate) return false;
+    if (!context_data) return false;
+    {
+        std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+        if (!context_data->mbstfSubscriptionId.empty()) return false;
+    }
+    return sendAside(context_data, AsideRequest::SUBSCRIBE, Nmb2Build::buildNmb2DistSessionStatusSubscribe, std::string());
+}
+
+void UserDataIngSession::unsubscribeFromMbstfStatus(const std::shared_ptr<ContextData> &context_data)
+{
+    if (!context_data) return;
+    std::string subscription_id;
+    {
+        std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+        subscription_id.swap(context_data->mbstfSubscriptionId);
+    }
+    if (subscription_id.empty()) return;
+    sendAside(context_data, AsideRequest::UNSUBSCRIBE, Nmb2Build::buildNmb2DistSessionStatusUnsubscribe, subscription_id);
+}
+
+bool UserDataIngSession::retrieveFromMbstf(const std::shared_ptr<ContextData> &context_data)
+{
+    if (!context_data) return false;
+    {
+        /* One reading of the Distribution Session at a time is enough to learn what the MBSTF holds. */
+        std::lock_guard<decltype(s_registry_mutex)> lock(s_registry_mutex);
+        for (const auto &[xact, kind] : s_asideXacts) {
+            if (kind != AsideRequest::RETRIEVE) continue;
+            auto it = s_xactRegistry.find(xact);
+            if (it != s_xactRegistry.end() && it->second && it->second->first == context_data->ingSessionId &&
+                    it->second->second == context_data->distSessionInfoKey) return true;
+        }
+    }
+    return sendAside(context_data, AsideRequest::RETRIEVE, Nmb2Build::buildNmb2DistSessionRetrieve, std::string());
+}
+
+std::optional<UserDataIngSession::AsideRequest> UserDataIngSession::asideRequest(ogs_sbi_xact_t *xact)
+{
+    std::lock_guard<decltype(s_registry_mutex)> lock(s_registry_mutex);
+    auto it = s_asideXacts.find(xact);
+    if (it == s_asideXacts.end()) return std::nullopt;
+    return it->second;
+}
+
+void UserDataIngSession::handleMbstfAsideResponse(ogs_sbi_xact_t *xact, int status, const char *location, const std::string &content)
+{
+    const std::optional<AsideRequest> kind(asideRequest(xact));
+    std::shared_ptr<UserDataIngDistSessId> ids(getFromRegistry(xact));
+    if (!kind || !ids) return;
+
+    std::shared_ptr<UserDataIngSession> ing_session;
+    std::shared_ptr<ContextData> context_data;
+    try {
+        ing_session = locate(ids->first);
+        context_data = ing_session->getDistributionSessionInfoData(ids->second);
+    } catch (const std::out_of_range &) {
+    }
+    if (!ing_session || !context_data) {
+        ogs_debug("MBS Distribution Session %s of Ingest Session %s is gone, the answer of the MBSTF to a request for it is dropped",
+                  ids->second.c_str(), ids->first.c_str());
+        return;
+    }
+
+    switch (*kind) {
+    case AsideRequest::SUBSCRIBE:
+    {
+        mbstfstatussubscription::SubscribeAnswer answer(mbstfstatussubscription::readSubscribeAnswer(status, location, content, context_data->mbstfDistSessionId));
+        if (!answer.created) {
+            ogs_error("The subscription to the events of MBS Distribution Session %s of Ingest Session %s was not made: %s",
+                      ids->second.c_str(), ids->first.c_str(), answer.problem.c_str());
+            break;
+        }
+        {
+            std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*ing_session->m_distSessInfosMutex);
+            context_data->mbstfSubscriptionId = answer.subscriptionId;
+        }
+        ogs_info("Subscribed to the events of MBS Distribution Session %s of Ingest Session %s at the MBSTF (subscription %s)",
+                 ids->second.c_str(), ids->first.c_str(), answer.subscriptionId.c_str());
+        /* The events that the MBSTF reports in its answer are those of a notification. */
+        if (answer.reports && context_data->distributionSessionInfo) {
+            try {
+                context_data->distributionSessionInfo->processStatusNotifyReqData(ing_session, *answer.reports, true);
+            } catch (const std::exception &ex) {
+                ogs_error("Unable to process the events reported in the answer to the subscription: %s", ex.what());
+            }
+        }
+        break;
+    }
+    case AsideRequest::UNSUBSCRIBE:
+        if (!mbstfstatussubscription::unsubscribed(status)) {
+            ogs_warn("The MBSTF answered the removal of the subscription to MBS Distribution Session %s of Ingest Session %s with status %d",
+                     ids->second.c_str(), ids->first.c_str(), status);
+        }
+        break;
+    case AsideRequest::RETRIEVE:
+        if (status != OGS_SBI_HTTP_STATUS_OK) {
+            ogs_warn("The MBSTF answered the retrieval of MBS Distribution Session %s of Ingest Session %s with status %d",
+                     ids->second.c_str(), ids->first.c_str(), status);
+            break;
+        }
+        try {
+            /* What the MBSTF holds is what the next decision starts from: the state that it reports is the last one reported, whatever the MBSF last asked. */
+            std::shared_ptr<DistSession> dist_session(new DistSession(CJson::parse(content), false));
+            std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*ing_session->m_distSessInfosMutex);
+            const auto &state = dist_session->getDistSessionState();
+            if (state) context_data->last_reported_state = *state;
+            context_data->distSession = dist_session;
+        } catch (const std::exception &ex) {
+            ogs_error("The MBS Distribution Session %s of Ingest Session %s that the MBSTF returned cannot be read: %s",
+                      ids->second.c_str(), ids->first.c_str(), ex.what());
+        }
+        break;
+    }
 }
 
 UserDataIngSession &UserDataIngSession::setNFInstance(OpenAPI_service_name_e service_type, ogs_sbi_nf_instance_t *nf_instance)
@@ -1649,6 +1802,8 @@ bool UserDataIngSession::hasMbstfRequestInFlight(const std::string &ing_session_
 {
     std::lock_guard<decltype(s_registry_mutex)> lock(s_registry_mutex);
     for (const auto &[xact, ids] : s_xactRegistry) {
+        /* The requests next to the Distribution Session (its subscription, its retrieval) are not what a step of the Ingest Session waits for. */
+        if (s_asideXacts.count(xact)) continue;
         if (ids && ids->first == ing_session_id && ids->second == dist_session_key) return true;
     }
     return false;
@@ -1658,6 +1813,7 @@ void UserDataIngSession::removeFromRegistry(ogs_sbi_xact_t* xact)
 {
     std::lock_guard<decltype(s_registry_mutex)> lock(s_registry_mutex);
     s_xactRegistry.erase(xact);
+    s_asideXacts.erase(xact);
 }
 
 void UserDataIngSession::removeXact(ogs_sbi_xact_t* xact)
@@ -3029,6 +3185,14 @@ bool UserDataIngSession::processDistSession(const std::shared_ptr<DistSession> &
     context_data->receivedMBSTFResponse = true;
     context_data->distSession = dist_session;
 
+    /* The MBSTF has created the Distribution Session, so the MBSF subscribes to its events, when that is a request of its own and not part of the creation.
+       Basis: 3GPP TS 26.502 V19.6.0, clause 5.3 step 12. */
+    try {
+        locate(ids->first)->subscribeToMbstfStatus(context_data);
+    } catch (const std::out_of_range &) {
+        /* The Ingest Session is gone, which the rest of this function finds out for itself. */
+    }
+
     /* TS 26.502 V18.6.0 table 4.6.2-1, row "Distribution Session established": "The MBS Distribution
        Session is established." Its stimulating reference point column is empty, so the MBSF raises it
        from its own act rather than from an Nmb2 report. This function runs only on the Nmb2 create
@@ -3862,6 +4026,9 @@ void UserDataIngSession::rollbackMBSTFDistSessionState(ogs_sbi_xact_t *xact, int
             ing_sess->queueReleaseProgress(context_data);
             return;
         }
+        /* The update was refused or failed, so the state that the MBSTF holds is read from it, as the MBSF may not know whether it was applied.
+           Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.5.1. */
+        ing_sess->retrieveFromMbstf(context_data);
         ing_sess->setMbstfsInDesiredState();
         if (!context_data->stateUpdate) return;
         if (ing_sess->checkIfAllMBSTFPatchResponsesReceived()) {
@@ -4381,6 +4548,12 @@ void UserDataIngSession::noteUpdateOutcome(const std::string &key, bool from_mbs
 void UserDataIngSession::mbstfRequestTimedOut(ogs_sbi_xact_t *xact)
 {
     if (!xact || !xact->request) return;
+    if (asideRequest(xact)) {
+        /* The MBSTF did not answer a request that no step of the Ingest Session waits for. */
+        ogs_warn("The MBSTF did not answer the request [%s %s]", xact->request->h.method ? xact->request->h.method : "",
+                 xact->request->h.uri ? xact->request->h.uri : "");
+        return;
+    }
     const ogs_sbi_header_t &h = xact->request->h;
     if (!h.method || !h.service.name || std::string(h.service.name) != "nmbstf-distsession") return;
     const bool is_patch = ogs_strcasecmp(h.method, OGS_SBI_HTTP_METHOD_PATCH) == 0;
@@ -4405,6 +4578,9 @@ void UserDataIngSession::mbstfRequestTimedOut(ogs_sbi_xact_t *xact)
                 ing_sess->reestablishMbstfResult(context_data, false);
             } else if (is_patch) {
                 ing_sess->queueReleaseProgress(context_data);
+                /* An update that the MBSTF did not answer may or may not have been applied, which the MBSTF is asked.
+                   Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.5.1. */
+                if (!context_data->release.active()) ing_sess->retrieveFromMbstf(context_data);
             }
         }
         /* Only an MBSTF PATCH can be what a waiting update waits for. */
@@ -5249,6 +5425,8 @@ void UserDataIngSession::pendingDeleteResponse(ogs_pool_id_t stream_id)
 bool UserDataIngSession::failPendingDeleteRequests(ogs_sbi_xact_t *xact, const ProblemCause &cause, const char *reason)
 {
     if (!xact) return false;
+    /* A request next to the Distribution Session is not a request of a consumer's DELETE. */
+    if (asideRequest(xact)) return false;
 
     std::shared_ptr<UserDataIngDistSessId> ids(getFromRegistry(xact));
     if (!ids) return false;
