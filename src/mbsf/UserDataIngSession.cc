@@ -533,7 +533,7 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                         ogs_debug("Request body: %s", request.content());
                         /* A body in a coding this NF cannot decode is refused before it is read, so the
                            encoded octets never reach the JSON parser and get blamed on the document. */
-                        if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api)) return true;
+                        if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api, requestlimit::maximum(App::self().context()->maxRequestBodySize))) return true;
                         if (request.headerValue(OGS_SBI_CONTENT_TYPE, std::string()) != "application/json") {
                             ogs_assert(true == NfServer::sendError(stream, OGS_SBI_HTTP_STATUS_UNSUPPORTED_MEDIA_TYPE,
                                                                    3, message, app_meta, api, "Unsupported Media Type",
@@ -733,7 +733,7 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
 
                         /* A body in a coding this NF cannot decode is refused before it is read, so the
                            encoded octets never reach the JSON parser and get blamed on the document. */
-                        if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api)) return true;
+                        if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api, requestlimit::maximum(App::self().context()->maxRequestBodySize))) return true;
                         if (request.headerValue(OGS_SBI_CONTENT_TYPE, std::string()) != "application/json") {
                             ogs_assert(true == NfServer::sendError(stream, OGS_SBI_HTTP_STATUS_UNSUPPORTED_MEDIA_TYPE,
                                                                    3, message, app_meta, api, "Unsupported Media Type",
@@ -881,7 +881,7 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                             return true;
                         }
 
-                        if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api)) return true;
+                        if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api, requestlimit::maximum(App::self().context()->maxRequestBodySize))) return true;
                         /* TS 29.580 V18.8.0 clause 6.2.2.2.2: “JSON object used in the HTTP PATCH
                            request shall be encoded according to "JSON Merge Patch" and shall be
                            signalled by the content type "application/merge-patch+json", as defined

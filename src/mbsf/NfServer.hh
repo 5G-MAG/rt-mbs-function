@@ -146,16 +146,18 @@ public:
 
     static std::shared_ptr<Open5GSSBIResponse> populateResponse(std::shared_ptr<Open5GSSBIResponse> &response, const std::string &content, int status);
 
-    /** Refuse a request whose Content-Encoding names a coding this NF does not decode.
+    /** Decode a request body in the gzip coding, and refuse one in a coding this NF does not decode.
      *
-     * Answers 415 with an Accept-Encoding header naming what would have been accepted, and
-     * returns true. Returns false, having sent nothing, when the request carries no content
-     * coding or names the identity coding.
+     * A request whose Content-Encoding is gzip has its body decoded in place (and the field removed), up to @p max_body_size octets; it returns false
+     * and the handler reads the document as it would one sent without a coding. Answers 413 for a gzip body that decodes to more than that, 400 for
+     * one that is not gzip, and 415 with an Accept-Encoding header naming what would have been accepted for any other coding, and returns true.
+     * Returns false, having sent nothing, when the request carries no content coding or names the identity coding.
      */
     static bool refuseUnsupportedContentCoding(Open5GSSBIRequest &request, Open5GSSBIStream &stream,
                                                size_t number_of_components, Open5GSSBIMessage &message,
                                                const AppMetadata &app,
-                                               const std::optional<InterfaceMetadata> &interface);
+                                               const std::optional<InterfaceMetadata> &interface,
+                                               size_t max_body_size);
 
     /** Refuse a PATCH whose request body is not a patch document this NF applies.
      *

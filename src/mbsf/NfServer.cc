@@ -37,7 +37,9 @@
 #include "mbsf-version.h"
 
 #include "CaseInsensitiveTraits.hh"
+#include "ContentCodingRules.hh"
 #include "NfServer.hh"
+#include "RequestLimitRules.hh"
 
 using fiveg_mag_reftools::CJson;
 
@@ -292,37 +294,91 @@ bool NfServer::refuseUnsupportedPatchDocument(Open5GSSBIRequest &request, Open5G
     return true;
 }
 
+/** Removes the Content-Encoding field from the request's headers, whatever the case of its name, once the body has been decoded: a second look at the
+ * request has then no coding to decode again. */
+static void drop_content_encoding(ogs_sbi_request_t *request)
+{
+    if (!request || !request->http.headers) return;
+    for (auto hi = ogs_hash_first(request->http.headers); hi; hi = ogs_hash_next(hi)) {
+        char *key = const_cast<char *>(static_cast<const char *>(ogs_hash_this_key(hi)));
+        if (std::string_view(key).size() != std::string_view("content-encoding").size()) continue;
+        std::string lowered;
+        for (const char *ch = key; *ch; ch++) lowered.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(*ch))));
+        if (lowered != "content-encoding") continue;
+        char *value = static_cast<char *>(ogs_hash_this_val(hi));
+        ogs_hash_set(request->http.headers, key, strlen(key), nullptr);
+        ogs_free(key);
+        ogs_free(value);
+        return;
+    }
+}
+
 bool NfServer::refuseUnsupportedContentCoding(Open5GSSBIRequest &request, Open5GSSBIStream &stream,
                                               size_t number_of_components, Open5GSSBIMessage &message,
                                               const AppMetadata &app,
-                                              const std::optional<InterfaceMetadata> &interface)
+                                              const std::optional<InterfaceMetadata> &interface,
+                                              size_t max_body_size)
 {
-    /* This NF decodes no content codings, so anything other than an absent header or the identity
-       coding names one it cannot read. Without this test the encoded octets reach the JSON parser
-       and the request is refused as malformed JSON, which tells the sender to look at its document
-       rather than at its Content-Encoding.
+    /* This NF decodes the gzip coding and no other, so a Content-Encoding other than gzip or identity names one it cannot read. A gzip body is
+       decoded here, in place, so that every handler reads the document itself; the body is read no further than the largest this NF takes, which
+       is what makes the limit hold for the document and not for the few octets it was coded into. Without the test for the unsupported codings the
+       encoded octets reach the JSON parser and the request is refused as malformed JSON, which tells the sender to look at its document rather
+       than at its Content-Encoding.
 
-       RFC 9110 section 15.5.16: "Servers that fail a request due to an unsupported content coding
+       Basis: 3GPP TS 29.500 V19.7.1, clause 6.9.2.1. */
+    const std::string coding(request.headerValue("Content-Encoding", std::string()));
+    if (coding.empty()) return false;
+
+    std::string decoded;
+    const contentcoding::RequestBody outcome =
+        contentcoding::readRequestBody(coding, request.content(), request.contentLength(), max_body_size, decoded);
+
+    switch (outcome) {
+    case contentcoding::RequestBody::AsSent:
+        return false;
+    case contentcoding::RequestBody::Decoded: {
+        ogs_sbi_request_t *ogs_request = request.ogsSBIRequest();
+        if (ogs_request->http.content) ogs_free(ogs_request->http.content);
+        ogs_request->http.content = static_cast<char *>(ogs_malloc(decoded.size() + 1));
+        ogs_assert(ogs_request->http.content);
+        memcpy(ogs_request->http.content, decoded.data(), decoded.size());
+        ogs_request->http.content[decoded.size()] = '\0';
+        ogs_request->http.content_length = decoded.size();
+        drop_content_encoding(ogs_request);
+        return false;
+    }
+    case contentcoding::RequestBody::TooLarge: {
+        std::ostringstream err;
+        err << "Request body in the content coding \"" << coding << "\" is larger than the maximum of " << max_body_size << " bytes once decoded";
+        ogs_error("%s", err.str().c_str());
+        ogs_assert(true == sendError(stream, requestlimit::maxJsonSizeExceeded(), number_of_components, message, app, interface, std::nullopt, err.str()));
+        return true;
+    }
+    case contentcoding::RequestBody::Corrupt: {
+        std::ostringstream err;
+        err << "Request body is not valid in the content coding \"" << coding << "\"";
+        ogs_error("%s", err.str().c_str());
+        ogs_assert(true == sendError(stream, fiveg_mag_reftools::ProblemCause::INVALID_MSG_FORMAT, number_of_components, message, app, interface,
+                                     std::nullopt, err.str()));
+        return true;
+    }
+    case contentcoding::RequestBody::UnsupportedCoding:
+        break;
+    }
+
+    /* RFC 9110 section 15.5.16: "Servers that fail a request due to an unsupported content coding
        ought to respond with a 415 (Unsupported Media Type) status and include an Accept-Encoding
        header field in that response, allowing clients to distinguish between issues related to
        content codings and media types." */
-    std::string coding(request.headerValue("Content-Encoding", std::string()));
-    if (coding.empty()) return false;
-    /* A token comparison is enough: the field is a list of codings and identity is the only one
-       this NF can apply, so any other value, alone or in a list, is unsupported. */
-    std::string trimmed;
-    for (char ch : coding) if (ch != ' ' && ch != '\t') trimmed.push_back(std::tolower(static_cast<unsigned char>(ch)));
-    if (trimmed == "identity") return false;
-
     std::ostringstream err;
-    err << "Content coding \"" << coding << "\" is not supported; send the content uncompressed";
+    err << "Content coding \"" << coding << "\" is not supported; send the content as gzip or uncompressed";
     ogs_error("%s", err.str().c_str());
 
     std::shared_ptr<Open5GSSBIResponse> response(newResponse(std::nullopt, "application/problem+json",
                                                              std::nullopt, std::nullopt, 0, std::nullopt,
                                                              interface, app));
     ogs_assert(response);
-    ogs_sbi_header_set(response->ogsSBIResponse()->http.headers, "Accept-Encoding", "identity");
+    ogs_sbi_header_set(response->ogsSBIResponse()->http.headers, "Accept-Encoding", "gzip, identity");
 
     CJson problem(CJson::newObject());
     problem.set("title", CJson::newString("Unsupported Media Type"));

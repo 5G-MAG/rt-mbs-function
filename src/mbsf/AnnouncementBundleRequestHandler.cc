@@ -39,7 +39,8 @@ HTTPResponse AnnouncementBundleRequestHandler::doRequest(const HTTPRequest &requ
             if (std::filesystem::symlink_status(dir, ec).type() == std::filesystem::file_type::directory) {
                 return m_index->makeResponseForDir(dir.string() + "/", request.url(), server,
                                                    request.getHeaderFirst("If-None-Match"),
-                                                   request.getHeaderFirst("If-Modified-Since"));
+                                                   request.getHeaderFirst("If-Modified-Since"),
+                                                   request.getHeaderFirst("Accept-Encoding"));
             }
         }
         return m_docroot->doRequest(request, server);

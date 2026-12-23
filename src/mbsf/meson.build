@@ -40,6 +40,7 @@ fiveg_api_release = get_option('fiveg_api_release')
 fs = import('fs')
 
 uuid_dep = dependency('uuid', required: true)
+zlib_dep = dependency('zlib', required: true)
 
 #test_source_object_store = test_source_subscriber_subscription + files('''
 #  ObjectStore.cc
@@ -125,6 +126,7 @@ libmbsf_dist_sources = files('''
     ObjRepairUriRules.hh
     AnyUeIndRules.hh
     ProvisionedBitRateRules.hh
+    ContentCodingRules.hh
     StatSubscEventRules.hh
     StatSubscCollectionRules.hh
     ServiceLanguage.hh
@@ -252,6 +254,7 @@ libmbsf = static_library('mbsf',
                     libcrypt_dep,
                     libscmbsmf_dep,
                     uuid_dep,
+                    zlib_dep,
                     libhttpxpp_dep,
                     librtsdp_dep],
     install : false)
@@ -264,6 +267,7 @@ libmbsf_dep = declare_dependency(
                     libcrypt_dep,
                     libscmbsmf_dep,
                     uuid_dep,
+                    zlib_dep,
                     libhttpxpp_dep,
                     librtsdp_dep])
 libmbsf_whole_dep = declare_dependency(
@@ -274,6 +278,7 @@ libmbsf_whole_dep = declare_dependency(
                     libcrypt_dep,
                     libscmbsmf_dep,
                     uuid_dep,
+                    zlib_dep,
                     libhttpxpp_dep,
                     librtsdp_dep])
 

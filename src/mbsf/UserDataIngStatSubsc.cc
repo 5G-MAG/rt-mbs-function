@@ -742,7 +742,7 @@ bool UserDataIngStatSubsc::processEvent(Open5GSEvent &event)
                             ogs_debug("Request body: %s", request.content());
                             /* A body in a coding this NF cannot decode is refused before it is read, so the
                                encoded octets never reach the JSON parser and get blamed on the document. */
-                            if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api)) return true;
+                            if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api, requestlimit::maximum(App::self().context()->maxRequestBodySize))) return true;
                             if (request.headerValue(OGS_SBI_CONTENT_TYPE, std::string()) != "application/json") {
                                 ogs_assert(true == NfServer::sendError(stream, OGS_SBI_HTTP_STATUS_UNSUPPORTED_MEDIA_TYPE,
                                                                    3, message, app_meta, api, "Unsupported Media Type",
@@ -1272,7 +1272,7 @@ void UserDataIngStatSubsc::subscriptionPatch(Open5GSSBIStream &stream, Open5GSSB
 
     /* A body in a coding this NF cannot decode is refused before it is read, so the
        encoded octets never reach the JSON parser and get blamed on the document. */
-    if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api)) return;
+    if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api, requestlimit::maximum(App::self().context()->maxRequestBodySize))) return;
     /* Answers 415 naming the patch document this NF applies, which TS 29.500 V18.10.0
        clause 5.2.7.2 requires on this refusal. */
     if (NfServer::refuseUnsupportedPatchDocument(request, stream, 4, message, app_meta, api)) return;
@@ -1298,7 +1298,7 @@ void UserDataIngStatSubsc::subscriptionUpdate(Open5GSSBIStream &stream, Open5GSS
 
     /* The body of the PUT is held to what the POST makes of its own: the content coding, the media type and the size.
        Basis: 3GPP TS 29.500 V19.7.1, clause 5.2.7.2. */
-    if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api)) return;
+    if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api, requestlimit::maximum(App::self().context()->maxRequestBodySize))) return;
     if (request.headerValue(OGS_SBI_CONTENT_TYPE, std::string()) != "application/json") {
         ogs_assert(true == NfServer::sendError(stream, OGS_SBI_HTTP_STATUS_UNSUPPORTED_MEDIA_TYPE, 3, message, app_meta, api,
                                                "Unsupported Media Type", "Expected content type: application/json"));

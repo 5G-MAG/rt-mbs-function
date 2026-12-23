@@ -542,3 +542,11 @@ t_33ac47bd82f5_provisioned_bit_rate_exe = executable('test_33ac47bd82f5_provisio
     dependencies : [libmbsf_dep],
     install : false)
 test('test_33ac47bd82f5_provisioned_bit_rate', t_33ac47bd82f5_provisioned_bit_rate_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# contentcoding:: and the gzip answer of bundleresponse::, see the test's own file comment.
+t_58f43b7537f1_gzip_exe = executable('test_58f43b7537f1_f7e70b1aab1e_gzip_content_coding',
+    'test_58f43b7537f1_f7e70b1aab1e_gzip_content_coding.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_58f43b7537f1_f7e70b1aab1e_gzip_content_coding', t_58f43b7537f1_gzip_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
