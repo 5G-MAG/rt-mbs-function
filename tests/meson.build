@@ -469,3 +469,11 @@ t_ca0ecf5e1799_71652aa99bbc_description_and_name_language_exe = executable('test
     dependencies : [libmbsf_dep],
     install : false)
 test('test_ca0ecf5e1799_71652aa99bbc_description_and_name_language', t_ca0ecf5e1799_71652aa99bbc_description_and_name_language_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# the identifier of the Service Schedule Description of each active window, see the test's own file comment.
+t_6e1e79e7c04f_service_schedule_ids_exe = executable('test_6e1e79e7c04f_service_schedule_ids',
+    'test_6e1e79e7c04f_service_schedule_ids.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_6e1e79e7c04f_service_schedule_ids', t_6e1e79e7c04f_service_schedule_ids_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

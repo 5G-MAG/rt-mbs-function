@@ -26,6 +26,7 @@
 #include <list>
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include "common.hh"
 #include "App.hh"
@@ -34,6 +35,7 @@
 #include "ServiceScheduleDesc.hh"
 #include "UserDataIngSession.hh"
 #include "utilities.hh"
+#include "ServiceScheduleIdRules.hh"
 
 #include "openapi/model/TimeWindow.h"
 #include "openapi/model/DistSessionState.h"
@@ -160,7 +162,7 @@ std::optional<std::list<std::shared_ptr<ServiceScheduleDesc> > > ActivePeriods::
     std::list<std::shared_ptr<ServiceScheduleDesc> > ret_val;
 
     for (const auto &ver_time_win : m_actPeriodsTP) {
-        ret_val.emplace_back(new ServiceScheduleDesc(m_id, ver_time_win.version, time_point_to_iso8601_utc_str(ver_time_win.start), time_point_to_iso8601_utc_str(ver_time_win.end)));
+        ret_val.emplace_back(new ServiceScheduleDesc(ver_time_win.id, ver_time_win.version, time_point_to_iso8601_utc_str(ver_time_win.start), time_point_to_iso8601_utc_str(ver_time_win.end)));
     }
 
     return ret_val;
@@ -220,6 +222,8 @@ void ActivePeriods::convertActPeriods(const fiveg_mag_reftools::remove_std_optio
 {
     m_actPeriodsTP.clear();
     auto old_act_periods = std::dynamic_pointer_cast<ActivePeriods>(old_active_periods);
+
+    std::vector<servicescheduleid::Window> windows;
     for (const auto &time_window : act_periods_list)
     {
         if (!time_window || !time_window.value()) continue;
@@ -231,24 +235,21 @@ void ActivePeriods::convertActPeriods(const fiveg_mag_reftools::remove_std_optio
 
         if (!start_time || !stop_time) continue;
 
-        ActivePeriods::VersionedTimeWindowTP tw{.start = start_time.value(), .end = stop_time.value()};
-        if (old_act_periods) {
-            auto it = std::find_if(old_act_periods->m_actPeriodsTP.begin(), old_act_periods->m_actPeriodsTP.end(), [&tw](const ActivePeriods::VersionedTimeWindowTP &other) { return other.start == tw.start && other.end == tw.end; });
-            if (it != old_act_periods->m_actPeriodsTP.end()) {
-                tw.version = it->version;
-            } else {
-                tw.version = user_data_ing_session.serviceScheduleDescVersion();
-            }
-        } else {
-            tw.version = user_data_ing_session.serviceScheduleDescVersion();
-        }
-
-        m_actPeriodsTP.push_back(std::move(tw));
+        windows.push_back(servicescheduleid::Window{start_time.value(), stop_time.value()});
     }
-    m_actPeriodsTP.sort([](auto const& a, auto const& b) {
-        return a.start < b.start;
-    });
+    std::stable_sort(windows.begin(), windows.end(), [](const auto &a, const auto &b) { return a.start < b.start; });
 
+    /* Every window is one instance of the MBS User Service Session, so it has an identifier of its own and a version that rises when the window changes. */
+    std::vector<servicescheduleid::Held> held;
+    if (old_act_periods) {
+        for (const auto &old_window : old_act_periods->m_actPeriodsTP) {
+            held.push_back(servicescheduleid::Held{old_window.id, old_window.start, old_window.end, old_window.version});
+        }
+    }
+    const auto assigned = servicescheduleid::assign(held, windows, m_id, [&user_data_ing_session]() { return user_data_ing_session.serviceScheduleDescVersion(); });
+    for (std::size_t i = 0; i < windows.size(); i++) {
+        m_actPeriodsTP.push_back(ActivePeriods::VersionedTimeWindowTP{.start = windows[i].start, .end = windows[i].end, .version = assigned[i].version, .id = assigned[i].id});
+    }
 }
 
 static std::optional<std::chrono::system_clock::time_point> parse_date_time(const std::string& date_time) {

@@ -56,6 +56,7 @@ public:
         std::chrono::system_clock::time_point start;
         std::chrono::system_clock::time_point end;
         int32_t version;
+        std::string id;     /**< the identifier of the Service Schedule Description of this window, invariant across its versions */
     };
     using ActPeriodsType = reftools::mbsf::MBSUserDataIngSession::ActPeriodsType;
     using MbsDistSessStateType = reftools::mbsf::MBSDistributionSessionInfo::MbsDistSessStateType;
