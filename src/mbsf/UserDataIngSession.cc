@@ -68,6 +68,7 @@
 #include "MbsSessionIdRules.hh"
 #include "ObjRepairUriRules.hh"
 #include "AnyUeIndRules.hh"
+#include "PatchEnhRules.hh"
 #include "MBSProblemCause.hh"
 #include "ConditionalRequest.hh"
 #include "NfServer.hh"
@@ -117,6 +118,7 @@
 #include "openapi/model/MbsSessionId.h"
 #include "openapi/model/MBSUserDataIngSession.h"
 #include "openapi/model/MBSUserDataIngSessionPatch.h"
+#include "openapi/model/MBSUserDataIngSessionPatchEnh.h"
 #include "openapi/model/NrRedCapUeInfo.h"
 #include "openapi/model/ObjDistributionData.h"
 #include "openapi/model/ObjectDistrMethInfo.h"
@@ -148,6 +150,7 @@ using reftools::mbsf::DistSession;
 using reftools::mbsf::DistSessionState;
 using reftools::mbsf::ExternalMbsServiceArea;
 using reftools::mbsf::MBSUserDataIngSessionPatch;
+using reftools::mbsf::MBSUserDataIngSessionPatchEnh;
 using reftools::mbsf::IpAddr;
 using reftools::mbsf::Ipv6Addr;
 using reftools::mbsf::MBSDistributionSessionInfo;
@@ -967,7 +970,16 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                                 patch_to_check = std::move(others);
                             }
                             take_associated_session_id_strings(patch_to_check);
-                            MBSUserDataIngSessionPatch patch_model(patch_to_check, true);
+                            if (user_data_ing_sess->mbsPatchEnhNegotiated()) {
+                                /* The body is a MBSUserDataIngSessionPatchEnh, whose entry for a Distribution Session that the Ingest Session holds names the attributes
+                                   to change and not the mandatory ones of the whole type; the merge is checked as the whole Ingest Session below.
+                                   Basis: 3GPP TS 29.580 V19.6.0, clause 5.3.2.4.2. */
+                                const CJson stored_json(user_data_ing_sess->json(false));
+                                const CJson completed(patchenh::completeEntries(patch_to_check, stored_json));
+                                MBSUserDataIngSessionPatchEnh patch_model(completed, true);
+                            } else {
+                                MBSUserDataIngSessionPatch patch_model(patch_to_check, true);
+                            }
                         } catch (ModelException &ex) {
                             send_model_error(ex, stream, 3, message, app_meta, api,
                                              "Problem with UserDataIngSession patch", "Validating UserDataIngSession patch");
