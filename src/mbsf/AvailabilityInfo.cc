@@ -144,6 +144,18 @@ AvailabilityInfo &AvailabilityInfo::addNrParameters(int32_t freq_band_indicator,
     return *this;
 }
 
+AvailabilityInfo &AvailabilityInfo::setNrRedCapUeInfo(const std::optional<std::shared_ptr<reftools::mbsf::NrRedCapUeInfo> > &nr_red_cap_ue_info)
+{
+    /* The announcement keeps a value of its own, as a later change of the Distribution Session does not change an announcement already made.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.9. */
+    if (nr_red_cap_ue_info.has_value() && nr_red_cap_ue_info.value()) {
+        m_availabilityInformation->setNrRedCapUEInfo(std::make_shared<reftools::mbsf::NrRedCapUeInfo>(*nr_red_cap_ue_info.value()));
+    } else {
+        m_availabilityInformation->setNrRedCapUEInfo(std::nullopt);
+    }
+    return *this;
+}
+
 AvailabilityInfo &AvailabilityInfo::setTargetServiceAreas(const std::list<std::shared_ptr< ServiceArea > > &service_areas)
 {
     for(const auto &service_area: service_areas) {

@@ -364,3 +364,11 @@ test_nr_redcap_ue_info_to_mbsmf_exe = executable('test_fbeff621123b_f2dcfda99bf8
     install : false)
 test('test_fbeff621123b_f2dcfda99bf8_nr_redcap_ue_info_to_mbsmf', test_nr_redcap_ue_info_to_mbsmf_exe, suite: 'unit',
      args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# AvailabilityInfo::setNrRedCapUeInfo(), the Target UE classes of an announced broadcast Distribution Session, see the test's own file comment.
+test_availability_nr_redcap_ue_info_exe = executable('test_66c7d69c4d94_availability_nr_redcap_ue_info',
+    'test_66c7d69c4d94_availability_nr_redcap_ue_info.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_66c7d69c4d94_availability_nr_redcap_ue_info', test_availability_nr_redcap_ue_info_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

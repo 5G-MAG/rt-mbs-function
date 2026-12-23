@@ -558,9 +558,14 @@ std::shared_ptr<AvailabilityInfo> DistributionSessionInfo::populateAvailabilityI
 
     const std::optional<std::shared_ptr< reftools::mbsf::MbsServiceArea > > &tgt_serv_areas = m_mbsDistributionSessionInfo->getTgtServAreas();
     const  std::optional<std::string > &mbs_fSa_id = m_mbsDistributionSessionInfo->getMbsFSAId();
-    if (!tgt_serv_areas.has_value() && !mbs_fSa_id.has_value()) return nullptr;
+    const auto &nr_red_cap_ue_info = m_mbsDistributionSessionInfo->getNrRedCapUeInfo();
+    const bool target_ue_classes = broadcast_service && nr_red_cap_ue_info.has_value() && nr_red_cap_ue_info.value();
+    if (!tgt_serv_areas.has_value() && !mbs_fSa_id.has_value() && !target_ue_classes) return nullptr;
     std::shared_ptr<AvailabilityInfo> availability_info(new AvailabilityInfo(tgt_serv_areas, mbs_fSa_id));
     if (broadcast_service) {
+        /* The Target UE classes are what the Application Provider gave as nrRedCapUeInfo, for a broadcast session only.
+           Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.9. */
+        availability_info->setNrRedCapUeInfo(nr_red_cap_ue_info);
         // TS 26.517 V18.6.0 table 5.2.9-1 gives nrParameters “(Broadcast MBS Distribution Session only.)”. Its values come
         // from mbsf.nrParameters (see Context.hh). The table's presence column says M while CR0021r1 made the property
         // conditional (5G-MAG/Standards#220), and the OpenAPI of clause A.2.1 has it optional, so a session with no
