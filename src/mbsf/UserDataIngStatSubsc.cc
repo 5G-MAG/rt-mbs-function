@@ -1296,6 +1296,16 @@ void UserDataIngStatSubsc::subscriptionUpdate(Open5GSSBIStream &stream, Open5GSS
                                const NfServer::AppMetadata &app_meta)
 {
 
+    /* The body of the PUT is held to what the POST makes of its own: the content coding, the media type and the size.
+       Basis: 3GPP TS 29.500 V19.7.1, clause 5.2.7.2. */
+    if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api)) return;
+    if (request.headerValue(OGS_SBI_CONTENT_TYPE, std::string()) != "application/json") {
+        ogs_assert(true == NfServer::sendError(stream, OGS_SBI_HTTP_STATUS_UNSUPPORTED_MEDIA_TYPE, 3, message, app_meta, api,
+                                               "Unsupported Media Type", "Expected content type: application/json"));
+        return;
+    }
+    if (request_too_large(request, stream, 3, message, app_meta, api)) return;
+
     CJson req_json(CJson::Null);
     try {
         req_json = CJson::parse(request.content());
