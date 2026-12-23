@@ -41,6 +41,7 @@
 #include "openapi/model/Tmgi.h"
 
 #include "MBSMFMBSSession.hh"
+#include "TmgiRelease.hh"
 
 using fiveg_mag_reftools::CJson;
 using fiveg_mag_reftools::ProblemCause;
@@ -92,7 +93,31 @@ MBSMFMBSSession::~MBSMFMBSSession()
     }
 }
 
-void MBSMFMBSSession::deleteSession()
+MBSMFMBSSession &MBSMFMBSSession::setTmgiRequestedByMbsf(bool requested)
+{
+    m_tmgiRequestedByMbsf = requested;
+    return *this;
+}
+
+void MBSMFMBSSession::armTmgiDeallocation(bool session_is_over)
+{
+    if (!m_session) return;
+
+    /* The library de-allocates the TMGI of the session once the MB-SMF has released the session, where the session asks for it.
+       Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.4. */
+    m_session->deallocate_tmgi_on_delete =
+        tmgirelease::deallocateAtDeletion(m_tmgiRequestedByMbsf, getLocationDependent(), session_is_over);
+
+    if (m_session->deallocate_tmgi_on_delete && m_afSuppliedTmgi && m_session->tmgi == m_afSuppliedTmgi) {
+        /* The library reads the TMGI of the session after the release, when this object may be gone, and frees what the session owns (tmgi_req) once the
+           MB-SMF has answered the de-allocation: the TMGI the MBSF set on the session becomes the library's.
+           Basis: 3GPP TS 23.247 V19.3.0, clause 7.3.2. */
+        m_session->tmgi_req = true;
+        m_afSuppliedTmgi = nullptr;
+    }
+}
+
+void MBSMFMBSSession::deleteSession(bool session_is_over)
 {
     /* Released at most once. The owners of this object call deleteSession() explicitly and then drop
        their reference, and the destructor calls it too, so every teardown through
@@ -103,6 +128,7 @@ void MBSMFMBSSession::deleteSession()
     if (m_deleteRequested.exchange(true)) return;
     if (m_session) {
         ogs_debug("MBSMFMBSSession::deleteSession: this=%p, m_session=%p", this, m_session);
+        armTmgiDeallocation(session_is_over);
         if (m_subscription) mb_smf_sc_mbs_status_subscription_delete(m_subscription);
         mb_smf_sc_mbs_session_delete(m_session);
         if (mb_smf_sc_mbs_session_push_changes(m_session)) {
@@ -646,7 +672,7 @@ std::size_t MBSMFMBSSession::memberCount() const
     return m_members.size();
 }
 
-void MBSMFMBSSession::deleteSessionFor(const UserDataIngDistSessId &ids)
+void MBSMFMBSSession::deleteSessionFor(const UserDataIngDistSessId &ids, bool session_is_over)
 {
     switch (m_members.leave(ids)) {
     case MultiplexMembers::Leave::Detached:
@@ -660,7 +686,7 @@ void MBSMFMBSSession::deleteSessionFor(const UserDataIngDistSessId &ids)
     case MultiplexMembers::Leave::DeleteSession:
         break;
     }
-    deleteSession();
+    deleteSession(session_is_over);
 }
 
 void MBSMFMBSSession::setActivityStatusFor(const UserDataIngDistSessId &ids, mb_smf_sc_activity_status_e activity_status)

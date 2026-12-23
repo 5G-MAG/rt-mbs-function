@@ -118,7 +118,12 @@ public:
     MBSMFMBSSession &setFsaId(const std::string &mbs_fsa_id);
     MBSMFMBSSession &setLocationDependent(bool location_dependent);
 
-    void deleteSession();
+    void deleteSession(bool session_is_over = false);
+
+    /* Whether the MB-SMF is asked to de-allocate the TMGI of the session once it has released it (TmgiRelease.hh); the TMGI the MBSF asked the MB-SMF
+       for is told here, as the library does not keep who asked. */
+    MBSMFMBSSession &setTmgiRequestedByMbsf(bool requested);
+    void armTmgiDeallocation(bool session_is_over);
 
     /* One MB-SMF MBS Session can carry several MBS Distribution Sessions of an MBS User Data Ingest Session
        that are flagged as a multiplex, TS 29.580 V18.8.0 table 6.2.6.2.4-1 multiplexedServFlag: "forms part of
@@ -128,7 +133,7 @@ public:
        of the MB-SMF as the first does, and leaves it through deleteSessionFor(): the MB-SMF is asked to release
        the session only when the last member leaves. A session with one member behaves as it always did. */
     void addMember(const UserDataIngDistSessId &ids);
-    void deleteSessionFor(const UserDataIngDistSessId &ids);
+    void deleteSessionFor(const UserDataIngDistSessId &ids, bool session_is_over);
     /* The activity status the MB-SMF is told is ACTIVE while any member is, INACTIVE otherwise. */
     void setActivityStatusFor(const UserDataIngDistSessId &ids, mb_smf_sc_activity_status_e activity_status);
     std::size_t memberCount() const;
@@ -160,6 +165,7 @@ private:
     // Owned by this class, not by m_session: see setTmgi()'s own comment for the ownership
     // contract this rests on (mb-smf-service-consumer's mbs-session.c, code-derived).
     mb_smf_sc_tmgi_t *m_afSuppliedTmgi;
+    bool m_tmgiRequestedByMbsf = false;
     std::atomic<bool> m_changesInFlight;
     std::atomic<bool> m_sendUpdates;
     // Set once deleteSession() has asked the MB-SMF to release this session, so a second call is a

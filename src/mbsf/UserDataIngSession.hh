@@ -154,6 +154,9 @@ public:
         // mb-smf-service-consumer library's own contract (mbs-session.h's own documented
         // contract for mb_smf_sc_mbs_session_set_tmgi()).
         std::shared_ptr<reftools::mbsf::Tmgi> afSuppliedTmgi = nullptr;
+        // The TMGI of this Distribution Session is one that the MB-SMF allocated at the request of the MBSF, with the MBS Session (TS 29.580 V19.6.0
+        // clause 5.3.2.2.2). It stays set when the MBS Session is created again under that TMGI, and tells the MBSF the TMGI is its own to de-allocate.
+        bool tmgiRequestedFromMbsmf = false;
         std::string mbstfNotificationUrl = std::string{};
         uint64_t tsi;
         reftools::mbsf::DistSessionState last_requested_state;

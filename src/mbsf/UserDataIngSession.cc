@@ -1550,7 +1550,7 @@ void UserDataIngSession::removeDistributionSessionInfo(const std::string &key)
     std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
     std::shared_ptr<ContextData> context_data = getDistributionSessionInfoData(key);
     if (context_data && context_data->MBSSession) {
-        context_data->MBSSession->deleteSessionFor(UserDataIngDistSessId(context_data->ingSessionId, context_data->distSessionInfoKey));
+        context_data->MBSSession->deleteSessionFor(UserDataIngDistSessId(context_data->ingSessionId, context_data->distSessionInfoKey), true);
     }
     if (context_data && context_data->distributionSessionInfo) {
         auto mbs_session_id = context_data->distributionSessionInfo->getUniqueMbsSessionId();
@@ -1762,7 +1762,7 @@ std::unique_ptr<sessionrelease::Peers> UserDataIngSession::releasePeers(const st
             /* Step 4d: the resources at the MB-SMF are released, the TMGI is not de-allocated as it is a step of its own.
                Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
             if (!m_ctx->MBSSession || !m_ctx->MBSSession->mbsmfMBSSession()) return false;
-            m_ctx->MBSSession->deleteSessionFor(UserDataIngDistSessId(m_ctx->ingSessionId, m_ctx->distSessionInfoKey));
+            m_ctx->MBSSession->deleteSessionFor(UserDataIngDistSessId(m_ctx->ingSessionId, m_ctx->distSessionInfoKey), false);
             return true;
         }
 
@@ -3560,7 +3560,9 @@ bool UserDataIngSession::createMbsSession(const std::shared_ptr<UserDataIngSessi
             mb_smf_mbs_session->setTmgi(context_data->afSuppliedTmgi);
         } else if (request_tmgi) {
             mb_smf_mbs_session->setTmgiRequest(true);
+            context_data->tmgiRequestedFromMbsmf = true;
         }
+        mb_smf_mbs_session->setTmgiRequestedByMbsf(context_data->tmgiRequestedFromMbsmf);
 
         // The service type sent to the SMF and MB-SMF comes from the parent MBS User Service's own
         // servType, read through UserService::getMBSUserServiceType(), not a fixed value. SMF's Nmbsmf
@@ -3735,7 +3737,7 @@ void UserDataIngSession::clearDistributionSessionInfos()
     {
         std::shared_ptr<ContextData> context_data = dist_sess_info.second;
         if (context_data->MBSSession) {
-            context_data->MBSSession->deleteSessionFor(UserDataIngDistSessId(context_data->ingSessionId, context_data->distSessionInfoKey));
+            context_data->MBSSession->deleteSessionFor(UserDataIngDistSessId(context_data->ingSessionId, context_data->distSessionInfoKey), true);
         }
         if (app_context && context_data->distributionSessionInfo) {
             auto mbs_session_id = context_data->distributionSessionInfo->getUniqueMbsSessionId();
@@ -4644,7 +4646,7 @@ void UserDataIngSession::setMBSTFDistSessionDeletedFlag(const std::string &dist_
         context_data->MBSTFDistSessionDeleted = true;
         if (context_data->MBSSession) {
             ogs_debug("Deleting MBS Session for Dist Session %s", dist_session_id.c_str());
-            context_data->MBSSession->deleteSessionFor(UserDataIngDistSessId(context_data->ingSessionId, context_data->distSessionInfoKey));
+            context_data->MBSSession->deleteSessionFor(UserDataIngDistSessId(context_data->ingSessionId, context_data->distSessionInfoKey), true);
         }
         // dist_session_id, this function's own parameter, is already the registry key; no field lookup is
         // needed. removeDistributionSessionInfo() is keyed by distSessionInfoKey rather than by the

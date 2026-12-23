@@ -345,3 +345,13 @@ test_oauth2_token_exe = executable('test_a6c4d78c06b3_ef838733cd77_cf6ff5c9adfb_
     dependencies : [dependency('openssl'), dependency('libcurl')],
     install : false)
 test('test_a6c4d78c06b3_ef838733cd77_cf6ff5c9adfb_25cadd2178e3_access_token_at_nmbsf', test_oauth2_token_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
+# tmgirelease::deallocateAtDeletion() and MBSMFMBSSession::armTmgiDeallocation(), whether the MBSF has the TMGI of a deleted MBS Session de-allocated at the
+# MB-SMF, see the test's own file comment.
+test_tmgi_deallocation_exe = executable('test_ca479c49e90c_4baa58b7fa24_tmgi_deallocation',
+    'test_ca479c49e90c_4baa58b7fa24_tmgi_deallocation.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_ca479c49e90c_4baa58b7fa24_tmgi_deallocation', test_tmgi_deallocation_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
