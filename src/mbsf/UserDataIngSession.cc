@@ -1328,6 +1328,22 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
     return false;
 }
 
+void UserDataIngSession::mbstfMovedPermanently(ogs_sbi_xact_t *xact, const std::string &nf_instance_id)
+{
+    if (nf_instance_id.empty()) return;
+    /* An instance this MBSF does not know cannot be addressed, and the instance that moved is the one that is asked again. */
+    if (!ogs_sbi_nf_instance_find(const_cast<char*>(nf_instance_id.c_str()))) {
+        ogs_warn("The MBSTF moved the request to NF instance %s, which is not known", nf_instance_id.c_str());
+        return;
+    }
+    const std::shared_ptr<UserDataIngDistSessId> ids(getFromRegistry(xact));
+    if (!ids) return;
+    const std::shared_ptr<ContextData> context_data(getContextData(ids));
+    if (!context_data) return;
+    ogs_info("MBS Distribution Session %s of Ingest Session %s: the MBSTF is now NF instance %s", ids->second.c_str(), ids->first.c_str(), nf_instance_id.c_str());
+    context_data->mbstfNFInstanceId = nf_instance_id;
+}
+
 ogs_sbi_xact_t *UserDataIngSession::nmbstfDiscoverOnly(const std::shared_ptr<ContextData> &data)
 {
     ogs_sbi_xact_t *xact = nullptr;

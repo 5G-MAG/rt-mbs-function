@@ -135,6 +135,7 @@ libmbsf_dist_sources = files('''
     AccessToken.hh
     MbStfIngestAddrRules.hh
     MbstfStatusSubscriptionRules.hh
+    RedirectRules.hh
     AnnouncementBundleResponse.hh
     TmgiRelease.hh
     MBSNcgi.cc

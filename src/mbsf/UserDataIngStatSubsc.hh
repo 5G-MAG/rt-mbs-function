@@ -21,6 +21,7 @@
 
 #include <chrono>
 #include <list>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -145,6 +146,15 @@ private:
     void removeEventSubscriptions();
     void setUserDataIngSession();
     void resetClient();
+    /** Send the notification again to the URI that a 307 or 308 answer to it gives, once for a notification.
+     *
+     * A 308 makes that URI the notifUri of the subscription, as the resource is addressed there from then on. The 3gpp-Sbi-Target-Nf-Id header of the answer names
+     * the NF service consumer instance that the notification is redirected to, and is read and logged: the MBSF holds no table of consumer instances to select
+     * the target from.
+     * \return true when the notification was sent again, and the answer is not to be handled.
+     *  Basis: 3GPP TS 29.500 V19.7.1, clause 6.10.9.1. */
+    bool followNotificationRedirect(int status, const char *location, const char *target_nf_id, const std::string &content, const std::string &sent_uri,
+                                    const std::string &body, bool redirected);
     void sendResponse(Open5GSSBIStream &stream, const std::optional<NfServer::InterfaceMetadata> &api,
                                const NfServer::AppMetadata &app_meta);
 
@@ -167,6 +177,8 @@ private:
         CacheType &operator=(CacheType &&other) {lastReportedEventTimes = std::move(other.lastReportedEventTimes); client = std::move(other.client); return *this; };
         SubscribedEvents lastReportedEventTimes;
         std::unique_ptr<Open5GSSBIClient> client;
+        // The clients of the apiRoots that notifications were redirected to, one for each, which have to last as long as a notification that is on its way.
+        std::map<std::string, std::unique_ptr<Open5GSSBIClient> > redirectClients;
         std::string notifyUri;
         // Bounds the one-shot StatusNotify retry in processClientResponse() to a single attempt per
         // notification, so a persistently failing peer is not retried forever. Reset to false whenever a

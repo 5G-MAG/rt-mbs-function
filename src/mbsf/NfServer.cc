@@ -39,6 +39,7 @@
 #include "CaseInsensitiveTraits.hh"
 #include "ContentCodingRules.hh"
 #include "NfServer.hh"
+#include "RedirectRules.hh"
 #include "RequestLimitRules.hh"
 
 using fiveg_mag_reftools::CJson;
@@ -292,6 +293,21 @@ bool NfServer::refuseUnsupportedPatchDocument(Open5GSSBIRequest &request, Open5G
     ogs_assert(true == Open5GSSBIServer::sendResponse(stream, *response));
 
     return true;
+}
+
+bool NfServer::sendRedirect(Open5GSSBIStream &stream, int status, const std::string &location, const std::optional<std::string> &target_nf_id_header,
+                            const std::optional<InterfaceMetadata> &interface, const AppMetadata &app)
+{
+    if (!redirect::validStatus(status) || location.empty()) return false;
+
+    std::shared_ptr<Open5GSSBIResponse> response(newResponse(location, "application/json", std::nullopt, std::nullopt, 0, std::nullopt, interface, app));
+    ogs_assert(response);
+    /* The header names the instance the request is redirected to, for a consumer that selects the service instance by its ID. */
+    if (target_nf_id_header && !target_nf_id_header->empty()) {
+        ogs_sbi_header_set(response->ogsSBIResponse()->http.headers, OGS_SBI_CUSTOM_TARGET_NF_ID, target_nf_id_header->c_str());
+    }
+    populateResponse(response, redirect::responseContent(), status);
+    return Open5GSSBIServer::sendResponse(stream, *response);
 }
 
 /** Removes the Content-Encoding field from the request's headers, whatever the case of its name, once the body has been decoded: a second look at the

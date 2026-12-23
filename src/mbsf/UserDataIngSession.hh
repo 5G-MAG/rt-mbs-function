@@ -236,6 +236,10 @@ public:
     static std::optional<AsideRequest> asideRequest(ogs_sbi_xact_t *xact);
     /** The MBSTF answered a request of the kind above: @p status, the Location header and the content of the answer. */
     static void handleMbstfAsideResponse(ogs_sbi_xact_t *xact, int status, const char *location, const std::string &content);
+    /** The MBSTF answered a request of the transaction with a 308 that names another MBSTF instance (3gpp-Sbi-Target-Nf-Id): the requests that follow for the
+     * Distribution Session are made to that instance, when the MBSF knows it.
+     *  Basis: 3GPP TS 29.500 V19.7.1, clause 6.10.9.1. */
+    static void mbstfMovedPermanently(ogs_sbi_xact_t *xact, const std::string &nf_instance_id);
     UserDataIngSession &setNFInstance(OpenAPI_service_name_e service_type, ogs_sbi_nf_instance_t *nf_instance);
 
     UserDataIngSession &alwaysActive() {m_activePeriods.reset(new AlwaysActive(m_UserDataIngSessionId)); return *this;};

@@ -53,6 +53,7 @@
 
 #include "UserDataIngStatSubsc.hh"
 #include "NotificationOutcome.hh"
+#include "RedirectRules.hh"
 #include "StatusNotifyCallbackRules.hh"
 #include "RequestLimitRules.hh"
 #include "StatSubscCollectionRules.hh"
@@ -95,6 +96,8 @@ namespace {
         ~RequestData() {};
         const UserDataIngStatSubsc *subscription;
         std::shared_ptr<Open5GSSBIRequest> request;
+        /* The notification has been sent again to the URI of a redirection. */
+        bool redirected = false;
     };
 }
 
@@ -339,6 +342,42 @@ void UserDataIngStatSubsc::resetClient()
         m_cache->notifyUri = notify_uri;
         m_cache->client.reset(new Open5GSSBIClient(notify_uri));
     }
+}
+
+bool UserDataIngStatSubsc::followNotificationRedirect(int status, const char *location, const char *target_nf_id, const std::string &content,
+                                                      const std::string &sent_uri, const std::string &body, bool redirected)
+{
+    if (!m_cache) return false;
+    const std::optional<redirect::Follow> follow(redirect::follow(status, location, target_nf_id, content, sent_uri, redirected));
+    if (!follow) return false;
+
+    ogs_info("UserDataIngStatSubsc[%p]: the notification receiver redirected the notification of %s with %d to %s%s%s", this, sent_uri.c_str(), status,
+             follow->uri.c_str(), follow->target ? ", to NF instance " : "", follow->target ? follow->target->nfInstanceId.c_str() : "");
+
+    Open5GSSBIClient *client = nullptr;
+    try {
+        if (follow->permanent) {
+            /* The notification receiver has a new URI, which is where the subscription notifies from now on. */
+            m_mbsUserDataIngStatSubsc.setNotifUri(follow->uri);
+            m_cache->notifyUri = follow->uri;
+            m_cache->client.reset(new Open5GSSBIClient(follow->uri));
+            client = m_cache->client.get();
+        } else {
+            std::unique_ptr<Open5GSSBIClient> &slot = m_cache->redirectClients[redirect::authorityOf(follow->uri)];
+            if (!slot) slot.reset(new Open5GSSBIClient(follow->uri));
+            client = slot.get();
+        }
+    } catch (const std::exception &ex) {
+        ogs_error("UserDataIngStatSubsc[%p]: no client for %s: %s", this, follow->uri.c_str(), ex.what());
+        return false;
+    }
+
+    static const std::string api_version(std::format("{}/{}", MBSUserDataIngStatNotif::apiName, MBSUserDataIngStatNotif::apiVersion));
+    std::shared_ptr<Open5GSSBIRequest> request = statusnotify::newRequest(follow->uri, api_version, body);
+    RequestData *data = new RequestData{this, request, true};
+    request->setOwner(false);
+    client->sendRequest(notify_client_callback, request, data);
+    return true;
 }
 
 void UserDataIngStatSubsc::checkAndSetUserDataIngSessStartedTerminatedEvent(std::shared_ptr<UserDataIngSession> user_data_ing_session) const
@@ -1046,31 +1085,54 @@ bool UserDataIngStatSubsc::processClientResponse(const Open5GSEvent &event)
                 // than an unbounded loop. A full retry queue would be more than this needs.
                 bool notify_failed = (event.sbiState() != OGS_OK);
                 bool subscription_gone = false;
+                bool released = false; /* req_data has been given up */
                 if (!notify_failed) {
                     auto resp = event.sbiResponse(true);
                     ogs_debug("Got %i response from notification(s) to %s", resp.status(), req_data->request->uri());
-                    /* A receiver that says it has no such subscription ends it: see notifyoutcome::classify(). */
-                    switch (notifyoutcome::classify(resp.status(), resp.content(), resp.contentLength())) {
-                    case notifyoutcome::Outcome::DELIVERED:
-                        break;
-                    case notifyoutcome::Outcome::SUBSCRIPTION_GONE:
-                        ogs_warn("Notification to %s rejected with HTTP status %i, the receiver has no such subscription",
-                                 req_data->request->uri(), resp.status());
-                        subscription_gone = true;
+                    if (redirect::validStatus(resp.status())) {
+                        /* A 307 or 308 is not the answer to the notification: it goes on to the URI of the Location header, and its answer is the one that counts. */
+                        const ogs_sbi_request_t *sent = req_data->request->ogsSBIRequest();
+                        const std::string body((sent && sent->http.content && sent->http.content_length) ? std::string(sent->http.content, sent->http.content_length)
+                                                                                                       : std::string());
+                        const std::string content((resp.content() && resp.contentLength()) ? std::string(resp.content(), resp.contentLength()) : std::string());
+                        const std::string location(resp.headerValue(OGS_SBI_LOCATION, std::string()));
+                        const std::string target_nf_id(resp.headerValue(OGS_SBI_CUSTOM_TARGET_NF_ID, std::string()));
+                        const std::string sent_uri(req_data->request->uri() ? req_data->request->uri() : "");
+                        const bool redirected = req_data->redirected;
+                        req_data->request->setOwner(true);
+                        req_data->request.reset();
+                        delete req_data;
+                        req_data = nullptr;
+                        released = true;
+                        if (followNotificationRedirect(resp.status(), location.c_str(), target_nf_id.c_str(), content, sent_uri, body, redirected)) return true;
+                        ogs_warn("Notification to %s answered with HTTP status %i, which is not followed", sent_uri.c_str(), resp.status());
                         notify_failed = true;
-                        break;
-                    case notifyoutcome::Outcome::FAILED:
-                        ogs_warn("Notification to %s rejected with HTTP status %i", req_data->request->uri(), resp.status());
-                        notify_failed = true;
-                        break;
+                    } else {
+                        /* A receiver that says it has no such subscription ends it: see notifyoutcome::classify(). */
+                        switch (notifyoutcome::classify(resp.status(), resp.content(), resp.contentLength())) {
+                        case notifyoutcome::Outcome::DELIVERED:
+                            break;
+                        case notifyoutcome::Outcome::SUBSCRIPTION_GONE:
+                            ogs_warn("Notification to %s rejected with HTTP status %i, the receiver has no such subscription",
+                                     req_data->request->uri(), resp.status());
+                            subscription_gone = true;
+                            notify_failed = true;
+                            break;
+                        case notifyoutcome::Outcome::FAILED:
+                            ogs_warn("Notification to %s rejected with HTTP status %i", req_data->request->uri(), resp.status());
+                            notify_failed = true;
+                            break;
+                        }
                     }
                 } else {
                     ogs_debug("Problem sending notification(s) to %s", req_data->request->uri());
                 }
 
-                req_data->request->setOwner(true);
-                req_data->request.reset();
-                delete req_data;
+                if (!released) {
+                    req_data->request->setOwner(true);
+                    req_data->request.reset();
+                    delete req_data;
+                }
 
                 if (subscription_gone) {
                     /* The Context's reference to this subscription goes with the entry, so this one keeps it alive until the function returns, and the caller

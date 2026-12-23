@@ -40,6 +40,7 @@
 #include "UserDataIngSession.hh"
 #include "TimeSyncParameters.hh"
 #include "IntendedServiceAreaRules.hh"
+#include "RedirectRules.hh"
 #include "openapi/model/MbsSessionId.h"
 
 namespace reftools::mbsf {
@@ -263,6 +264,11 @@ public:
     // Basis: 3GPP TS 26.502 V19.6.0, clause 5.3 step 12; 3GPP TS 29.581 V19.3.0, clause 6.1.6.2.10.
     bool mbstfStatusSubscriptionSeparate = false;
 
+    /** The redirections the operator has configured (mbsf.redirects), which answer the requests they name with a 307 or 308 to the same resource at another
+     * service instance, see RedirectRules.hh. None is configured by default, and then no request is redirected.
+     * Basis: 3GPP TS 29.500 V19.7.1, clause 6.10.9.1. */
+    const std::vector<redirect::Entry> &redirects() const { return m_redirects; }
+
     /* The NR frequencies a Broadcast MBS Distribution Session is transmitted on. TS 26.517 V18.6.0 table 5.2.9-1 gives
      * nrParameters of AvailabilityInformation presence M, which CR0021r1 made conditional (5G-MAG/Standards#220).
      * TS 26.517 V18.6.0 clause 5.2.9, NOTE 2: “The radio frequencies may be obtained by interrogating the OAM using the value of the mbsFSAId property as a lookup key.”
@@ -306,12 +312,14 @@ private:
     void parseBroadcastDistribution(Open5GSYamlIter &iter);
     void parseNrParameters(Open5GSYamlIter &iter);
     void parseIntendedServiceAreas(Open5GSYamlIter &iter);
+    void parseRedirects(Open5GSYamlIter &iter);
     void parseTimeSynchronization(Open5GSYamlIter &iter);
     void checkTimeSynchronization() const;
     std::optional<timesync::Endpoint> mbsAsTimeService() const;
     void parseTimeServiceEndpoint(Open5GSYamlIter &iter, timesync::Parameters &parameters);
     std::vector<NrFrequency> m_nrFrequencies;
     std::vector<intendedservicearea::Area> m_intendedServiceAreas;
+    std::vector<redirect::Entry> m_redirects;
     std::optional<timesync::Parameters> m_timeSynchronization;
     void configureMBSAF(const std::string &pc_key, Open5GSYamlIter &iter);
     std::shared_ptr<Open5GSSBIServer> getServerForAddr(const ogs_sockaddr_t *addr, int add_to_server_type);

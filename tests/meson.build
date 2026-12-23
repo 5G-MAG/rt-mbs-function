@@ -575,3 +575,11 @@ t_a04_mbstf_status_subscription_exe = executable('test_2949c6cf4a4d_30078b417184
     dependencies : [libmbsf_dep],
     install : false)
 test('test_2949c6cf4a4d_30078b417184_a0140d3e0b48_50212b4d1702_mbstf_status_subscription', t_a04_mbstf_status_subscription_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# redirect::, the redirection of a service request (307, 308) as the MBSF produces it and follows it, see the test's own file comment.
+t_b01_redirect_exe = executable('test_0a1e5e394157_35da534aee36_c9b33920a798_86d6b52599bf_redirect_producer_and_consumer',
+    'test_0a1e5e394157_35da534aee36_c9b33920a798_86d6b52599bf_redirect_producer_and_consumer.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_0a1e5e394157_35da534aee36_c9b33920a798_86d6b52599bf_redirect_producer_and_consumer', t_b01_redirect_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

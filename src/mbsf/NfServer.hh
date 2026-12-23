@@ -178,6 +178,22 @@ public:
                                                const AppMetadata &app,
                                                const std::optional<InterfaceMetadata> &interface);
 
+    /** Redirect a request to the same resource at another service instance, with a 307 or a 308.
+     *
+     * The answer carries the Location header with the URI of the resource at that instance, the 3gpp-Sbi-Target-Nf-Id header when that instance is named, and a
+     * RedirectResponse that holds no attribute (the cause of the RedirectResponse is for the redirection of an SCP or a SEPP).
+     *
+     * \param stream               The stream the request arrived on.
+     * \param status               307 (Temporary Redirect) or 308 (Permanent Redirect).
+     * \param location             The URI of the resource at the other instance.
+     * \param target_nf_id_header  The value of the 3gpp-Sbi-Target-Nf-Id header that names the other instance, when it is known (redirect::formatTargetNfId()).
+     * \param interface            The API the request belongs to.
+     * \param app                  The application, for the server header.
+     * \return true when the answer was sent.
+     */
+    static bool sendRedirect(Open5GSSBIStream &stream, int status, const std::string &location, const std::optional<std::string> &target_nf_id_header,
+                             const std::optional<InterfaceMetadata> &interface, const AppMetadata &app);
+
     static std::map<std::string, std::string> makeInvalidParams(const std::string &param, const std::string &reason);
 
     // TS 29.500 V18.10.0 table 5.2.7.1-1 marks HTTP 406 mandatory for GET, generically across the 5GC

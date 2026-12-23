@@ -330,6 +330,21 @@ bool Context::parseConfig()
                             throw std::out_of_range("Bad configuration node at mbsf.intendedServiceAreas");
                         }
                     } while (isa_array.type() == YAML_SEQUENCE_NODE);
+                } else if (mbsf_key == "redirects") {
+                    Open5GSYamlIter redirect_array(mbsf_iter);
+                    do {
+                        if (redirect_array.type() == YAML_MAPPING_NODE) {
+                            parseRedirects(redirect_array);
+                        } else if (redirect_array.type() == YAML_SEQUENCE_NODE) {
+                            if (!redirect_array.next()) break;
+                            Open5GSYamlIter redirect_iter(redirect_array);
+                            parseRedirects(redirect_iter);
+                        } else if (redirect_array.type() == YAML_SCALAR_NODE) {
+                            break;
+                        } else {
+                            throw std::out_of_range("Bad configuration node at mbsf.redirects");
+                        }
+                    } while (redirect_array.type() == YAML_SEQUENCE_NODE);
                 } else if (mbsf_key == "timeSynchronization") {
                     Open5GSYamlIter ts_iter(mbsf_iter);
                     if (ts_iter.type() != YAML_MAPPING_NODE) {
@@ -696,6 +711,43 @@ void Context::parseIntendedServiceAreas(Open5GSYamlIter &iter) {
     }
     m_intendedServiceAreas.push_back(polygon ? intendedservicearea::parsePolygon(mbs_fsa_id, *polygon)
                                              : intendedservicearea::parseCircle(mbs_fsa_id, *circle));
+}
+
+void Context::parseRedirects(Open5GSYamlIter &iter) {
+    redirect::Entry entry;
+    bool have_api_root = false;
+    std::optional<std::string> nf_instance_id, nf_service_instance_id;
+    while (iter.next()) {
+        std::string key(iter.key());
+        std::string val(iter.value());
+        if (key == "apiRoot") {
+            while (!val.empty() && val.back() == '/') val.pop_back();
+            if (!redirect::validApiRoot(val)) throw std::out_of_range("Bad configuration value at mbsf.redirects.apiRoot, it is an http or https URI with no path to a resource");
+            entry.apiRoot = val;
+            have_api_root = true;
+        } else if (key == "status") {
+            size_t idx = 0;
+            const int status = std::stoi(val, &idx);
+            if (idx != val.size() || !redirect::validStatus(status)) throw std::out_of_range("Bad configuration value at mbsf.redirects.status, it is 307 or 308");
+            entry.status = status;
+        } else if (key == "nfInstanceId") {
+            nf_instance_id = val;
+        } else if (key == "nfServiceInstanceId") {
+            nf_service_instance_id = val;
+        } else if (key == "method") {
+            entry.method = val;
+        } else if (key == "path") {
+            if (!val.empty() && val[0] != '/') throw std::out_of_range("Bad configuration value at mbsf.redirects.path, it starts with a slash");
+            while (val.size() > 1 && val.back() == '/') val.pop_back();
+            entry.pathPrefix = val == "/" ? std::string() : val;
+        } else {
+            ogs_warn("Unknown key `mbsf.redirects.%s` in configuration", key.c_str());
+        }
+    }
+    if (!have_api_root) throw std::out_of_range("mbsf.redirects entries need an apiRoot");
+    if (nf_service_instance_id && !nf_instance_id) throw std::out_of_range("mbsf.redirects.nfServiceInstanceId needs the nfInstanceId");
+    if (nf_instance_id) entry.target = redirect::TargetNf{*nf_instance_id, nf_service_instance_id};
+    m_redirects.push_back(entry);
 }
 
 void Context::parseTimeSynchronization(Open5GSYamlIter &iter) {

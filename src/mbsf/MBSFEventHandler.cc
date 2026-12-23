@@ -20,8 +20,10 @@
 #include "ogs-proto.h"
 #include "ogs-sbi.h"
 
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "common.hh"
 #include "App.hh"
@@ -30,8 +32,11 @@
 #include "Open5GSEvent.hh"
 #include "Open5GSFSM.hh"
 #include "NfServer.hh"
+#include "Open5GSSBIMessage.hh"
+#include "Open5GSSBIRequest.hh"
 #include "Open5GSSBIServer.hh"
 #include "Open5GSSBIStream.hh"
+#include "RedirectRules.hh"
 #include "UserService.hh"
 #include "UserServiceAnnChannel.hh"
 #include "UserDataIngSession.hh"
@@ -46,6 +51,42 @@ MBSF_NAMESPACE_START
 
 static bool mbsf_nnrf_handle_nf_discover(ogs_sbi_xact_t *xact, ogs_sbi_message_t *recvmsg);
 
+/** Answer a request to a service of the MBSF that the configuration redirects (mbsf.redirects) with a 307 or 308 to the same resource at another service
+ * instance, in place of serving it. The notification endpoints, which receive the notifications of the MBSTF and the MB-SMF, and the NRF notifications are
+ * not services of the MBSF that a consumer discovers, so they are not redirected.
+ * Basis: 3GPP TS 29.500 V19.7.1, clause 6.10.9.1.
+ * \return true when the request has been answered. */
+static bool redirect_request(Open5GSEvent &event)
+{
+    if (event.id() != OGS_EVENT_SBI_SERVER) return false;
+    const std::vector<redirect::Entry> &entries(App::self().context()->redirects());
+    if (entries.empty()) return false;
+
+    Open5GSSBIRequest request(event.sbiRequest());
+    if (!request.uri() || !request.method()) return false;
+    /* Taken before the header is parsed, which does not keep the request target. */
+    const std::string request_target(request.uri());
+    const std::string method(request.method());
+
+    Open5GSSBIMessage message;
+    try {
+        message.parseHeader(request);
+    } catch (std::exception &ex) {
+        return false;
+    }
+    const std::string service_name(message.serviceName());
+    if (service_name != "nmbsf-mbs-us" && service_name != "nmbsf-mbs-ud-ingest") return false;
+
+    const std::optional<redirect::Decision> decision(redirect::decide(entries, method, request_target));
+    if (!decision) return false;
+
+    Open5GSSBIStream stream(OGS_POINTER_TO_UINT(reinterpret_cast<ogs_sbi_stream_t*>(event.sbiData())));
+    ogs_info("Redirecting %s %s with %d to %s", method.c_str(), request_target.c_str(), decision->status, decision->location.c_str());
+    ogs_assert(true == NfServer::sendRedirect(stream, decision->status, decision->location, decision->targetNfIdHeader, std::nullopt,
+                                              App::self().mbsfAppMetadata()));
+    return true;
+}
+
 void MBSFEventHandler::dispatch(Open5GSFSM &fsm, Open5GSEvent &event)
 {
     // Handle Open5GS FSM events here
@@ -54,6 +95,7 @@ void MBSFEventHandler::dispatch(Open5GSFSM &fsm, Open5GSEvent &event)
     static const bool delivery_status_handled = (MBSMFMBSSession::setDeliveryStatusHandler(&UserDataIngSession::setMBSSessionDeliveryStatus), true);
     (void)delivery_status_handled;
 
+    if (redirect_request(event)) return;
     if (UserService::processEvent(event)) return;
     if (UserDataIngStatSubsc::processEvent(event)) return;
     if (UserDataIngSession::processEvent(event)) return;

@@ -35,6 +35,7 @@
 #include "Open5GSSBIStream.hh"
 #include "Open5GSSBIRequest.hh"
 #include "Open5GSSBIResponse.hh"
+#include "RedirectRules.hh"
 #include "StatusNotifyContent.hh"
 #include "UserService.hh"
 #include "UserDataIngSession.hh"
@@ -79,6 +80,7 @@ static void handle_mbstf_dist_session_delete(std::string &dist_session_id);
 static void send_error(ogs_sbi_xact_t *xact);
 static void remove_xact(ogs_sbi_xact_t *xact, ogs_pool_id_t xact_id);
 static bool valid_content_type(Open5GSSBIMessage &message);
+static bool follow_mbstf_redirect(ogs_sbi_xact_t *xact, ogs_pool_id_t xact_id, Open5GSSBIResponse &response, Open5GSSBIMessage &message);
 
 static const NfServer::InterfaceMetadata g_nmbsf_userdataingstatsubsc_api_metadata(
     NMBSF_MBS_UD_INGEST_API_NAME,
@@ -222,6 +224,8 @@ bool Nmb2Handler::processEvent(Open5GSEvent &event)
                     ogs_error("SBI transaction has already been removed");
                     return true;
                 }
+                /* A 307 or 308 is not the answer to the request: the request goes on to the URI of the Location header, and its answer is the one that counts. */
+                if (follow_mbstf_redirect(sbi_xact, sbi_xact_id, response, message)) return true;
                 /* The answer to a request next to the Distribution Session (the subscription to its events, its retrieval) is not what the creation, the update
                    and the release of it wait for. */
                 if (UserDataIngSession::asideRequest(sbi_xact)) {
@@ -411,6 +415,92 @@ static bool handle_mbstf_dist_session_response(ogs_sbi_xact_t *xact, Open5GSSBIR
         ogs_expect(true == UserDataIngSession::handlePatchUpdateResponse(xact, dist_session));
     }
 
+    return true;
+}
+
+/* Set on the request of a transaction that has been redirected, which is not redirected a second time. The field is on the copy that the transaction keeps and
+   not on what was sent. */
+static const char g_redirected_field[] = "x-mbsf-redirected";
+
+/** The client for the apiRoot of @p uri, which stays in the registry of the clients: a request in flight is aborted by the removal of its client, so the client
+ * of a request must outlive the request. */
+static ogs_sbi_client_t *client_for_uri(const std::string &uri)
+{
+    OpenAPI_uri_scheme_e scheme = OpenAPI_uri_scheme_NULL;
+    ogs_sockaddr_t *addr = nullptr;
+    ogs_sockaddr_t *addr6 = nullptr;
+    char *fqdn = nullptr;
+    uint16_t fqdn_port = 0;
+    ogs_sbi_client_t *client = nullptr;
+
+    if (!ogs_sbi_getaddr_from_uri(&scheme, &fqdn, &fqdn_port, &addr, &addr6, const_cast<char*>(uri.c_str())) || scheme == OpenAPI_uri_scheme_NULL) {
+        ogs_error("Cannot take the address from the URI [%s]", uri.c_str());
+    } else {
+        client = ogs_sbi_client_find(scheme, fqdn, fqdn_port, addr, addr6);
+        if (!client) client = ogs_sbi_client_add(scheme, fqdn, fqdn_port, addr, addr6);
+    }
+    if (fqdn) ogs_free(fqdn);
+    if (addr) ogs_freeaddrinfo(addr);
+    if (addr6) ogs_freeaddrinfo(addr6);
+    return client;
+}
+
+/** Send the request of @p xact again to the URI of the Location header of a 307 or 308 answer, as the same transaction, so that the answer to it is handled as
+ * the answer to the request would have been.
+ *
+ * The request goes once: the answer to a request that has been redirected is the answer. The copy is made without the token (the library gets one for the new
+ * target when it uses them) and without the apiRoot of the first target.
+ * \return true when the request has been sent again, and the answer is not to be handled.
+ *  Basis: 3GPP TS 29.500 V19.7.1, clause 6.10.9.1. */
+static bool follow_mbstf_redirect(ogs_sbi_xact_t *xact, ogs_pool_id_t xact_id, Open5GSSBIResponse &response, Open5GSSBIMessage &message)
+{
+    const int status = message.resStatus();
+    if (!redirect::validStatus(status)) return false;
+    ogs_sbi_request_t *request = xact->request;
+    if (!request || !request->h.method || !request->h.uri) return false;
+
+    const bool redirected = ogs_sbi_header_get(request->http.headers, g_redirected_field) != nullptr;
+    const std::string content((response.content() && response.contentLength()) ? std::string(response.content(), response.contentLength()) : std::string());
+    const std::string target_nf_id(response.headerValue(OGS_SBI_CUSTOM_TARGET_NF_ID, std::string()));
+    const std::optional<redirect::Follow> follow(redirect::follow(status, message.location(), target_nf_id.c_str(), content,
+                                                                  response.uri() ? response.uri() : request->h.uri, redirected));
+    if (!follow) {
+        if (!redirected) ogs_error("The MBSTF redirected the request %s %s with %d and no usable Location", request->h.method, request->h.uri, status);
+        return false;
+    }
+
+    ogs_sbi_client_t *client = client_for_uri(follow->uri);
+    if (!client) return false;
+
+    ogs_sbi_request_t *copy = ogs_sbi_request_new();
+    ogs_assert(copy);
+    copy->h.method = ogs_strdup(request->h.method);
+    copy->h.uri = ogs_strdup(follow->uri.c_str());
+    if (request->h.service.name) copy->h.service.name = ogs_strdup(request->h.service.name);
+    if (request->h.api.version) copy->h.api.version = ogs_strdup(request->h.api.version);
+    for (ogs_hash_index_t *hi = ogs_hash_first(request->http.headers); hi; hi = ogs_hash_next(hi)) {
+        const char *key = static_cast<const char *>(ogs_hash_this_key(hi));
+        if (!ogs_strcasecmp(key, "Authorization") || !ogs_strcasecmp(key, OGS_SBI_CUSTOM_TARGET_APIROOT) || !ogs_strcasecmp(key, g_redirected_field)) continue;
+        ogs_sbi_header_set(copy->http.headers, key, static_cast<const char *>(ogs_hash_this_val(hi)));
+    }
+    if (request->http.content && request->http.content_length) {
+        copy->http.content = static_cast<char *>(ogs_malloc(request->http.content_length + 1));
+        ogs_assert(copy->http.content);
+        memcpy(copy->http.content, request->http.content, request->http.content_length);
+        copy->http.content[request->http.content_length] = '\0';
+        copy->http.content_length = request->http.content_length;
+    }
+
+    ogs_info("The MBSTF redirected %s %s with %d, sending it to %s", request->h.method, request->h.uri, status, follow->uri.c_str());
+    ogs_sbi_header_set(request->http.headers, g_redirected_field, "1");
+    if (follow->permanent && follow->target) UserDataIngSession::mbstfMovedPermanently(xact, follow->target->nfInstanceId);
+
+    const bool sent = ogs_sbi_send_request_to_client(client, ogs_sbi_client_handler, copy, OGS_UINT_TO_POINTER(xact_id));
+    ogs_sbi_request_free(copy);
+    if (!sent) {
+        ogs_error("The request redirected by the MBSTF could not be sent to %s", follow->uri.c_str());
+        return false;
+    }
     return true;
 }
 
