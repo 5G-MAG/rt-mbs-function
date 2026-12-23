@@ -65,6 +65,7 @@
 #include "MBSFNetworkFunction.hh"
 #include "MBSMFMBSSession.hh"
 #include "MultiplexSignature.hh"
+#include "MbsSessionIdRules.hh"
 #include "MBSProblemCause.hh"
 #include "ConditionalRequest.hh"
 #include "NfServer.hh"
@@ -2740,6 +2741,87 @@ void UserDataIngSession::processUserDataIngSessionUpdate(ogs_pool_id_t stream_id
     }
 
     // TS 29.580 V18.8.0 table 6.2.6.2.2-1, mbsDisSessInfos row: "M", cardinality 1..N on the full
+    /* The MBS Session Identifiers of the Distribution Sessions as they are once this update is applied. An update may change
+       the target service areas of a Distribution Session at any time, so its area is judged again against those of the others
+       that share its identifier, as an added Distribution Session is above.
+
+       Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.6. */
+    {
+        auto identifier_of = [](const std::shared_ptr<MBSDistributionSessionInfo> &session_info) -> std::optional<UniqueMbsSessionId> {
+            const auto &session_id = session_info->getMbsSessionId();
+            if (!session_id || !session_id.value()) return std::nullopt;
+            const auto &area = session_info->getTgtServAreas();
+            const auto &ext_area = session_info->getExtTgtServAreas();
+            return UniqueMbsSessionId(!!session_id.value()->getSsm(), session_id.value(),
+                                      area ? area.value() : std::shared_ptr<MbsServiceArea>(),
+                                      ext_area ? ext_area.value() : std::shared_ptr<ExternalMbsServiceArea>());
+        };
+        auto same_area = [](const auto &a, const auto &b) {
+            if (a.has_value() != b.has_value()) return false;
+            if (!a.has_value()) return true;
+            if (!a.value() || !b.value()) return !a.value() && !b.value();
+            return *a.value() == *b.value();
+        };
+        auto member_of = [&identifier_of](const std::string &member_key, const std::shared_ptr<MBSDistributionSessionInfo> &session_info, bool changed) {
+            mbssessionid::Member member;
+            member.key = member_key;
+            member.id = identifier_of(session_info);
+            member.changed = changed;
+            if (multiplexed(session_info)) member.multiplexSignature = multiplex_signature(session_info);
+            return member;
+        };
+        std::map<std::string, const PlannedChange *> planned_by_key;
+        for (const auto &planned : plan) planned_by_key[planned.key] = &planned;
+
+        std::vector<mbssessionid::Member> members;
+        for (const auto &[member_key, stored] : current_dist_sess_infos) {
+            if (!stored.has_value() || !stored.value()) continue;
+            const auto found = planned_by_key.find(member_key);
+            if (found == planned_by_key.end()) {
+                members.push_back(member_of(member_key, stored.value(), false));
+                continue;
+            }
+            const PlannedChange &planned = *found->second;
+            if (planned.is_delete || !planned.update_info) continue;
+            const bool areas_changed = !same_area(stored.value()->getTgtServAreas(), planned.update_info->getTgtServAreas()) ||
+                                       !same_area(stored.value()->getExtTgtServAreas(), planned.update_info->getExtTgtServAreas());
+            members.push_back(member_of(member_key, planned.update_info, areas_changed));
+        }
+        for (const auto &planned : plan) {
+            if (planned.is_delete || planned.context_data || !planned.update_info) continue;
+            members.push_back(member_of(planned.key, planned.update_info, true));
+        }
+
+        /* What the Distribution Sessions of other Ingest Sessions hold: the registry less what this Ingest Session holds now */
+        auto held_by_others = app_context->mbsSessionIds();
+        for (const auto &[member_key, stored] : current_dist_sess_infos) {
+            if (!stored.has_value() || !stored.value()) continue;
+            const auto own = identifier_of(stored.value());
+            if (own) held_by_others.remove(*own);
+        }
+
+        if (const auto conflict = mbssessionid::check(members, held_by_others)) {
+            if (conflict->refusal == mbssessionid::Refusal::OverlappingServiceArea) {
+                /* The cause follows the create path: the one that is named for it only under MBSErrorHandling, the applicability
+                   TS 29.580 V19.6.0 table 6.2.7.3-1 gives it. */
+                throw ModelException("the target service areas overlap those of another MBS Distribution Session that has the same MBS Session Id",
+                                     "MBSUserDataIngestSession", std::format("mbsDisSessInfos.{}.tgtServAreas", conflict->key),
+                                     mbsErrorHandlingNegotiated() ? MBSProblemCause::OVERLAPPING_MBS_SERVICE_AREA
+                                                                  : ProblemCause::MANDATORY_IE_INCORRECT);
+            } else if (conflict->refusal == mbssessionid::Refusal::MultiplexMembersDiffer) {
+                throw ModelException("an MBS Distribution Session of a multiplex that names the mbsSessionId of another has to "
+                                     "have the same target service areas, mbsServInfo, mbsFSAId, locationDependent and "
+                                     "restrictedFlag", "MBSUserDataIngestSession",
+                                     std::format("mbsDisSessInfos.{}.mbsSessionId", conflict->key),
+                                     ProblemCause::MANDATORY_IE_INCORRECT);
+            } else {
+                throw ModelException("the MBS Distribution Sessions of a multiplex have to have the same mbsSessionId",
+                                     "MBSUserDataIngestSession", std::format("mbsDisSessInfos.{}.mbsSessionId", conflict->key),
+                                     ProblemCause::MANDATORY_IE_INCORRECT);
+            }
+        }
+    }
+
     // stored representation. A request whose deletions and additions would leave none behind is
     // rejected outright, matching clause 5.3.2.5's answer for a consumer that wants none: delete
     // the whole Ingest Session instead.
@@ -2780,6 +2862,9 @@ void UserDataIngSession::processUserDataIngSessionUpdate(ogs_pool_id_t stream_id
         alwaysActive();
     }
     for (const auto &planned : plan) {
+    /* The identifiers that the changed Distribution Sessions held before and hold now: the registry is changed once all are updated, the old ones
+       out first, so that a multiplex whose members move together does not keep an area that it has left. */
+    std::vector<std::pair<UniqueMbsSessionId, UniqueMbsSessionId>> registry_moves;
         if (planned.context_data) planned.context_data->needsUpdate = false;
         if (planned.is_delete) {
             planned.context_data->markForDeletion = true;
@@ -2807,7 +2892,9 @@ void UserDataIngSession::processUserDataIngSessionUpdate(ogs_pool_id_t stream_id
                    it stood. */
                 planned.context_data->preUpdateInfo = std::make_shared<MBSDistributionSessionInfo>(*planned.stored_info);
                 planned.context_data->distributionSessionInfo->updateMBSDistributionSessionInfo(planned.update_info);
+                const UniqueMbsSessionId held_before = planned.context_data->distributionSessionInfo->getUniqueMbsSessionId();
             } else if (planned.orig_update_state != planned.stored_info->getMbsDistSessState()) {
+                registry_moves.emplace_back(held_before, planned.context_data->distributionSessionInfo->getUniqueMbsSessionId());
                 planned.context_data->stateUpdate = true;
                 planned.stored_info->setMbsDistSessState(planned.orig_update_state);
                 // buildNmb2DistSessionPatch()'s stateUpdate branch reads the wanted
@@ -2834,6 +2921,13 @@ void UserDataIngSession::processUserDataIngSessionUpdate(ogs_pool_id_t stream_id
     }
 
     // needsUpdate reflects this cycle only. A stored key this update leaves untouched (in neither
+    for (const auto &[held_before, held_now] : registry_moves) {
+        if (held_before && app_context->haveMbsSessionId(held_before)) app_context->deleteMbsSessionId(held_before);
+    }
+    for (const auto &[held_before, held_now] : registry_moves) {
+        if (held_now) app_context->addMbsSessionId(held_now);
+    }
+
     // `plan` above) must not carry forward a flag an earlier cycle left set.
     for (const auto &key : stored_keys) {
         bool in_plan = false;
@@ -4194,12 +4288,21 @@ void UserDataIngSession::restoreFromSnapshot(const std::string &key, const std::
     const auto &stored = m_MBSUserDataIngSession->getMbsDisSessInfos();
     auto it = stored.find(key);
     if (it != stored.end() && it->second.has_value() && it->second.value()) {
+    /* The registry of the MBS Session Identifiers follows the target service areas the session goes back to */
+    const bool have_identifier = context_data->distributionSessionInfo != nullptr;
+    const UniqueMbsSessionId held_before = have_identifier ? context_data->distributionSessionInfo->getUniqueMbsSessionId() : UniqueMbsSessionId();
         *it->second.value() = *context_data->preUpdateInfo;
     }
     if (context_data->info && (it == stored.end() || context_data->info != it->second.value())) {
         *context_data->info = *context_data->preUpdateInfo;
     }
     context_data->preUpdateInfo.reset();
+    if (have_identifier) {
+        const auto app_context = App::self().context();
+        if (held_before && app_context->haveMbsSessionId(held_before)) app_context->deleteMbsSessionId(held_before);
+        const UniqueMbsSessionId held_now = context_data->distributionSessionInfo->getUniqueMbsSessionId();
+        if (held_now) app_context->addMbsSessionId(held_now);
+    }
     /* A peer that applied the change is sent the restored session. The MB-SMF is sent nothing when it is
        the one that refused: the service consumer has already put its own copy back. */
     if (resync_mbsmf && context_data->MBSSession) populate_mb_smf_mbs_session(context_data, context_data->MBSSession);
@@ -5863,6 +5966,30 @@ static bool validate_state_setting_options(const std::shared_ptr<UserDataIngSess
                         "tgtServAreas and extTgtServAreas are mutually exclusive";
                 }
             }
+        }
+    }
+    /* The Distribution Sessions of a multiplex all name the same MBS Session Id: TS 26.502 V19.6.0 clause 4.5.2.
+       Those that name none are given the one of the MBS Session that they join. */
+    {
+        std::vector<mbssessionid::Member> members;
+        for (const auto &[dist_sess_id, dist_sess_info] : mbs_user_data_ing_session->getMbsDisSessInfos()) {
+            if (!dist_sess_info.has_value() || !dist_sess_info.value() || !multiplexed(dist_sess_info.value())) continue;
+            const auto &mbs_session_id = dist_sess_info.value()->getMbsSessionId();
+            if (!mbs_session_id || !mbs_session_id.value()) continue;
+            const auto &mbs_service_area = dist_sess_info.value()->getTgtServAreas();
+            const auto &ext_mbs_service_area = dist_sess_info.value()->getExtTgtServAreas();
+            mbssessionid::Member member;
+            member.key = dist_sess_id;
+            member.id = UniqueMbsSessionId(!!mbs_session_id.value()->getSsm(), mbs_session_id.value(),
+                                           mbs_service_area ? mbs_service_area.value() : std::shared_ptr<MbsServiceArea>(),
+                                           ext_mbs_service_area ? ext_mbs_service_area.value() : std::shared_ptr<ExternalMbsServiceArea>());
+            member.multiplexSignature = multiplex_signature(dist_sess_info.value());
+            member.changed = true;
+            members.push_back(std::move(member));
+        }
+        for (const auto &conflict_key : mbssessionid::multiplexIdentifierConflicts(members)) {
+            invalid_params[std::format("mbsDisSessInfos.{}.mbsSessionId", conflict_key)] =
+                "the MBS Distribution Sessions of a multiplex have to have the same mbsSessionId";
         }
     }
     /* A request that is malformed is refused as a whole before any Distribution Session is judged on

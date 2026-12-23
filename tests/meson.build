@@ -437,3 +437,11 @@ test_dist_session_subscription_nfc_instance_id_exe = executable('test_1290d36892
     dependencies : [libmbsf_dep],
     install : false)
 test('test_1290d368927a_dist_session_subscription_nfc_instance_id', test_dist_session_subscription_nfc_instance_id_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# mbssessionid::check(), the MBS Session Identifiers of the Distribution Sessions of an Ingest Session once an update is applied, see the test's own file comment.
+t_eaec96b74e87_7df127ba8ecd_6fd7a1bc360a_mbs_session_id_rules_exe = executable('test_eaec96b74e87_7df127ba8ecd_6fd7a1bc360a_mbs_session_id_rules',
+    'test_eaec96b74e87_7df127ba8ecd_6fd7a1bc360a_mbs_session_id_rules.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_eaec96b74e87_7df127ba8ecd_6fd7a1bc360a_mbs_session_id_rules', t_eaec96b74e87_7df127ba8ecd_6fd7a1bc360a_mbs_session_id_rules_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

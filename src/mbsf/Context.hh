@@ -103,6 +103,8 @@ public:
                             const std::shared_ptr<reftools::mbsf::MbsServiceArea> &mbs_service_area,
                             const std::shared_ptr<reftools::mbsf::ExternalMbsServiceArea> &ext_mbs_service_area);
     bool haveMbsSessionId(const UniqueMbsSessionId &mbs_session_id) const;
+    /** A copy of the MBS Session Identifiers that the Distribution Sessions of all Ingest Sessions hold, with the target service areas they hold them for. */
+    RefCountedSet<UniqueMbsSessionId> mbsSessionIds() const;
     bool haveMbsSessionId(bool request_tmgi, const std::shared_ptr<reftools::mbsf::MbsSessionId> &mbs_session_id,
                           const std::shared_ptr<reftools::mbsf::MbsServiceArea> &mbs_service_area,
                           const std::shared_ptr<reftools::mbsf::ExternalMbsServiceArea> &ext_mbs_service_area) const;

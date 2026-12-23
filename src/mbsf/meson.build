@@ -117,6 +117,7 @@ libmbsf_dist_sources = files('''
     NotificationOutcome.hh
     EventNotificationRules.hh
     DistSessionSubscriptionRules.hh
+    MbsSessionIdRules.hh
     ServiceLanguage.hh
     AccessToken.hh
     MbStfIngestAddrRules.hh

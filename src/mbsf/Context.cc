@@ -511,6 +511,12 @@ bool Context::haveMbsSessionId(const UniqueMbsSessionId &mbs_session_id) const
     return m_mbsSessionIds.contains(mbs_session_id);
 }
 
+RefCountedSet<UniqueMbsSessionId> Context::mbsSessionIds() const
+{
+    std::lock_guard<std::recursive_mutex> lock(*m_mbsSessionIdsMutex);
+    return m_mbsSessionIds;
+}
+
 bool Context::haveMbsSessionId(bool request_tmgi, const std::shared_ptr<MbsSessionId> &mbs_session_id,
                                const std::shared_ptr<MbsServiceArea> &mbs_svc_area,
                                const std::shared_ptr<ExternalMbsServiceArea> &ext_mbs_svc_area) const
