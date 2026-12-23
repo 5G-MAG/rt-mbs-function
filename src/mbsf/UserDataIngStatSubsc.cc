@@ -31,6 +31,7 @@
 #include "App.hh"
 #include "ConditionalRequest.hh"
 #include "NotificationOutcome.hh"
+#include "EventNotificationRules.hh"
 #include "hash.hh"
 #include "ObjManifest.hh"
 #include "Open5GSSBIMessage.hh"
@@ -251,17 +252,10 @@ void UserDataIngStatSubsc::setUserDataIngSession()
 }
 
 std::shared_ptr< EventNotification > UserDataIngStatSubsc::makeEventNotification(std::shared_ptr< Event > event, std::string time_stamp,
-                std::optional<std::string > mbs_dist_session_id, std::optional<std::string > status_add_info) const
+                std::optional<std::string > mbs_dist_session_id, std::optional<std::string > status_add_info,
+                std::shared_ptr< reftools::mbsf::MbsSessionId > mbs_session_id) const
 {
-    std::shared_ptr<EventNotification> event_notification = nullptr;
-
-    event_notification.reset(new EventNotification());
-    event_notification->setStatusEvent(event);
-    event_notification->setMbsDisSessionId(mbs_dist_session_id);
-    event_notification->setStatusAddInfo(status_add_info);
-    event_notification->setTimeStamp(time_stamp);
-
-    return event_notification;
+    return eventnotification::make(event, time_stamp, mbs_dist_session_id, status_add_info, mbs_session_id);
 }
 
 std::shared_ptr<MBSUserDataIngStatNotif > UserDataIngStatSubsc::makeMbsUserDataIngStatNotif(std::list<std::shared_ptr< EventNotification > > event_notifications) const
@@ -480,7 +474,7 @@ std::list<std::shared_ptr< EventNotification > > UserDataIngStatSubsc::makeEvent
                    information on the reported MBS User Data Ingest Session Status event within the
                    "statusEvent" attribute." It is recorded beside the timepoint, so it is reported
                    with it; discarding it here loses whatever the event carried. */
-                std::shared_ptr< EventNotification > event_notification = makeEventNotification(status_event, time_stamp, dist_session_id, time_point.second);
+                std::shared_ptr< EventNotification > event_notification = makeEventNotification(status_event, time_stamp, dist_session_id, time_point.second, context_data->distributionSessionInfo->getMbsSessionId());
                 result.push_back(std::move(event_notification));
             }
         }

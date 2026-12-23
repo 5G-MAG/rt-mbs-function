@@ -413,3 +413,11 @@ test_expiry_of_ingest_session_exe = executable('test_2b5559a1375d_e9c637c989dd_f
     dependencies : [libmbsf_dep],
     install : false)
 test('test_2b5559a1375d_e9c637c989dd_f7ea1a9aedf6_expiry_of_ingest_session', test_expiry_of_ingest_session_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# eventnotification::make(), the MBS Session Identifier that an EventNotification carries beside the Distribution Session it names, see the test's own file comment.
+test_event_notification_mbs_session_id_exe = executable('test_14c5e7a794a0_event_notification_mbs_session_id',
+    'test_14c5e7a794a0_event_notification_mbs_session_id.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_14c5e7a794a0_event_notification_mbs_session_id', test_event_notification_mbs_session_id_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

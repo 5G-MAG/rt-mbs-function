@@ -30,6 +30,7 @@
 #include "SubscribedEvents.hh"
 #include "Open5GSSBIClient.hh"
 #include "openapi/model/MBSUserDataIngStatSubsc.h"
+#include "openapi/model/MbsSessionId.h"
 
 namespace reftools::mbsf {
     class EventNotification;
@@ -109,7 +110,8 @@ public:
     /* OpenAPI type constructors */
     const reftools::mbsf::MBSUserDataIngStatSubsc &mbsUserDataIngStatSubsc() const { return m_mbsUserDataIngStatSubsc; };
     std::list<std::shared_ptr< reftools::mbsf::EventNotification > > makeEventNotifications() const;
-    std::shared_ptr< reftools::mbsf::EventNotification > makeEventNotification(std::shared_ptr< reftools::mbsf::Event > event, std::string time_stamp, std::optional<std::string > mbs_dist_session_id, std::optional<std::string > status_add_info = std::nullopt) const;
+    std::shared_ptr< reftools::mbsf::EventNotification > makeEventNotification(std::shared_ptr< reftools::mbsf::Event > event, std::string time_stamp, std::optional<std::string > mbs_dist_session_id, std::optional<std::string > status_add_info = std::nullopt,
+                                                                                            std::shared_ptr< reftools::mbsf::MbsSessionId > mbs_session_id = nullptr) const;
 
     std::shared_ptr<reftools::mbsf::MBSUserDataIngStatNotif > makeMbsUserDataIngStatNotif(std::list<std::shared_ptr< reftools::mbsf::EventNotification > > event_notifications) const;
     bool checkForUserDataIngSessStarting();

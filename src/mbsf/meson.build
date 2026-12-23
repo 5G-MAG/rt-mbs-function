@@ -115,6 +115,7 @@ libmbsf_dist_sources = files('''
     TimeSyncParameters.hh
     StatusNotifyContent.hh
     NotificationOutcome.hh
+    EventNotificationRules.hh
     ServiceLanguage.hh
     AccessToken.hh
     MbStfIngestAddrRules.hh
