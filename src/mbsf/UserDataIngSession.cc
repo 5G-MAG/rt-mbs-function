@@ -52,6 +52,7 @@
 // App header includes
 #include "common.hh"
 #include "ActivePeriods.hh"
+#include "IngestAddrUpdateRules.hh"
 #include "ActivePeriodsBase.hh"
 #include "ActivePeriodsRepRule.hh"
 #include "App.hh"
@@ -956,6 +957,9 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                            Merging into json(false), which does carry them, is what makes a patch
                            able to change one attribute without restating the session. */
                         CJson patched(user_data_ing_sess->json(false));
+                        /* What the representation leaves out because only a request carries it is put back before the patch is merged into it, so that a patch that
+                           does not name it leaves it as it was. */
+                        ingestaddr::restoreRequestMembers(patched, *user_data_ing_sess->getMBSUserIngSession());
                         apply_merge_patch(patched, patch_json);
 
                         /* Same reason as the PUT path above: the generated map item validator
@@ -2357,6 +2361,8 @@ void UserDataIngSession::processUserDataIngSessionUpdate(ogs_pool_id_t stream_id
                     update_info->setMbsDistSessionId(info->getMbsDistSessionId());
                     update_info->setMbsSessionId(info->getMbsSessionId());
                     update_info->setLocationDependent(info->getLocationDependent());
+                    /* The MBSTF's addresses are in the stored Distribution Session and are in no request, so an update read from one never has them. */
+                    ingestaddr::keepMbStfAddresses(update_info, info);
 
                     // The comparison normalises mbsDistSessState out first, so a PUT that changes only the state is
                     // classified as a stateUpdate rather than a needsUpdate. mbsDistSessState is part of

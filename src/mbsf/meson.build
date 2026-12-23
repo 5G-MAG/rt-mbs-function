@@ -107,6 +107,7 @@ libmbsf_dist_sources = files('''
     SevereErrorHold.hh
     ExtTgtServAreasRule.hh
     IngSessionBodyRules.hh
+    IngestAddrUpdateRules.hh
     StatusNotifyContent.hh
     MbStfIngestAddrRules.hh
     AnnouncementBundleResponse.hh
