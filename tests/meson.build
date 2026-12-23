@@ -337,3 +337,11 @@ test_757bc680a51d_3998dd7a7878_service_language_exe = executable('test_757bc680a
     dependencies : [libmbsf_dep],
     install : false)
 test('test_757bc680a51d_3998dd7a7878_service_language', test_757bc680a51d_3998dd7a7878_service_language_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# open5gs-mbsfd with the oauth2 section: the Nmbsf APIs accept a request without an access token unless told to require one, then check the token
+# (signature, issuer, expiry, audience, the scope of the API) and answer 401 or 403 as TS 29.500 clause 6.7.3 says, see the test's own file comment.
+test_oauth2_token_exe = executable('test_a6c4d78c06b3_ef838733cd77_cf6ff5c9adfb_25cadd2178e3_access_token_at_nmbsf',
+    'test_a6c4d78c06b3_ef838733cd77_cf6ff5c9adfb_25cadd2178e3_access_token_at_nmbsf.cc',
+    dependencies : [dependency('openssl'), dependency('libcurl')],
+    install : false)
+test('test_a6c4d78c06b3_ef838733cd77_cf6ff5c9adfb_25cadd2178e3_access_token_at_nmbsf', test_oauth2_token_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
