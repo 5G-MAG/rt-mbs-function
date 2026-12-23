@@ -123,6 +123,7 @@ libmbsf_dist_sources = files('''
     StatusNotifyCallbackRules.hh
     RequestLimitRules.hh
     ObjRepairUriRules.hh
+    AnyUeIndRules.hh
     ServiceLanguage.hh
     AccessToken.hh
     MbStfIngestAddrRules.hh

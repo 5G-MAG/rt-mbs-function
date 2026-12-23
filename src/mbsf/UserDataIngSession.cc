@@ -67,6 +67,7 @@
 #include "MultiplexSignature.hh"
 #include "MbsSessionIdRules.hh"
 #include "ObjRepairUriRules.hh"
+#include "AnyUeIndRules.hh"
 #include "MBSProblemCause.hh"
 #include "ConditionalRequest.hh"
 #include "NfServer.hh"
@@ -6113,10 +6114,9 @@ static std::shared_ptr<MBSMFMBSSession> populate_mb_smf_mbs_session(
         }
     }
 
-    std::optional<bool > restricted_flag = context_data->info->getRestrictedFlag();
-    if (restricted_flag.has_value()) {
-        mb_smf_mbs_session->setAnyUeInd(restricted_flag.value());
-    }
+    /* An omitted restrictedFlag is false, so a Multicast session without it is open to any UE and is given to the MB-SMF as such.
+       Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.3. */
+    anyueind::give(*mb_smf_mbs_session, context_data->userServType, context_data->info->getRestrictedFlag());
 
     /* An absent nrRedCapUeInfo is given as none, since context_data->info is the whole Distribution Session and an update may have removed it.
        Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.9. */
