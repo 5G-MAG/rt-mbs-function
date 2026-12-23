@@ -534,3 +534,11 @@ t_270eb102d9e4_collection_exe = executable('test_270eb102d9e4_status_subscriptio
     dependencies : [libmbsf_dep],
     install : false)
 test('test_270eb102d9e4_status_subscriptions_collection', t_270eb102d9e4_collection_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# provisionedbitrate::provision(), the bit rate an Object Distribution Session is provisioned for at the MBSTF, see the test's own file comment.
+t_33ac47bd82f5_provisioned_bit_rate_exe = executable('test_33ac47bd82f5_provisioned_bit_rate',
+    'test_33ac47bd82f5_provisioned_bit_rate.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_33ac47bd82f5_provisioned_bit_rate', t_33ac47bd82f5_provisioned_bit_rate_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

@@ -288,6 +288,13 @@ bool Context::parseConfig()
                     if (idx != sdp_bandwidth_mtu.size()) {
                         throw std::out_of_range("Bad configuration value at mbsf.sdpBandwidthMtu");
                     }
+                } else if (mbsf_key == "inBandMetadataOverheadPercent") {
+                    std::string metadata_overhead(mbsf_iter.value());
+                    size_t idx = 0;
+                    inBandMetadataOverheadPercent = std::stoul(metadata_overhead, &idx);
+                    if (idx != metadata_overhead.size()) {
+                        throw std::out_of_range("Bad configuration value at mbsf.inBandMetadataOverheadPercent");
+                    }
                 } else if (mbsf_key == "nrParameters") {
                     Open5GSYamlIter nr_array(mbsf_iter);
                     do {

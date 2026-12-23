@@ -48,6 +48,7 @@
 #include "Context.hh"
 #include "hash.hh"
 #include "MBSFNetworkFunction.hh"
+#include "ProvisionedBitRateRules.hh"
 #include "MBSMFMBSSession.hh"
 #include "MbStfIngestAddrRules.hh"
 #include "NfServer.hh"
@@ -565,7 +566,28 @@ static std::shared_ptr< DistSession > build_nmb2_create_dist_session(const std::
 
     dist_session_state = populate_mbstf_dist_session_state(ing_session, context_data_ptr);
 
+    /* The mbr of an Object Distribution Session has to cover the AL-FEC repair data, the in-band metadata and the headers as well as the objects.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 6.1.1. */
     std::string mbr = context_data_ptr->info->getMaxContBitRate();
+    if (distribution_method && distribution_method->getString() == "OBJECT") {
+        provisionedbitrate::Overheads overheads;
+        const auto &fec_config = context_data_ptr->info->getFecConfig();
+        if (fec_config.has_value() && fec_config.value()) overheads.fecOverHeadPercent = fec_config.value()->getFecOverHead();
+        overheads.metadataOverheadPercent = App::self().context()->inBandMetadataOverheadPercent;
+        overheads.mtu = App::self().context()->sdpBandwidthMtu;
+        overheads.ipv6 = context_data_ptr->ssm && context_data_ptr->ssm->getSourceIpAddr()->getIpv6Addr();
+        if (!overheads.metadataOverheadPercent) {
+            ogs_warn("mbsf.inBandMetadataOverheadPercent is not configured, so the maximum bit rate given to the MBSTF adds nothing for the in-band metadata "
+                     "units that TS 26.517 clause 6.1.1 requires the Distribution Session to be provisioned for");
+        }
+        if (!overheads.mtu) {
+            ogs_warn("mbsf.sdpBandwidthMtu is not configured, so the maximum bit rate given to the MBSTF adds nothing for the protocol headers that "
+                     "TS 26.517 clause 6.1.1 requires the Distribution Session to be provisioned for");
+        }
+        const std::string provisioned = provisionedbitrate::provision("OBJECT", mbr, overheads);
+        if (provisioned != mbr) ogs_info("Distribution Session provisioned for %s instead of the maxContBitRate %s", provisioned.c_str(), mbr.c_str());
+        mbr = provisioned;
+    }
 
     std::shared_ptr<DistSessionSubscription> subscription = make_mbstf_dist_session_subscription(ing_session->userDataIngSessionId(), context_data_ptr);
 

@@ -251,6 +251,11 @@ public:
     // unadjusted, which is what happened before this option existed, and a warning names the clause.
     std::optional<size_t> sdpBandwidthMtu;
 
+    // The share, in percent of the object data, that the in-band metadata units (the FDT Instances) of an Object Distribution Session add to its bit rate
+    // at the MBSTF. No clause gives a size for them, so none is invented (RULES.md rule 12): unset means that nothing is added, and a warning says so.
+    // Basis: 3GPP TS 26.517 V19.3.0, clause 6.1.1.
+    std::optional<size_t> inBandMetadataOverheadPercent;
+
     /* The NR frequencies a Broadcast MBS Distribution Session is transmitted on. TS 26.517 V18.6.0 table 5.2.9-1 gives
      * nrParameters of AvailabilityInformation presence M, which CR0021r1 made conditional (5G-MAG/Standards#220).
      * TS 26.517 V18.6.0 clause 5.2.9, NOTE 2: “The radio frequencies may be obtained by interrogating the OAM using the value of the mbsFSAId property as a lookup key.”
