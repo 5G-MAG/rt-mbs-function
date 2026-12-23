@@ -120,6 +120,7 @@ libmbsf_dist_sources = files('''
     MbsSessionIdRules.hh
     ApplicationServiceEntryPointRules.hh
     ServiceScheduleIdRules.hh
+    StatusNotifyCallbackRules.hh
     ServiceLanguage.hh
     AccessToken.hh
     MbStfIngestAddrRules.hh

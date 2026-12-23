@@ -477,3 +477,11 @@ t_6e1e79e7c04f_service_schedule_ids_exe = executable('test_6e1e79e7c04f_service_
     dependencies : [libmbsf_dep],
     install : false)
 test('test_6e1e79e7c04f_service_schedule_ids', t_6e1e79e7c04f_service_schedule_ids_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# the 3gpp-Sbi-Callback header of a StatusNotify request, see the test's own file comment.
+t_dd7eba51b822_status_notify_callback_header_exe = executable('test_dd7eba51b822_status_notify_callback_header',
+    'test_dd7eba51b822_status_notify_callback_header.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_dd7eba51b822_status_notify_callback_header', t_dd7eba51b822_status_notify_callback_header_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

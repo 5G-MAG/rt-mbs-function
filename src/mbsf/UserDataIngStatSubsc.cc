@@ -53,6 +53,7 @@
 
 #include "UserDataIngStatSubsc.hh"
 #include "NotificationOutcome.hh"
+#include "StatusNotifyCallbackRules.hh"
 
 using reftools::mbsf::Event;
 using reftools::mbsf::EventNotification;
@@ -308,14 +309,9 @@ void UserDataIngStatSubsc::sendNotifications() const
             CJson json = stat_notif->toJSON(true);
             std::string body(json.serialise());
             ogs_debug("UserDataIngStatSubsc[%p]: sending: %s", this, body.c_str());
-            static const std::string post_method(OGS_SBI_HTTP_METHOD_POST);
             static const std::string api_version(std::format("{}/{}", MBSUserDataIngStatNotif::apiName, MBSUserDataIngStatNotif::apiVersion));
-            std::shared_ptr<Open5GSSBIRequest> request = nullptr;
-
-            request.reset(new Open5GSSBIRequest(post_method, notify_uri, api_version,
-                                                body, OGS_SBI_CONTENT_JSON_TYPE));
-           // std::shared_ptr<Open5GSSBIRequest> request(new Open5GSSBIRequest(post_method, notify_uri, api_version,
-            //                                    body, OGS_SBI_CONTENT_JSON_TYPE));
+            /* The request carries the 3gpp-Sbi-Callback header field, see StatusNotifyCallbackRules.hh. */
+            std::shared_ptr<Open5GSSBIRequest> request = statusnotify::newRequest(notify_uri, api_version, body);
             RequestData *data = new RequestData{this, request};
             request->setOwner(false);
             m_cache->client->sendRequest(notify_client_callback, request, data);
