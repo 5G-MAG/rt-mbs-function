@@ -111,6 +111,7 @@ libmbsf_dist_sources = files('''
     ExtTgtServAreasRule.hh
     IngSessionBodyRules.hh
     IngestAddrUpdateRules.hh
+    TimeSyncParameters.hh
     StatusNotifyContent.hh
     NotificationOutcome.hh
     ServiceLanguage.hh

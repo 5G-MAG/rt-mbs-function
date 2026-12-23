@@ -22,6 +22,7 @@
 #include <memory>
 
 #include "openapi/model/DistributionSessionDescription.h"
+#include "openapi/model/TimeSynchronizationParameters.h"
 #include "common.hh"
 
 MBSF_NAMESPACE_START
@@ -65,6 +66,9 @@ public:
     DistributionSessionDesc &populateAndSetApplicationServiceDescriptions(const std::list<std::shared_ptr<ApplicationServiceDesc>> &application_service_descriptions);
     DistributionSessionDesc &populateAndSetApplicationInfos(const std::list<std::shared_ptr<AvailabilityInfo>> &availabilty_infos);
     DistributionSessionDesc &populateAndSetConformanceProfiles(std::optional<std::list<std::string>> conformance_profiles = std::nullopt);
+
+    /** The time synchronisation the MBS Client is told to use for this Distribution Session; nullptr takes it away, which leaves SIB9 to be signalled. */
+    DistributionSessionDesc &setTimeSynchronizationParameters(const std::shared_ptr<reftools::mbsf::TimeSynchronizationParameters> &time_synchronization_parameters);
 
     const std::shared_ptr<reftools::mbsf::DistributionSessionDescription> &distributionSessionDescription() const {return m_distributionSessionDescription;};
     const std::shared_ptr< reftools::mbsf::DistributionMethod > &distributionMethod() const {return m_distributionSessionDescription->getDistributionMethod();};

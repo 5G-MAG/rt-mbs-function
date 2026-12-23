@@ -38,6 +38,7 @@
 #include "RefCountedSet.hh"
 #include "common.hh"
 #include "UserDataIngSession.hh"
+#include "TimeSyncParameters.hh"
 #include "openapi/model/MbsSessionId.h"
 
 namespace reftools::mbsf {
@@ -257,6 +258,15 @@ public:
     const std::vector<NrFrequency> &nrFrequencies() const { return m_nrFrequencies; }
     std::vector<NrFrequency> nrFrequenciesFor(const std::optional<std::string> &mbs_fsa_id) const;
 
+    /** The time synchronisation the operator has configured for the announced Distribution Sessions (mbsf.timeSynchronization), as a model of its own for the
+     * description of each one, or nullptr when none is configured.
+     *
+     * TS 26.517 V19.3.0 clause 5.2.11 gives the parameters, and the endpoints are those of the time service the MBS AS hosts. Nothing in the specifications
+     * says how the MBSF learns them or whether the NR SIB9 is transmitted, which is a property of the radio network, so the operator lists them in
+     * mbsf.timeSynchronization, which is this implementation's own configuration and not a specified interface. Without it the description has none, which
+     * clause 5.2.4 reads as the use of SIB9. */
+    std::shared_ptr<reftools::mbsf::TimeSynchronizationParameters> timeSynchronizationParameters() const;
+
     ogs_sockaddr_t *notificationBindAddress;
 
 private:
@@ -268,7 +278,10 @@ private:
     void parseUserServiceAnnouncement(const std::string &pc_key, Open5GSYamlIter &iter);
     void parseBroadcastDistribution(Open5GSYamlIter &iter);
     void parseNrParameters(Open5GSYamlIter &iter);
+    void parseTimeSynchronization(Open5GSYamlIter &iter);
+    void parseTimeServiceEndpoint(Open5GSYamlIter &iter, timesync::Parameters &parameters);
     std::vector<NrFrequency> m_nrFrequencies;
+    std::optional<timesync::Parameters> m_timeSynchronization;
     void configureMBSAF(const std::string &pc_key, Open5GSYamlIter &iter);
     std::shared_ptr<Open5GSSBIServer> getServerForAddr(const ogs_sockaddr_t *addr, int add_to_server_type);
     const std::shared_ptr<Open5GSSBIServer> &findServerForAddr(const ogs_sockaddr_t *addr) const;

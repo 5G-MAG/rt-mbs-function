@@ -303,6 +303,12 @@ bool Context::parseConfig()
                             throw std::out_of_range("Bad configuration node at mbsf.nrParameters");
                         }
                     } while (nr_array.type() == YAML_SEQUENCE_NODE);
+                } else if (mbsf_key == "timeSynchronization") {
+                    Open5GSYamlIter ts_iter(mbsf_iter);
+                    if (ts_iter.type() != YAML_MAPPING_NODE) {
+                        throw std::out_of_range("Bad configuration node at mbsf.timeSynchronization");
+                    }
+                    parseTimeSynchronization(ts_iter);
                 } else if (mbsf_key == "allowedMulticastRange" ) {
                     allowedMulticastRange = std::string(mbsf_iter.value());
                 } else if (mbsf_key == "broadcastDistribution") {
@@ -620,6 +626,72 @@ void Context::parseNrParameters(Open5GSYamlIter &iter) {
         throw std::out_of_range("mbsf.nrParameters entries need both freqBandIndicator and aRFCNValue");
     }
     m_nrFrequencies.push_back(entry);
+}
+
+void Context::parseTimeSynchronization(Open5GSYamlIter &iter) {
+    timesync::Parameters parameters;
+    while (iter.next()) {
+        std::string key(iter.key());
+        if (key == "ranTimeTransmitted") {
+            std::string val(iter.value());
+            if (val != "true" && val != "false") {
+                throw std::out_of_range("Bad configuration value at mbsf.timeSynchronization.ranTimeTransmitted");
+            }
+            parameters.ranTimeTransmitted = (val == "true");
+        } else if (key == "timeServiceEndpoints") {
+            Open5GSYamlIter ep_array(iter);
+            do {
+                if (ep_array.type() == YAML_MAPPING_NODE) {
+                    parseTimeServiceEndpoint(ep_array, parameters);
+                } else if (ep_array.type() == YAML_SEQUENCE_NODE) {
+                    if (!ep_array.next()) break;
+                    Open5GSYamlIter ep_iter(ep_array);
+                    parseTimeServiceEndpoint(ep_iter, parameters);
+                } else if (ep_array.type() == YAML_SCALAR_NODE) {
+                    break;
+                } else {
+                    throw std::out_of_range("Bad configuration node at mbsf.timeSynchronization.timeServiceEndpoints");
+                }
+            } while (ep_array.type() == YAML_SEQUENCE_NODE);
+        } else {
+            ogs_warn("Unknown key `mbsf.timeSynchronization.%s` in configuration", key.c_str());
+        }
+    }
+    /* What the clause requires of an announcement is checked when the configuration is read, so that the MBSF is not started to announce what a client
+       cannot use.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.11. */
+    if (auto problem = timesync::violation(parameters)) {
+        throw std::out_of_range("Bad configuration at mbsf.timeSynchronization: " + *problem);
+    }
+    m_timeSynchronization = std::move(parameters);
+}
+
+void Context::parseTimeServiceEndpoint(Open5GSYamlIter &iter, timesync::Parameters &parameters) {
+    timesync::Endpoint endpoint;
+    while (iter.next()) {
+        std::string key(iter.key());
+        std::string val(iter.value());
+        if (key == "protocolScheme") {
+            endpoint.protocolScheme = val;
+        } else if (key == "endpoint") {
+            endpoint.endpoint = val;
+        } else if (key == "accuracy") {
+            size_t idx = 0;
+            unsigned long v = std::stoul(val, &idx);
+            if (idx != val.size() || v > static_cast<unsigned long>(INT32_MAX)) {
+                throw std::out_of_range("Bad configuration value at mbsf.timeSynchronization.timeServiceEndpoints.accuracy");
+            }
+            endpoint.accuracy = static_cast<int32_t>(v);
+        } else {
+            ogs_warn("Unknown key `mbsf.timeSynchronization.timeServiceEndpoints.%s` in configuration", key.c_str());
+        }
+    }
+    parameters.timeServiceEndpoints.push_back(std::move(endpoint));
+}
+
+std::shared_ptr<reftools::mbsf::TimeSynchronizationParameters> Context::timeSynchronizationParameters() const {
+    if (!m_timeSynchronization) return nullptr;
+    return timesync::model(*m_timeSynchronization);
 }
 
 std::vector<Context::NrFrequency> Context::nrFrequenciesFor(const std::optional<std::string> &mbs_fsa_id) const {

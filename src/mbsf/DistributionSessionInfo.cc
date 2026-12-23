@@ -698,6 +698,9 @@ std::shared_ptr<DistributionSessionDesc> DistributionSessionInfo::populateDistri
     std::string session_description_locator = /*user_data_ing_session_id + "/" +*/ distribution_session_info_key + ".sdp";
 
     std::shared_ptr<DistributionSessionDesc> distribution_session_desc(new DistributionSessionDesc(m_mbsDistributionSessionInfo->getDistrMethod(), session_description_locator, applicationServiceDescriptions(), populateObjRepairParameters(user_data_ing_session_id, distribution_session_info_key), availabilityInfos(broadcast_service)));
+    /* How the MBS Client keeps its clock for this Distribution Session is what the operator configured, and none is left to SIB9.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.11. */
+    distribution_session_desc->setTimeSynchronizationParameters(App::self().context()->timeSynchronizationParameters());
     return distribution_session_desc;
 }
 

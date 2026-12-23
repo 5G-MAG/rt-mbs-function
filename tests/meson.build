@@ -397,3 +397,11 @@ test_dist_session_update_unchanged_when_active_exe = executable('test_dist_sessi
     dependencies : [libmbsf_dep],
     install : false)
 test('test_dist_session_update_unchanged_when_active', test_dist_session_update_unchanged_when_active_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# timesync::violation() and timesync::model(), the Time Synchronization Parameters of an announced Distribution Session, see the test's own file comment.
+test_time_synchronization_parameters_exe = executable('test_85f9c0e1ce31_2197d748783c_time_synchronization_parameters',
+    'test_85f9c0e1ce31_2197d748783c_time_synchronization_parameters.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_85f9c0e1ce31_2197d748783c_time_synchronization_parameters', test_time_synchronization_parameters_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
