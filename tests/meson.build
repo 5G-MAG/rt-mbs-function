@@ -527,3 +527,10 @@ t_ead995474ece_event_needs_id_exe = executable('test_ead995474ece_dist_session_e
     install : false)
 test('test_ead995474ece_dist_session_event_needs_id', t_ead995474ece_event_needs_id_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# statsubsccollection::inactive(), the collection of the status subscriptions lists the active ones, see the test's own file comment.
+t_270eb102d9e4_collection_exe = executable('test_270eb102d9e4_status_subscriptions_collection',
+    'test_270eb102d9e4_status_subscriptions_collection.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_270eb102d9e4_status_subscriptions_collection', t_270eb102d9e4_collection_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

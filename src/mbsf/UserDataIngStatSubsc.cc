@@ -55,6 +55,7 @@
 #include "NotificationOutcome.hh"
 #include "StatusNotifyCallbackRules.hh"
 #include "RequestLimitRules.hh"
+#include "StatSubscCollectionRules.hh"
 #include "StatSubscEventRules.hh"
 
 using reftools::mbsf::Event;
@@ -857,6 +858,16 @@ bool UserDataIngStatSubsc::processEvent(Open5GSEvent &event)
                                array(MBSUserDataIngStatSubsc) with cardinality 0..N, so an empty array
                                answers an empty collection. No headers table is defined for the 200,
                                so no entity-tag is sent. */
+                            /* A subscription whose Ingest Session is gone is no longer active: it is taken out here, as a request for it alone does, and not listed.
+                               Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.3.4.3.1. */
+                            for (const std::string &gone_id : statsubsccollection::inactive(App::self().context()->userDataIngStatSubscs(),
+                                         [](UserDataIngStatSubsc &subscription) { return subscription.hasUserDataIngSession(); })) {
+                                auto gone = App::self().context()->userDataIngStatSubscs().find(gone_id);
+                                if (gone == App::self().context()->userDataIngStatSubscs().end()) continue;
+                                const std::shared_ptr<UserDataIngStatSubsc> gone_subscription(gone->second);
+                                gone_subscription->removeEventSubscriptions();
+                                App::self().context()->deleteUserDataIngStatSubsc(gone_id);
+                            }
                             CJson stat_subscs(CJson::newArray());
                             for (const auto &entry : App::self().context()->userDataIngStatSubscs()) {
                                 if (!entry.second) continue;

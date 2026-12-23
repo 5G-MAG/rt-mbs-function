@@ -125,6 +125,7 @@ libmbsf_dist_sources = files('''
     ObjRepairUriRules.hh
     AnyUeIndRules.hh
     StatSubscEventRules.hh
+    StatSubscCollectionRules.hh
     ServiceLanguage.hh
     AccessToken.hh
     MbStfIngestAddrRules.hh
