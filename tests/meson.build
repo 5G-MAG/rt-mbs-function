@@ -501,3 +501,11 @@ t_fd5e5a1ffa0b_obj_repair_uri_exe = executable('test_fd5e5a1ffa0b_obj_repair_uri
     dependencies : [libmbsf_dep],
     install : false)
 test('test_fd5e5a1ffa0b_obj_repair_uri', t_fd5e5a1ffa0b_obj_repair_uri_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# the SDP attributes that the Session Description of a Packet Distribution Session is not announced with, see the test's own file comment.
+t_packet_sdp_restrictions_exe = executable('test_87a3811a86bd_05ef86e505cc_2c3e13f03c03_7a2467edcdcd_packet_sdp_restrictions',
+    'test_87a3811a86bd_05ef86e505cc_2c3e13f03c03_7a2467edcdcd_packet_sdp_restrictions.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_87a3811a86bd_05ef86e505cc_2c3e13f03c03_7a2467edcdcd_packet_sdp_restrictions', t_packet_sdp_restrictions_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

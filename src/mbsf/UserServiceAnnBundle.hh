@@ -12,6 +12,7 @@
  * https://drive.google.com/file/d/1cinCiA778IErENZ3JN52VFW-1ffHpx7Z/view
  */
 
+#include <cctype>
 #include <optional>
 #include <string>
 #include <utility>
@@ -128,6 +129,26 @@ public:
      */
     static constexpr bool packetFecSupported = false;
 
+    /** Whether the Session Description of the Packet Distribution Method may carry the attribute @p name: not the Mode of MBMS bearer per media (mbms-mode),
+     *  the QoE Metrics (3GPP-QoE-Metrics), the ROHC indication (3gpp-rohc) nor the Alternative TMGI (alternative-tmgi).
+     *
+     * The names are ABNF strings in TS 26.346, so they are compared without regard to case.
+     * Basis: 3GPP TS 26.517 V19.3.0, clause 7.2.3.1.
+     */
+    static bool packetSessionAttributeAllowed(const std::string &name) {
+        static const char *const excluded[] = {"mbms-mode", "3gpp-qoe-metrics", "3gpp-rohc", "alternative-tmgi"};
+        for (const char *excluded_name : excluded) {
+            const std::string excluded_string(excluded_name);
+            if (name.size() != excluded_string.size()) continue;
+            bool same = true;
+            for (size_t k = 0; k < name.size() && same; k++) {
+                same = std::tolower(static_cast<unsigned char>(name[k])) == excluded_string[k];
+            }
+            if (same) return false;
+        }
+        return true;
+    }
+
     /** Read the media line of a Packet Distribution Session from the Codec-Data the Application
      *  Provider supplied for one media component (mbsMediaInfo.codecs).
      *
@@ -139,7 +160,7 @@ public:
      * Only the "m" line's media, protocol and formats and the "a" lines are taken over. The port is that of the
      * distribution session, where the MBSTF sends, so the one in the Codec-Data is ignored, as are its "b" lines:
      * the session's bandwidth is announced from maxContBitRate. The direction-only "a" lines say nothing about a
-     * multicast stream and are dropped.
+     * multicast stream and are dropped, and so are the attributes that packetSessionAttributeAllowed() refuses.
      *
      * Of several entries, a "downlink" one is preferred, being the SDP the network sends to the UE.
      * Returns nothing when no entry has a usable "m" line.
@@ -195,6 +216,7 @@ public:
                 const std::string a = l.substr(2);
                 if (a == "sendrecv" || a == "recvonly" || a == "sendonly" || a == "inactive") continue;
                 const size_t colon = a.find(':');
+                if (!packetSessionAttributeAllowed(colon == std::string::npos ? a : a.substr(0, colon))) continue;
                 if (colon == std::string::npos) result.attributes.emplace_back(a, std::nullopt);
                 else result.attributes.emplace_back(a.substr(0, colon), a.substr(colon + 1));
             }
