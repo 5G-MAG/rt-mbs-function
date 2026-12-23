@@ -429,3 +429,11 @@ test_mbs_as_time_service_endpoint_exe = executable('test_85f9c0e1ce31_2197d74878
     dependencies : [libmbsf_dep],
     install : false)
 test('test_85f9c0e1ce31_2197d748783c_mbs_as_time_service_endpoint', test_mbs_as_time_service_endpoint_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# distsessionsubscription::make(), the status subscription that the MBSF makes at the MBSTF with a Distribution Session, see the test's own file comment.
+test_dist_session_subscription_nfc_instance_id_exe = executable('test_1290d368927a_dist_session_subscription_nfc_instance_id',
+    'test_1290d368927a_dist_session_subscription_nfc_instance_id.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_1290d368927a_dist_session_subscription_nfc_instance_id', test_dist_session_subscription_nfc_instance_id_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

@@ -68,6 +68,7 @@
 #include "openapi/model/DistSession.h"
 #include "openapi/model/DistSessionState.h"
 #include "openapi/model/DistSessionSubscription.h"
+#include "DistSessionSubscriptionRules.hh"
 #include "openapi/model/IpAddr.h"
 #include "openapi/model/Ipv6Addr.h"
 #include "openapi/model/TunnelAddress.h"
@@ -480,38 +481,15 @@ static std::shared_ptr<DistSessionSubscription> make_mbstf_dist_session_subscrip
 {
     std::shared_ptr<DistSessionSubscription> subscription;
 
-    using EventListType = DistSessionSubscription::EventListType;
-
     if (context_data_ptr->mbstfNotificationUrl.empty()) {
         context_data_ptr->mbstfNotificationUrl = make_dist_session_subscription_notif_url(user_data_ing_session_id,
                                                                                           context_data_ptr->distSessionInfoKey);
     }
     if (!context_data_ptr->mbstfNotificationUrl.empty()) {
-        EventListType events;
-
-        const std::vector<DistSessionEventType::Enum> eventEnums = {
-            DistSessionEventType::VAL_DATA_INGEST_FAILURE,
-            DistSessionEventType::VAL_SESSION_DEACTIVATED,
-            DistSessionEventType::VAL_SESSION_ACTIVATED,
-            DistSessionEventType::VAL_SERVICE_MANAGEMENT_FAILURE,
-            DistSessionEventType::VAL_DATA_INGEST_SESSION_ESTABLISHED,
-            DistSessionEventType::VAL_DATA_INGEST_SESSION_TERMINATED
-        };
-
-        for (auto evEnum : eventEnums) {
-            std::shared_ptr<DistSessionEventType> evPtr(new DistSessionEventType());
-            *evPtr = evEnum;
-            events.emplace_back(std::move(evPtr));
-        }
-        subscription.reset(new DistSessionSubscription());
-        subscription->setEventList(std::move(events));
-
-        subscription->setNotifyUri(context_data_ptr->mbstfNotificationUrl);
-
-        std::string notify_correlation_id = make_mbstf_dist_session_subscription_notify_correlation_id(user_data_ing_session_id, context_data_ptr->distSessionInfoKey);
-        if (!notify_correlation_id.empty()) {
-            subscription->setNotifyCorrelationId(std::move(notify_correlation_id));
-        }
+        const ogs_sbi_nf_instance_t *own_nf_instance = ogs_sbi_self()->nf_instance;
+        subscription = distsessionsubscription::make(context_data_ptr->mbstfNotificationUrl,
+                make_mbstf_dist_session_subscription_notify_correlation_id(user_data_ing_session_id, context_data_ptr->distSessionInfoKey),
+                own_nf_instance ? own_nf_instance->id : nullptr);
     }
 
     //context_data_ptr->distributionSessionInfo->addSubscription(subscription);
