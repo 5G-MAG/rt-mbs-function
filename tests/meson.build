@@ -262,3 +262,13 @@ test_1207c35df965_af_ssm_only_in_create_exe = executable('test_1207c35df965_af_s
     dependencies : [libmbsf_dep],
     install : false)
 test('test_1207c35df965_af_ssm_only_in_create', test_1207c35df965_af_ssm_only_in_create_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# MBSMFMBSSession::setActiveTimeRange(), the MBS activation time and termination time of an MBS Session given to the MB-SMF, see the test's own file comment.
+test_activation_termination_time_to_mbsmf_exe = executable('test_b3c22b396f3d_activation_termination_time_to_mbsmf',
+    'test_b3c22b396f3d_activation_termination_time_to_mbsmf.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_b3c22b396f3d_activation_termination_time_to_mbsmf', test_activation_termination_time_to_mbsmf_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
