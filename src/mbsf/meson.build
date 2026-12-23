@@ -128,6 +128,7 @@ libmbsf_dist_sources = files('''
     ProvisionedBitRateRules.hh
     ContentCodingRules.hh
     IntendedServiceAreaRules.hh
+    MbsSessionStatusRules.hh
     StatSubscEventRules.hh
     StatSubscCollectionRules.hh
     ServiceLanguage.hh

@@ -355,6 +355,8 @@ public:
                                                          const std::string &dist_session_id);
     static void setMBSSessionFlag(const UserDataIngDistSessId &ids);
     static void setMBSSessionDeleted(const UserDataIngDistSessId &ids);
+    /** The MB-SMF reported the delivery status of the Broadcast MBS Session of this Distribution Session: raises the events it gives rise to. */
+    static void setMBSSessionDeliveryStatus(const UserDataIngDistSessId &ids, bool started);
     static void setMBSTFDistSessionDeletedFlag(const std::string &dist_session_id);
     static bool processEvent(Open5GSEvent &event);
     static bool handleMbstfDiscover(ogs_sbi_nf_instance_t *nf_instance, ogs_sbi_xact_t *xact, bool &xact_consumed);

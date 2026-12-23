@@ -523,14 +523,57 @@ MBSMFMBSSession &MBSMFMBSSession::setCallback(const UserDataIngDistSessId &dist_
     return *this;
 }
 
+MBSMFMBSSession::DeliveryStatusHandler MBSMFMBSSession::s_deliveryStatusHandler = nullptr;
+
+void MBSMFMBSSession::setDeliveryStatusHandler(DeliveryStatusHandler handler)
+{
+    s_deliveryStatusHandler = handler;
+}
+
+MBSMFMBSSession &MBSMFMBSSession::subscribeToDeliveryStatus()
+{
+    /* The delivery status is that of a Broadcast MBS Session, and the subscription is made with the Create.
+       Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.2. */
+    if (!m_session || m_subscription || m_session->service_type != MBS_SERVICE_TYPE_BROADCAST || mb_smf_sc_mbs_session_get_resource_id(m_session)) return *this;
+    createStatusSubscription(0, MBS_SESSION_EVENT_BROADCAST_DELIVERY_STATUS, nullptr, 0, this);
+    return *this;
+}
+
 void MBSMFMBSSession::mbsSessionNotifyCallback(const mb_smf_sc_mbs_status_notification_result_t *notification, void *data)
 {
+    if (notification->event_type == MBS_SESSION_EVENT_BROADCAST_DELIVERY_STATUS) {
+        /* The result is only valid during this callback, so the status, the time and the members of the MBS Session are copied for the event loop. */
+        MBSMFMBSSession *mbs_session = reinterpret_cast<MBSMFMBSSession*>(data);
+        DeliveryStatusSnapshot *snapshot = new DeliveryStatusSnapshot();
+        snapshot->started = (notification->broadcast_delivery_status == BROADCAST_DELIVERY_STARTED);
+        snapshot->eventTime = notification->event_time;
+        snapshot->members = mbs_session->m_members.members();
+        sendLocalNotifyEvent(MBSF_LOCAL_EVENT_MBS_SESSION_NOTIFY, nullptr, snapshot);
+        return;
+    }
     sendLocalNotifyEvent(MBSF_LOCAL_EVENT_MBS_SESSION_NOTIFY, notification, data);
+}
+
+void MBSMFMBSSession::processDeliveryStatus(DeliveryStatusSnapshot *snapshot)
+{
+    ogs_info("BROADCAST_DELIVERY_STATUS notification:\n"
+             "    Event time: %s\n"
+             "    Status: %s",
+             time_t_to_str(snapshot->eventTime).c_str(), snapshot->started ? "started" : "terminated");
+    if (s_deliveryStatusHandler) {
+        for (const auto &ids : snapshot->members) s_deliveryStatusHandler(ids, snapshot->started);
+    }
+    delete snapshot;
 }
 
 void MBSMFMBSSession::processMbsSessionNotify(const mb_smf_sc_mbs_status_notification_result_t *notification, void *data)
 {
     /* callback for  mb-smf service consumer library receiving an MBS Session notification */
+    if (!notification) {
+        /* the delivery status, which mbsSessionNotifyCallback() has copied */
+        processDeliveryStatus(reinterpret_cast<DeliveryStatusSnapshot*>(data));
+        return;
+    }
     std::string event_time = time_t_to_str(notification->event_time);
     switch (notification->event_type) {
     case MBS_SESSION_EVENT_MBS_REL_TMGI_EXPIRY:

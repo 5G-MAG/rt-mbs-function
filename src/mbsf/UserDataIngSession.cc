@@ -135,6 +135,7 @@
 #include "AnnouncementBundleUrl.hh"
 #include "UserDataIngSession.hh"
 #include "RequestLimitRules.hh"
+#include "MbsSessionStatusRules.hh"
 #include "ExpiryRules.hh"
 
 using fiveg_mag_reftools::CJson;
@@ -4220,6 +4221,22 @@ void UserDataIngSession::setMBSSessionDeleted(const UserDataIngDistSessId &ids)
     }
 }
 
+void UserDataIngSession::setMBSSessionDeliveryStatus(const UserDataIngDistSessId &ids, bool started)
+{
+    try {
+        std::shared_ptr<UserDataIngSession> ing_sess = locate(ids.first);
+        std::shared_ptr<ContextData> context_data = ing_sess->getDistributionSessionInfoData(ids.second);
+        if (!context_data || !context_data->distributionSessionInfo) return;
+        /* The events are recorded whatever was negotiated, as for the others: whether they may be sent is decided where they are sent.
+           Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.2. */
+        for (const auto &[event, info] : mbssessionstatus::eventsForDeliveryStatus(started)) {
+            context_data->distributionSessionInfo->registerEvent(event, info);
+        }
+    } catch (const std::out_of_range &e) {
+        ogs_error("MBS User Data Ingest Session [%s] does not exist.", ids.first.c_str());
+    }
+}
+
 void UserDataIngSession::setMBSSessionFailureFlag(const UserDataIngDistSessId &ids, const std::optional<fiveg_mag_reftools::ProblemCause> &cause, const std::optional<CJson> &problem_detail_json)
 {
     std::string ids_first(ids.first);
@@ -4229,6 +4246,12 @@ void UserDataIngSession::setMBSSessionFailureFlag(const UserDataIngDistSessId &i
         // could never be recorded and would fall through to the catch below.
         std::shared_ptr<UserDataIngSession> ing_sess = locate(ids.first);
         std::shared_ptr<ContextData> context_data = ing_sess->getDistributionSessionInfoData(ids.second);
+        /* The MB-SMF could not give the Distribution Session its MBS Session: the Distribution Session could not be started because the resources were not
+           allocated by the MBS system. Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.2. */
+        if (context_data && context_data->distributionSessionInfo) {
+            context_data->distributionSessionInfo->registerEvent(SubscribedEvents::DIST_SESS_SERV_MNGT_FAILURE,
+                                                                 mbssessionstatus::serviceManagementFailureInfo(cause));
+        }
         if (context_data->release.establishing()) {
             /* The MB-SMF could not reserve the resources: the Distribution Session returns to INACTIVE and is tried again at the next opportunity, it is
                not removed from the Ingest Session.
@@ -6123,6 +6146,9 @@ static std::shared_ptr<MBSMFMBSSession> populate_mb_smf_mbs_session(
     mb_smf_mbs_session->setNrRedCapUeInfo(context_data->info->getNrRedCapUeInfo());
 
     context_data->MBSSession = mb_smf_mbs_session;
+    /* A Broadcast MBS Session is subscribed to for its delivery status, which gives Session started, User Data delivery started and Session released.
+       Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.2. */
+    mb_smf_mbs_session->subscribeToDeliveryStatus();
     mb_smf_mbs_session->pushChanges();
 
     return mb_smf_mbs_session;

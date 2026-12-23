@@ -107,6 +107,13 @@ public:
     MBSMFMBSSession &setSubscription(mb_smf_sc_mbs_status_subscription_t *subscription);
     MBSMFMBSSession &createStatusSubscription(uint16_t area_session_id, mb_smf_sc_mbs_session_event_type_e event_type,
                 const char *correlation_id, time_t expiry_time, void *callback_data);
+    /** Subscribes to the delivery status of a Broadcast MBS Session at the MB-SMF, which the subscription made with the Create reports as Session started, User Data
+     * delivery started and Session released (see MbsSessionStatusRules.hh). Nothing is subscribed for a Multicast MBS Session, which has no such status.
+     * Called before the Create is pushed. */
+    MBSMFMBSSession &subscribeToDeliveryStatus();
+    /** What is done with the delivery status the MB-SMF reported for the MBS Session that @p ids is a member of: started, or terminated. */
+    using DeliveryStatusHandler = void (*)(const UserDataIngDistSessId &ids, bool started);
+    static void setDeliveryStatusHandler(DeliveryStatusHandler handler);
     MBSMFMBSSession &setServiceType(mb_smf_sc_mbs_service_type_e service_type);
     MBSMFMBSSession &setTunnelRequest(bool request_udp_tunnel);
     MBSMFMBSSession &setCallback(const UserDataIngDistSessId &ids);
@@ -166,6 +173,15 @@ private:
     static void sendLocalEvent(LocalEventId event_id, mb_smf_sc_mbs_session_t *session, int result, const OpenAPI_problem_details_t *problem_details, const UserDataIngDistSessId &ids);
     static void sendLocalNotifyEvent(LocalEventId event_id, const mb_smf_sc_mbs_status_notification_result_t *notification, void *data);
     static void processMbsSessionNotify(const mb_smf_sc_mbs_status_notification_result_t *notification, void *data);
+
+    /* What a delivery status notification has to carry to the event loop: the library's result is only valid during its callback. */
+    struct DeliveryStatusSnapshot {
+        bool started;
+        time_t eventTime;
+        std::vector<UserDataIngDistSessId> members;
+    };
+    static void processDeliveryStatus(DeliveryStatusSnapshot *snapshot);
+    static DeliveryStatusHandler s_deliveryStatusHandler;
 
     mb_smf_sc_mbs_session_t *m_session;
     mb_smf_sc_mbs_status_subscription_t *m_subscription;

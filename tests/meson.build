@@ -558,3 +558,12 @@ t_3f111c4c47de_isa_exe = executable('test_3f111c4c47de_intended_service_areas',
     dependencies : [libmbsf_dep],
     install : false)
 test('test_3f111c4c47de_intended_service_areas', t_3f111c4c47de_isa_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# mbssessionstatus:: and the delivery status subscription of a Broadcast MBS Session, see the test's own file comment.
+t_d743edf18cff_status_events_exe = executable('test_d743edf18cff_mbs_session_status_events',
+    'test_d743edf18cff_mbs_session_status_events.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_d743edf18cff_mbs_session_status_events', t_d743edf18cff_status_events_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
