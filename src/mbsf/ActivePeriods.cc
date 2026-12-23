@@ -166,6 +166,16 @@ std::optional<std::list<std::shared_ptr<ServiceScheduleDesc> > > ActivePeriods::
     return ret_val;
 }
 
+std::optional<ActivePeriods::SysTimeMS> ActivePeriods::expiryTime() const
+{
+    if (m_actPeriodsTP.empty()) return std::nullopt;
+    SysTimeMS last_end = m_actPeriodsTP.front().end;
+    for (const auto &time_window : m_actPeriodsTP) {
+        if (time_window.end > last_end) last_end = time_window.end;
+    }
+    return last_end;
+}
+
 ActivePeriods::TimeRange ActivePeriods::activeTimeRange() const
 {
     /* The range returned here becomes the SDP t-line, which has to cover every active period.

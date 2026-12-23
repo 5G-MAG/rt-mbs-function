@@ -70,6 +70,7 @@ public:
     virtual TimestampAndActiveFlag nextTransition() const;
     virtual std::optional<std::list<std::shared_ptr<ServiceScheduleDesc> > > serviceScheduleDescriptions() const;
     virtual TimeRange activeTimeRange() const;
+    virtual std::optional<SysTimeMS> expiryTime() const;
 
 private:
     void convertActPeriods(const ActPeriodsType& act_periods, const std::shared_ptr<ActivePeriodsBase> &old_active_periods,

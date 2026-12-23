@@ -405,3 +405,11 @@ test_time_synchronization_parameters_exe = executable('test_85f9c0e1ce31_2197d74
     dependencies : [libmbsf_dep],
     install : false)
 test('test_85f9c0e1ce31_2197d748783c_time_synchronization_parameters', test_time_synchronization_parameters_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# expiry::due() and expiry::canBeReleased(), the release of an Ingest Session at the end of its last active period, see the test's own file comment.
+test_expiry_of_ingest_session_exe = executable('test_2b5559a1375d_e9c637c989dd_f7ea1a9aedf6_expiry_of_ingest_session',
+    'test_2b5559a1375d_e9c637c989dd_f7ea1a9aedf6_expiry_of_ingest_session.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_2b5559a1375d_e9c637c989dd_f7ea1a9aedf6_expiry_of_ingest_session', test_expiry_of_ingest_session_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

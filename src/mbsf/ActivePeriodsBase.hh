@@ -54,6 +54,10 @@ public:
     virtual TimestampAndActiveFlag nextTransition() const = 0;
     virtual std::optional<std::list<std::shared_ptr<ServiceScheduleDesc> > > serviceScheduleDescriptions() const = 0;
     virtual TimeRange activeTimeRange() const = 0;
+    /** The end of the last time period of actPeriods, when the Ingest Session is released and deleted by the MBSF; none when it has no end (active until
+     * further notice, or periods that repeat by a rule).
+     * Basis: 3GPP TS 29.580 V19.6.0, clause 5.3.2.2.2. */
+    virtual std::optional<SysTimeMS> expiryTime() const { return std::nullopt; }
 
 protected:
     std::string m_id;

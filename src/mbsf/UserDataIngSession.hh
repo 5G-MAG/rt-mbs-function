@@ -227,6 +227,10 @@ public:
     UserDataIngSession &createTimer();
     UserDataIngSession &createCurrentStateTimer();
     bool startTimer();
+    /** The end of the last active period of actPeriods has passed: release the Ingest Session and delete it, as when the Application Provider deletes it,
+     * once its Distribution Sessions are created and nothing is outstanding for them, or try again shortly.
+     * Basis: 3GPP TS 29.580 V19.6.0, clause 5.3.2.2.2. */
+    void expire();
     const reftools::mbsf::DistSessionState &getDistSessionState(const std::optional<std::shared_ptr<reftools::mbsf::DistSessionState> > &user_state) const;
     /** The state to apply to a Distribution Session: the one the schedule gives, except that a Distribution Session held back by a severe error is not
      *  ACTIVE. Every place that wants the state from the schedule asks here, so that the schedule alone never puts such a session back to ACTIVE.
@@ -569,6 +573,8 @@ private:
     std::shared_ptr<ActivePeriodsBase> m_activePeriods;
     std::unique_ptr<Open5GSTimer> m_activePeriodsTimer;
     bool m_startTimer;
+    // The timer is waiting to release the Ingest Session at the end of its schedule, not to move its Distribution Sessions to another state. Guarded by the event loop, as the timer is.
+    bool m_expiryArmed = false;
     int32_t m_serviceScheduleDescriptionVersion; // next ver no.
     std::shared_ptr<UserServiceAnnBundle> m_userServiceAnnBundle;
     std::shared_ptr<std::recursive_mutex> m_carouselObjectMutex;

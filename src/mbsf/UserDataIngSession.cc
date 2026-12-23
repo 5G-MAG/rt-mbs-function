@@ -53,6 +53,7 @@
 #include "common.hh"
 #include "ActivePeriods.hh"
 #include "IngestAddrUpdateRules.hh"
+#include "ExpiryRules.hh"
 #include "ActivePeriodsBase.hh"
 #include "UserDataIngFeatures.hh"
 #include "ActivePeriodsRepRule.hh"
@@ -130,6 +131,7 @@
 // Header include for this class
 #include "AnnouncementBundleUrl.hh"
 #include "UserDataIngSession.hh"
+#include "ExpiryRules.hh"
 
 using fiveg_mag_reftools::CJson;
 using fiveg_mag_reftools::ModelException;
@@ -212,6 +214,8 @@ static std::shared_ptr<MBSMFMBSSession> populate_mb_smf_mbs_session(
                                                         const std::shared_ptr<MBSMFMBSSession> &mb_smf_mbs_session);
 
 static int64_t duration_timer(const std::chrono::system_clock::time_point &tp);
+/* How long after the end of its schedule an Ingest Session is released, and how long it waits before it tries again when its Distribution Sessions are not settled. */
+static constexpr int EXPIRY_RETRY_MS = 1000;
 static uint64_t get_next_tsi();
 static void send_model_error(const ModelException &err, Open5GSSBIStream &stream, int path_segments, Open5GSSBIMessage &message,
                              const NfServer::AppMetadata &app_meta, const std::optional<NfServer::InterfaceMetadata> &api,
@@ -1461,9 +1465,50 @@ bool UserDataIngSession::startTimer()
         m_activePeriodsTimer->start(dur_ms);
         ogs_debug("Next activePeriods event in %" PRIi64 "ms", dur_ms);
         m_startTimer = true;
+        m_expiryArmed = false;
+        return true;
+    }
+    /* The schedule has nothing left to do. An Ingest Session with a last active period is then released and deleted by the MBSF, which is done on the next
+       turn of the event loop and not here: this runs while a request is being answered, and the deactivation that the end of the period asked of the MBSTF is
+       on its way. The same holds for one whose periods were all in the past when it was provisioned, which expires at once.
+       Basis: 3GPP TS 29.580 V19.6.0, clause 5.3.2.2.2. */
+    if (m_activePeriodsTimer && !teardownRequested() && expiry::due(false, m_activePeriods->expiryTime())) {
+        m_activePeriodsTimer->start(EXPIRY_RETRY_MS);
+        m_startTimer = true;
+        m_expiryArmed = true;
         return true;
     }
     return false;
+}
+
+void UserDataIngSession::expire()
+{
+    m_expiryArmed = false;
+    if (teardownRequested()) return;
+
+    std::vector<expiry::Progress> progress;
+    forEachDistributionSessionInfo([this, &progress](const std::string &key, const std::shared_ptr<ContextData> &context) -> bool {
+        if (!context) return true;
+        progress.push_back({context->receivedMBSTFResponse && context->MBSSessionStatus == MBSSessionState::CREATED,
+                            hasMbstfRequestInFlight(m_UserDataIngSessionId, key), context->release.active()});
+        return true;
+    });
+    if (!expiry::canBeReleased(progress)) {
+        ogs_debug("MBS User Data Ingest Session [%s] has reached the end of its schedule, but its Distribution Sessions are not settled: trying again in %d ms",
+                  m_UserDataIngSessionId.c_str(), EXPIRY_RETRY_MS);
+        m_activePeriodsTimer->start(EXPIRY_RETRY_MS);
+        m_startTimer = true;
+        m_expiryArmed = true;
+        return;
+    }
+
+    ogs_info("MBS User Data Ingest Session [%s] has reached the end of its last active period: it is released and deleted", m_UserDataIngSessionId.c_str());
+    /* What the delete of the Application Provider does with no request to answer, as when the MBS User Service is removed: the Distribution Sessions are
+       released at the MBSTF and at the MB-SMF and the Ingest Session goes with them. Nothing registered to release is deleted at once. */
+    requestRemoval();
+    if (sendMbstfDelRequests() == 0) {
+        App::self().context()->deleteUserDataIngSession(m_UserDataIngSessionId);
+    }
 }
 
 std::optional<SubscribedEvents::DateTime> UserDataIngSession::timeOfLatestDistributionSessionEvent(SubscribedEvents::EventTypeBitMask event_type) const
@@ -1652,6 +1697,11 @@ void UserDataIngSession::changeDistSessionState(void *data)
     try {
         std::shared_ptr<UserDataIngSession> user_data_ing_sess = find(user_data_ing_session_id);
 
+        /* The tick that releases the Ingest Session at the end of its schedule has no Distribution Session to move. */
+        if (user_data_ing_sess->m_expiryArmed) {
+            user_data_ing_sess->expire();
+            return;
+        }
         user_data_ing_sess->_changeDistSessionState();
         user_data_ing_sess->configureUserServiceAnnouncementBundler();
     }  catch (const std::out_of_range &e) {
