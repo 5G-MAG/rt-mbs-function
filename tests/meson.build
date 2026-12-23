@@ -390,3 +390,10 @@ test_activation_termination_time_to_mbsmf_exe = executable('test_b3c22b396f3d_ac
 test('test_b3c22b396f3d_activation_termination_time_to_mbsmf', test_activation_termination_time_to_mbsmf_exe, suite: 'unit',
      args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
 
+# ingestaddr::restoreRequestMembers() and ingestaddr::keepMbStfAddresses(), an update of an Ingest Session that leaves an ACTIVE Distribution Session as it is, see the test's own file comment.
+test_dist_session_update_unchanged_when_active_exe = executable('test_dist_session_update_unchanged_when_active',
+    'test_dist_session_update_unchanged_when_active.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_dist_session_update_unchanged_when_active', test_dist_session_update_unchanged_when_active_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
