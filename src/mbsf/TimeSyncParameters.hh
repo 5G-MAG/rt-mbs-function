@@ -22,6 +22,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <cctype>
 #include <vector>
 
 #include "common.hh"
@@ -64,11 +65,14 @@ inline bool isTimingScheme(const std::string &scheme)
 
 /** What is wrong with @p parameters as an announcement, or nothing when it can be announced.
  *
+ * With @p endpoints_may_follow the number of endpoints is not judged: the configuration is read before the address of the MBS AS, which gives the default
+ * endpoint, is known to the check, so it is judged on what is announced (announced()).
+ *
  * Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.11.
  */
-inline std::optional<std::string> violation(const Parameters &parameters)
+inline std::optional<std::string> violation(const Parameters &parameters, bool endpoints_may_follow = false)
 {
-    if (!parameters.ranTimeTransmitted && parameters.timeServiceEndpoints.empty()) {
+    if (!endpoints_may_follow && !parameters.ranTimeTransmitted && parameters.timeServiceEndpoints.empty()) {
         return "ranTimeTransmitted is not true, so at least one time service endpoint is needed";
     }
     for (const auto &endpoint : parameters.timeServiceEndpoints) {
@@ -79,6 +83,53 @@ inline std::optional<std::string> violation(const Parameters &parameters)
         if (endpoint.accuracy && *endpoint.accuracy < 1) return "accuracy is not a positive number of milliseconds";
     }
     return std::nullopt;
+}
+
+/** The time service endpoint of the MBS AS co-located with the MBSTF, when the MBSF knows its address.
+ *
+ * The MBS AS of the MBSTF answers a GET of /time on its address with the UTC date and time as an xs:dateTime, the representation of the scheme
+ * urn:mpeg:dash:utc:http-xsdate:2014. The MBSF knows that address as the base locator of mbsf.objectRepairParameters when that says the MBS AS is the one
+ * co-located with the MBSTF (hostedBy: mbstf); the address of any other MBS AS says nothing of a time service. No accuracy is claimed for the clock of
+ * the host, so the default of the clause applies.
+ *
+ * \param hosted_by_mbstf  whether the MBS AS of the base locator is the one co-located with the MBSTF.
+ * \param mbs_as_base_locator  its address as an HTTP URL, with or without a trailing slash.
+ *
+ * Basis: 3GPP TS 26.517 V19.3.0, clause C.3.
+ */
+inline std::optional<Endpoint> mbsAsTimeService(bool hosted_by_mbstf, const std::optional<std::string> &mbs_as_base_locator)
+{
+    if (!hosted_by_mbstf || !mbs_as_base_locator) return std::nullopt;
+    std::string base(*mbs_as_base_locator);
+    while (!base.empty() && base.back() == '/') base.pop_back();
+    const std::string::size_type scheme_end = base.find("://");
+    if (scheme_end == std::string::npos || scheme_end + 3 >= base.size()) return std::nullopt;
+    std::string scheme(base.substr(0, scheme_end));
+    for (auto &c : scheme) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (scheme != "http" && scheme != "https") return std::nullopt;
+    Endpoint endpoint;
+    endpoint.protocolScheme = "urn:mpeg:dash:utc:http-xsdate:2014";
+    endpoint.endpoint = base + "/time";
+    return endpoint;
+}
+
+/** What is announced, given the time synchronisation the operator has configured and the time service of the MBS AS, if the MBSF knows one.
+ *
+ * What the operator lists or says stays as it is: endpoints listed are the operator's own choice, and ranTimeTransmitted true without any is the operator
+ * relying on SIB9, whose wallclock the time source of an MBS AS is only required to match where both are offered, which the MBSF cannot know of a clock.
+ * Without either, the time service of the MBS AS is the one endpoint, so that the network provides at least one of the two options, and nothing is claimed of
+ * SIB9. Without an MBS AS that is known the configuration stands as it is: nothing when there is none, which clause 5.2.4 reads as the use of SIB9.
+ *
+ * Basis: 3GPP TS 26.502 V19.6.0, clause 4.2.7.
+ */
+inline std::optional<Parameters> announced(const std::optional<Parameters> &configured, const std::optional<Endpoint> &mbs_as_time_service)
+{
+    if (configured && (configured->ranTimeTransmitted || !configured->timeServiceEndpoints.empty())) return configured;
+    if (!mbs_as_time_service) return configured;
+    Parameters parameters;
+    if (configured) parameters = *configured;
+    parameters.timeServiceEndpoints.push_back(*mbs_as_time_service);
+    return parameters;
 }
 
 /** TimeSynchronizationParameters as the announcement carries it.

@@ -263,8 +263,9 @@ public:
      *
      * TS 26.517 V19.3.0 clause 5.2.11 gives the parameters, and the endpoints are those of the time service the MBS AS hosts. Nothing in the specifications
      * says how the MBSF learns them or whether the NR SIB9 is transmitted, which is a property of the radio network, so the operator lists them in
-     * mbsf.timeSynchronization, which is this implementation's own configuration and not a specified interface. Without it the description has none, which
-     * clause 5.2.4 reads as the use of SIB9. */
+     * mbsf.timeSynchronization, which is this implementation's own configuration and not a specified interface. Where the operator lists no endpoint and does
+     * not say that SIB9 is transmitted, the time service of the MBS AS co-located with the MBSTF is the endpoint when the MBSF knows its address
+     * (mbsf.objectRepairParameters with hostedBy: mbstf). Without any of this the description has none, which clause 5.2.4 reads as the use of SIB9. */
     std::shared_ptr<reftools::mbsf::TimeSynchronizationParameters> timeSynchronizationParameters() const;
 
     ogs_sockaddr_t *notificationBindAddress;
@@ -279,6 +280,8 @@ private:
     void parseBroadcastDistribution(Open5GSYamlIter &iter);
     void parseNrParameters(Open5GSYamlIter &iter);
     void parseTimeSynchronization(Open5GSYamlIter &iter);
+    void checkTimeSynchronization() const;
+    std::optional<timesync::Endpoint> mbsAsTimeService() const;
     void parseTimeServiceEndpoint(Open5GSYamlIter &iter, timesync::Parameters &parameters);
     std::vector<NrFrequency> m_nrFrequencies;
     std::optional<timesync::Parameters> m_timeSynchronization;

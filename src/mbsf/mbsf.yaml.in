@@ -103,11 +103,16 @@ mbsf:
 
   # How the MBS Client keeps its clock for an announced MBS Distribution Session (TS 26.517 V19.3.0 clause 5.2.11). Whether the NR SIB9 is transmitted
   # is a property of the radio network and the time service is hosted by the MBS AS, and the specifications do not say how the MBSF learns either, so
-  # they are listed here; this key is this implementation's own configuration, not a specified interface. Not set: the description of a Distribution
-  # Session has no timeSynchronizationParameters, which clause 5.2.4 reads as the use of SIB9. When set, ranTimeTransmitted (default false) says that SIB9
-  # is transmitted, and timeServiceEndpoints, in order of precedence (the first has the highest priority), are the endpoints of the MBS AS time service.
-  # Unless ranTimeTransmitted is true there has to be at least one endpoint, or the MBSF is refused at start. protocolScheme is one of
-  # urn:mpeg:dash:utc:sntp:2014 and urn:mpeg:dash:utc:http-xsdate:2014 (clause C.3); accuracy is optional, a positive number of milliseconds.
+  # they are listed here; this key is this implementation's own configuration, not a specified interface. When set, ranTimeTransmitted (default false)
+  # says that SIB9 is transmitted, and timeServiceEndpoints, in order of precedence (the first has the highest priority), are the endpoints of the MBS AS
+  # time service. protocolScheme is one of urn:mpeg:dash:utc:sntp:2014 and urn:mpeg:dash:utc:http-xsdate:2014 (clause C.3); accuracy is optional, a
+  # positive number of milliseconds.
+  # Where no endpoint is listed and ranTimeTransmitted is not true, the endpoint is the time service of the MBS AS co-located with the MBSTF, which
+  # answers a GET of /time on its address, when the MBSF knows that address: the objectRepairBaseLocator of objectRepairParameters with hostedBy: mbstf.
+  # It is announced with the scheme urn:mpeg:dash:utc:http-xsdate:2014 and no accuracy, the clock of that MBS AS being the one of its host. To rely on
+  # SIB9 alone set ranTimeTransmitted: true and list none. Where there is no such address and the key is not set, the description of a Distribution
+  # Session has no timeSynchronizationParameters, which clause 5.2.4 reads as the use of SIB9; where it is set with neither an endpoint nor
+  # ranTimeTransmitted: true the MBSF is refused at start.
   #timeSynchronization:
   #  ranTimeTransmitted: false
   #  timeServiceEndpoints:

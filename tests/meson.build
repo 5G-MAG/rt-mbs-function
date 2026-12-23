@@ -421,3 +421,11 @@ test_event_notification_mbs_session_id_exe = executable('test_14c5e7a794a0_event
     dependencies : [libmbsf_dep],
     install : false)
 test('test_14c5e7a794a0_event_notification_mbs_session_id', test_event_notification_mbs_session_id_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# timesync::mbsAsTimeService() and timesync::announced(), the time service endpoint of the MBS AS that an announcement carries by default, see the test's own file comment.
+test_mbs_as_time_service_endpoint_exe = executable('test_85f9c0e1ce31_2197d748783c_mbs_as_time_service_endpoint',
+    'test_85f9c0e1ce31_2197d748783c_mbs_as_time_service_endpoint.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_85f9c0e1ce31_2197d748783c_mbs_as_time_service_endpoint', test_mbs_as_time_service_endpoint_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

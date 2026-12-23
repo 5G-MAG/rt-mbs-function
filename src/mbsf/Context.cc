@@ -369,6 +369,8 @@ bool Context::parseConfig()
         }
     }
 
+    checkTimeSynchronization();
+
     if (m_userServiceAnnChannel && m_userServAnnAddresses.empty()) {
         throw std::out_of_range("User Service Announcement configured without server addresses");
     }
@@ -660,10 +662,24 @@ void Context::parseTimeSynchronization(Open5GSYamlIter &iter) {
     /* What the clause requires of an announcement is checked when the configuration is read, so that the MBSF is not started to announce what a client
        cannot use.
        Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.11. */
-    if (auto problem = timesync::violation(parameters)) {
+    if (auto problem = timesync::violation(parameters, true)) {
         throw std::out_of_range("Bad configuration at mbsf.timeSynchronization: " + *problem);
     }
     m_timeSynchronization = std::move(parameters);
+}
+
+void Context::checkTimeSynchronization() const {
+    /* The endpoints are judged on what is announced, which may default to the MBS AS time service, so once the whole configuration is read.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.11. */
+    const auto parameters = timesync::announced(m_timeSynchronization, mbsAsTimeService());
+    if (!parameters) return;
+    if (auto problem = timesync::violation(*parameters)) {
+        throw std::out_of_range("Bad configuration at mbsf.timeSynchronization: " + *problem);
+    }
+}
+
+std::optional<timesync::Endpoint> Context::mbsAsTimeService() const {
+    return timesync::mbsAsTimeService(objectRepairParameters.hostedByMbstf, objectRepairParameters.objectRepairBaseLocator);
 }
 
 void Context::parseTimeServiceEndpoint(Open5GSYamlIter &iter, timesync::Parameters &parameters) {
@@ -690,8 +706,9 @@ void Context::parseTimeServiceEndpoint(Open5GSYamlIter &iter, timesync::Paramete
 }
 
 std::shared_ptr<reftools::mbsf::TimeSynchronizationParameters> Context::timeSynchronizationParameters() const {
-    if (!m_timeSynchronization) return nullptr;
-    return timesync::model(*m_timeSynchronization);
+    const auto parameters = timesync::announced(m_timeSynchronization, mbsAsTimeService());
+    if (!parameters) return nullptr;
+    return timesync::model(*parameters);
 }
 
 std::vector<Context::NrFrequency> Context::nrFrequenciesFor(const std::optional<std::string> &mbs_fsa_id) const {
