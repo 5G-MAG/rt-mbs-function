@@ -39,6 +39,7 @@
 #include "openapi/model/ProblemCause.hh"
 #include "openapi/model/PlmnId.h"
 #include "openapi/model/Tmgi.h"
+#include "openapi/model/NrRedCapUeInfo.h"
 
 #include "MBSMFMBSSession.hh"
 #include "TmgiRelease.hh"
@@ -49,6 +50,7 @@ using reftools::mbsf::AssociatedSessionId;
 using reftools::mbsf::ExternalMbsServiceArea;
 using reftools::mbsf::MbsServiceArea;
 using reftools::mbsf::MbsServiceInfo;
+using reftools::mbsf::NrRedCapUeInfo;
 using reftools::mbsf::PlmnId;
 using reftools::mbsf::Tmgi;
 
@@ -635,6 +637,32 @@ MBSMFMBSSession &MBSMFMBSSession::setActivityStatus(mb_smf_sc_activity_status_e 
 {
     if (m_session) {
         m_session->activity_status = activity_status;
+    }
+    return *this;
+}
+
+MBSMFMBSSession &MBSMFMBSSession::setNrRedCapUeInfo(const std::optional<std::shared_ptr<NrRedCapUeInfo> > &nr_red_cap_ue_info)
+{
+    if (m_session) {
+        mb_smf_sc_nr_red_cap_ue_info_e info = MBS_SESSION_NR_RED_CAP_UE_INFO_NONE;
+        if (nr_red_cap_ue_info.has_value() && nr_red_cap_ue_info.value()) {
+            switch (nr_red_cap_ue_info.value()->getValue()) {
+            case NrRedCapUeInfo::VAL_NR_REDCAP_UE_ONLY:
+                info = MBS_SESSION_NR_RED_CAP_UE_INFO_REDCAP_ONLY;
+                break;
+            case NrRedCapUeInfo::VAL_BOTH_NR_REDCAP_UE_AND_NON_REDCAP_UE:
+                info = MBS_SESSION_NR_RED_CAP_UE_INFO_BOTH;
+                break;
+            case NrRedCapUeInfo::VAL_NON_REDCAP_UE_ONLY:
+                info = MBS_SESSION_NR_RED_CAP_UE_INFO_NON_REDCAP_ONLY;
+                break;
+            default:
+                break;
+            }
+        }
+        /* The target UE classes of the Distribution Session are the NR RedCap UE Information of its MBS Session Context at the MB-SMF.
+         * Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.9. */
+        m_session->nr_red_cap_ue_info = info;
     }
     return *this;
 }

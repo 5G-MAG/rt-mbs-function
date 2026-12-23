@@ -355,3 +355,12 @@ test_tmgi_deallocation_exe = executable('test_ca479c49e90c_4baa58b7fa24_tmgi_dea
     install : false)
 test('test_ca479c49e90c_4baa58b7fa24_tmgi_deallocation', test_tmgi_deallocation_exe, suite: 'unit',
      args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# MBSMFMBSSession::setNrRedCapUeInfo(), the NR RedCap UE information of a Distribution Session given to the MB-SMF, see the test's own file comment.
+test_nr_redcap_ue_info_to_mbsmf_exe = executable('test_fbeff621123b_f2dcfda99bf8_nr_redcap_ue_info_to_mbsmf',
+    'test_fbeff621123b_f2dcfda99bf8_nr_redcap_ue_info_to_mbsmf.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_fbeff621123b_f2dcfda99bf8_nr_redcap_ue_info_to_mbsmf', test_nr_redcap_ue_info_to_mbsmf_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')

@@ -5927,6 +5927,10 @@ static std::shared_ptr<MBSMFMBSSession> populate_mb_smf_mbs_session(
         mb_smf_mbs_session->setAnyUeInd(restricted_flag.value());
     }
 
+    /* An absent nrRedCapUeInfo is given as none, since context_data->info is the whole Distribution Session and an update may have removed it.
+       Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.9. */
+    mb_smf_mbs_session->setNrRedCapUeInfo(context_data->info->getNrRedCapUeInfo());
+
     context_data->MBSSession = mb_smf_mbs_session;
     mb_smf_mbs_session->pushChanges();
 

@@ -41,6 +41,7 @@ namespace reftools::mbsf {
     class ExternalMbsServiceArea;
     class MbsServiceArea;
     class MbsServiceInfo;
+    class NrRedCapUeInfo;
     class Tmgi;
 }
 
@@ -112,6 +113,7 @@ public:
     MBSMFMBSSession &setTmgi(std::shared_ptr<reftools::mbsf::Tmgi> tmgi);
     MBSMFMBSSession &setActivityStatus(mb_smf_sc_activity_status_e activity_status);
     MBSMFMBSSession &setAnyUeInd(bool any_ue_ind);
+    MBSMFMBSSession &setNrRedCapUeInfo(const std::optional<std::shared_ptr<reftools::mbsf::NrRedCapUeInfo> > &nr_red_cap_ue_info);
     MBSMFMBSSession &setServiceInfo(std::shared_ptr<reftools::mbsf::MbsServiceInfo> mbs_service_info);
     MBSMFMBSSession &setExternalServiceArea(std::shared_ptr<reftools::mbsf::ExternalMbsServiceArea> ext_mbs_service_area);
     MBSMFMBSSession &setServiceArea(std::shared_ptr<reftools::mbsf::MbsServiceArea> mbs_service_area);
