@@ -53,6 +53,7 @@
 #include "common.hh"
 #include "ActivePeriods.hh"
 #include "ActivePeriodsBase.hh"
+#include "UserDataIngFeatures.hh"
 #include "ActivePeriodsRepRule.hh"
 #include "App.hh"
 #include "Context.hh"
@@ -5666,9 +5667,10 @@ static bool request_too_large(Open5GSSBIRequest &request, Open5GSSBIStream &stre
  * features by comparing the client's requested bitmask against its own supported set, and
  * returns the intersection. TS 29.580 V18.8.0 cl.6.2.8, Table 6.2.8-1 (Nmbsf_MBSUserDataIngestSession
  * API) defines exactly four features: 1 5MBS2, 2 MBSEventsExt, 3 MBSErrorHandling, 4 MBSPatchEnh.
- * Of these, MBSEventsExt (feature 2), MBSErrorHandling (feature 3) and MBSPatchEnh (feature 4, the removal of one
- * Distribution Session by a null map entry in a patch) are implemented here -- this
- * mask reflects what's actually there, not an aspiration. TS 29.571's own
+ * All four are implemented here: 5MBS2 (feature 1: the associated session identifier, which goes to the MB-SMF; the NR RedCap
+ * UE information, which goes to the MB-SMF and to the announcement; the active periods as a repetition rule), MBSEventsExt
+ * (feature 2), MBSErrorHandling (feature 3) and MBSPatchEnh (feature 4, the removal of one Distribution Session by a null
+ * map entry in a patch). The mask is userdataingfeat::SUPPORTED and reflects what's actually there, not an aspiration. TS 29.571's own
  * SupportedFeatures encoding (its own copy of TS 29.500 table 5.2.2-3): each hex character
  * represents 4 features, and the last character in the string represents features 1 to 4 -- since
  * this API defines no feature above 4, only that last character is ever relevant here.
@@ -5687,26 +5689,12 @@ static bool request_too_large(Open5GSSBIRequest &request, Open5GSSBIStream &stre
  *    A mixed outcome is reported in failedDistSessions, and a narrowed service area in
  *    redMbsServAreaInfo on an update.
  */
-static const unsigned MBSF_UD_INGEST_SUPPORTED_FEATURES = 0xe; /* bits 1,2,3 = features 2,3,4 */
-
 static std::optional<std::string> negotiate_supp_feat(const std::optional<std::string> &requested)
 {
     /* TS 29.580 V18.8.0 cl.6.2.6.2.2 (suppFeat): "This attribute shall be present in an HTTP
      * POST/PUT request and response, if feature negotiation needs to take place." -- absent
      * request means no negotiation takes place, not "negotiate to nothing". */
-    if (!requested) return std::nullopt;
-
-    unsigned requested_mask = 0;
-    if (!requested->empty()) {
-        char last = requested->back();
-        if (last >= '0' && last <= '9') requested_mask = (unsigned)(last - '0');
-        else if (last >= 'a' && last <= 'f') requested_mask = (unsigned)(last - 'a' + 10);
-        else if (last >= 'A' && last <= 'F') requested_mask = (unsigned)(last - 'A' + 10);
-    }
-
-    unsigned negotiated = requested_mask & MBSF_UD_INGEST_SUPPORTED_FEATURES;
-    static const char hex_digits[] = "0123456789abcdef";
-    return std::string(1, hex_digits[negotiated & 0xf]);
+    return userdataingfeat::negotiate(requested);
 }
 
 /* The servType of the parent MBS User Service of @p user_data_ing_session, empty when it has none. */

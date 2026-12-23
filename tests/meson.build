@@ -372,3 +372,11 @@ test_availability_nr_redcap_ue_info_exe = executable('test_66c7d69c4d94_availabi
     dependencies : [libmbsf_dep],
     install : false)
 test('test_66c7d69c4d94_availability_nr_redcap_ue_info', test_availability_nr_redcap_ue_info_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# userdataingfeat::negotiate(), the features of the Nmbsf_MBSUserDataIngestSession API that the MBSF supports, see the test's own file comment.
+test_user_data_ing_supp_feat_exe = executable('test_640952c0bc4b_15ebac29f9da_user_data_ing_supp_feat',
+    'test_640952c0bc4b_15ebac29f9da_user_data_ing_supp_feat.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_640952c0bc4b_15ebac29f9da_user_data_ing_supp_feat', test_user_data_ing_supp_feat_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

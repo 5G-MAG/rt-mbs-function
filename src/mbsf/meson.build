@@ -192,6 +192,7 @@ libmbsf_dist_sources = files('''
     UserDataIngStatSubsc.hh
     UserService.cc
     UserService.hh
+    UserDataIngFeatures.hh
     UserServiceFeatures.hh
     UserServicePatch.hh
     UserServiceAnnBundle.cc
