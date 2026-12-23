@@ -75,6 +75,7 @@
 #include "mb-smf-service-consumer.h"
 
 // Header include for this class
+#include "ApplicationServiceEntryPointRules.hh"
 #include "DistributionSessionInfo.hh"
 
 using fiveg_mag_reftools::CJson;
@@ -602,14 +603,9 @@ std::optional<std::list<std::shared_ptr<ApplicationServiceDesc>>> DistributionSe
         auto &obj_dist_method_info = m_mbsDistributionSessionInfo->getObjDistrInfo();
         if (obj_dist_method_info && obj_dist_method_info.value()) {
             auto &dist_method_info = obj_dist_method_info.value();
-            // TS 26.517 V18.6.0 clause 5.2.4 conditions the applicationServiceDescriptions array's presence only on
-            // "The distributionMethod property of the DistributionSessionDescription shall be set to OBJECT",
-            // which the obj_dist_method_info check above already guarantees, and not on any particular
-            // ObjDistributionOperatingMode. The array is therefore populated for every operating mode:
-            // entryPointLocator and contentType are what an MBS-aware Application needs in order to find the
-            // DASH manifest, and CAROUSEL, SINGLE and COLLECTION mode sessions need that as much as STREAMING
-            // does. code-derived: objDistrUri, objIngUri and objAcqIds are already generic across operating
-            // modes, so nothing else here depends on the mode.
+            /* Only an OBJECT_STREAMING session has Application Service Entry Point documents among its object acquisition identifiers: those of the
+               other operating modes are the URL of an object manifest or of objects. See ApplicationServiceEntryPointRules.hh.
+               Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.4. */
             {
                 std::string entry_point_prefix;
                 const auto &obj_distr_uri = dist_method_info->getObjDistrUri();
@@ -621,12 +617,16 @@ std::optional<std::list<std::shared_ptr<ApplicationServiceDesc>>> DistributionSe
                     entry_point_prefix = trim_slashes(obj_distr_uri.value()) + "/";
                 }
 
+                const auto &operating_mode = dist_method_info->getOperatingMode();
+                const bool streaming = operating_mode && operating_mode->getValue() == ObjDistributionOperatingMode::VAL_STREAMING;
+
                 application_service_descs = std::list< std::shared_ptr<ApplicationServiceDesc> >();
-                const auto &obj_acq_ids = dist_method_info->getObjAcqIds();
-                for (const auto &obj_acq_id : obj_acq_ids) {
-                    if (obj_acq_id.has_value()) {
-                        application_service_descs->emplace_back(new ApplicationServiceDesc(entry_point_prefix + obj_acq_id.value()));
-                    }
+                std::vector<std::string> acquisition_ids;
+                for (const auto &obj_acq_id : dist_method_info->getObjAcqIds()) {
+                    if (obj_acq_id.has_value()) acquisition_ids.push_back(obj_acq_id.value());
+                }
+                for (const auto &member : entrypoint::announced(streaming, entry_point_prefix, acquisition_ids)) {
+                    application_service_descs->emplace_back(new ApplicationServiceDesc(member.locator, member.contentType));
                 }
                 if (application_service_descs.value().empty()) application_service_descs.reset();
             }

@@ -47,8 +47,6 @@ public:
     }
 
     void obtainContentType();
-    ApplicationServiceDesc &populateContentTypes();
-    std::string extractContentTypeFromExtension(const std::string &acq_id);
 
     fiveg_mag_reftools::CJson json(bool as_request) const;
 
@@ -59,7 +57,6 @@ public:
 private:
 
     std::shared_ptr<reftools::mbsf::ApplicationServiceDescription> m_applicationServiceDescription;
-    std::unordered_map<std::string, std::string> m_contentTypes;
 };
 
 MBSF_NAMESPACE_STOP

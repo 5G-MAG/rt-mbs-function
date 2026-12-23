@@ -453,3 +453,11 @@ t_49eab36061aa_in_session_object_repair_parameters_exe = executable('test_49eab3
     dependencies : [libmbsf_dep],
     install : false)
 test('test_49eab36061aa_in_session_object_repair_parameters', t_49eab36061aa_in_session_object_repair_parameters_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# the Application Service Entry Point documents of an announced Distribution Session and their content type, see the test's own file comment.
+t_70dea6ff521f_197d5219279a_application_service_entry_points_exe = executable('test_70dea6ff521f_197d5219279a_application_service_entry_points',
+    'test_70dea6ff521f_197d5219279a_application_service_entry_points.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_70dea6ff521f_197d5219279a_application_service_entry_points', t_70dea6ff521f_197d5219279a_application_service_entry_points_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
