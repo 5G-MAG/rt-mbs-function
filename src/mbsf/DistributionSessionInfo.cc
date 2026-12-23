@@ -636,7 +636,7 @@ std::optional<std::list<std::shared_ptr<ApplicationServiceDesc>>> DistributionSe
     return application_service_descs;
 }
 
-std::optional<std::shared_ptr<ObjRepairParameters>> DistributionSessionInfo::populateObjRepairParameters(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key)
+std::optional<std::shared_ptr<ObjRepairParameters>> DistributionSessionInfo::populateObjRepairParameters(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key, const std::optional<std::string> &known_mbstf_distribution_session_id)
 {
     if (!m_mbsDistributionSessionInfo) return std::nullopt;
 
@@ -676,11 +676,15 @@ std::optional<std::shared_ptr<ObjRepairParameters>> DistributionSessionInfo::pop
 
         /* The identifier of the session in the MBSTF, which the MBS AS co-located with the MBSTF finds the session's objects by. */
         std::string mbstf_distribution_session_id;
-        try {
-            const auto context_data = UserDataIngSession::find(user_data_ing_session_id)->getDistributionSessionInfoData(distribution_session_info_key);
-            if (context_data) mbstf_distribution_session_id = context_data->mbstfDistSessionId;
-        } catch (const std::out_of_range &) {
-            // no such Ingest Session: no identifier, and a locator that needs one is then not announced
+        if (known_mbstf_distribution_session_id.has_value()) {
+            mbstf_distribution_session_id = *known_mbstf_distribution_session_id;
+        } else {
+            try {
+                const auto context_data = UserDataIngSession::find(user_data_ing_session_id)->getDistributionSessionInfoData(distribution_session_info_key);
+                if (context_data) mbstf_distribution_session_id = context_data->mbstfDistSessionId;
+            } catch (const std::out_of_range &) {
+                // no such Ingest Session: no identifier, and a locator that needs one is then not announced
+            }
         }
 
         std::shared_ptr<ObjRepairParameters> obj_repair_parameters(new ObjRepairParameters(user_data_ing_session_id, distribution_session_info_key, dist_method_info->getObjDistrUri(), mbstf_distribution_session_id));
@@ -690,6 +694,16 @@ std::optional<std::shared_ptr<ObjRepairParameters>> DistributionSessionInfo::pop
 
 }
 
+
+std::optional<std::string> DistributionSessionInfo::objRepairUri(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key, const std::string &mbstf_distribution_session_id)
+{
+    /* The URL is the one that the announcement gives the MBS Client as the object repair base locator, and it is there under the same conditions, so what the
+       Application Provider is answered with and what is announced do not differ.
+       Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.5. */
+    const auto parameters = populateObjRepairParameters(user_data_ing_session_id, distribution_session_info_key, mbstf_distribution_session_id);
+    if (!parameters.has_value() || !parameters.value()) return std::nullopt;
+    return parameters.value()->objectRepairBaseLocator();
+}
 
 std::optional<std::shared_ptr<ObjRepairParameters>> DistributionSessionInfo::populateInSessionObjRepairParameters(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key)
 {

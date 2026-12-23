@@ -493,3 +493,11 @@ test_b5cae9f9a40d_request_limits_exe = executable('test_b5cae9f9a40d_request_lim
     dependencies : [dependency('libcurl')],
     install : false)
 test('test_b5cae9f9a40d_request_limits', test_b5cae9f9a40d_request_limits_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
+# the object repair base URL (objRepairUri) of a Distribution Session is answered, never taken from a request, see the test's own file comment.
+t_fd5e5a1ffa0b_obj_repair_uri_exe = executable('test_fd5e5a1ffa0b_obj_repair_uri',
+    'test_fd5e5a1ffa0b_obj_repair_uri.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_fd5e5a1ffa0b_obj_repair_uri', t_fd5e5a1ffa0b_obj_repair_uri_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

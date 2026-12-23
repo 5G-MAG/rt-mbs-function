@@ -116,7 +116,9 @@ public:
     std::optional<std::list<std::shared_ptr<AvailabilityInfo>>> availabilityInfos(bool broadcast_service);
     std::optional<std::list<std::shared_ptr<ApplicationServiceDesc>>> applicationServiceDescriptions();
     std::shared_ptr<DistributionSessionDesc> populateDistributionSessionDesc(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key, bool broadcast_service = false);
-    std::optional<std::shared_ptr<ObjRepairParameters>> populateObjRepairParameters(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key);
+    std::optional<std::shared_ptr<ObjRepairParameters>> populateObjRepairParameters(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key, const std::optional<std::string> &known_mbstf_distribution_session_id = std::nullopt);
+    /** The object repair base URL that the Distribution Session is answered with (objRepairUri), or nothing when object repair is not provisioned for it. */
+    std::optional<std::string> objRepairUri(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key, const std::string &mbstf_distribution_session_id);
     std::optional<std::shared_ptr<ObjRepairParameters>> populateInSessionObjRepairParameters(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key);
     std::optional<std::string> objectAcqIdsContentType(const std::string &url);
 

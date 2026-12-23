@@ -66,6 +66,7 @@
 #include "MBSMFMBSSession.hh"
 #include "MultiplexSignature.hh"
 #include "MbsSessionIdRules.hh"
+#include "ObjRepairUriRules.hh"
 #include "MBSProblemCause.hh"
 #include "ConditionalRequest.hh"
 #include "NfServer.hh"
@@ -336,6 +337,15 @@ CJson UserDataIngSession::json(bool as_request = false) const
 {
     CJson body(m_MBSUserDataIngSession->toJSON(as_request));
     std::lock_guard<std::recursive_mutex> lock(*m_distSessInfosMutex);
+    /* The object repair base URL is answered, not held: the stored session has none, and a request that carries one has it taken out.
+       Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.5. */
+    if (!as_request && body.isObject()) {
+        objrepairuri::announce(body, [this](const std::string &key) -> std::optional<std::string> {
+            const std::shared_ptr<ContextData> context_data(getDistributionSessionInfoData(key));
+            if (!context_data || !context_data->distributionSessionInfo) return std::nullopt;
+            return context_data->distributionSessionInfo->objRepairUri(userDataIngSessionId(), key, context_data->mbstfDistSessionId);
+        });
+    }
     if (!m_assocIdStrings.empty() && body.isObject()) {
         CJson infos(body.getObjectItemCaseSensitive("mbsDisSessInfos"));
         if (infos.isObject()) {
@@ -2384,6 +2394,8 @@ static void strip_response_only_attributes(CJson &body)
     static const char *const response_only[] = {"mbsUserServAnmt", "mbsUserServiceAnmt", "mbsUserServiceAnmtUrl",
                                                  "failedDistSessions", "redMbsServAreaInfo"};
     if (!body.isObject()) return;
+    /* objRepairUri of the Distribution Sessions is only in responses too; it is not at the top level of the body but below mbsDisSessInfos. */
+    objrepairuri::strip(body);
 
     bool found = false;
     for (const char *name : response_only) {
