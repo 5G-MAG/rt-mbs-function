@@ -461,3 +461,11 @@ t_70dea6ff521f_197d5219279a_application_service_entry_points_exe = executable('t
     dependencies : [libmbsf_dep],
     install : false)
 test('test_70dea6ff521f_197d5219279a_application_service_entry_points', t_70dea6ff521f_197d5219279a_application_service_entry_points_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# the language of the names and descriptions of an announced MBS User Service, see the test's own file comment.
+t_ca0ecf5e1799_71652aa99bbc_description_and_name_language_exe = executable('test_ca0ecf5e1799_71652aa99bbc_description_and_name_language',
+    'test_ca0ecf5e1799_71652aa99bbc_description_and_name_language.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_ca0ecf5e1799_71652aa99bbc_description_and_name_language', t_ca0ecf5e1799_71652aa99bbc_description_and_name_language_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
