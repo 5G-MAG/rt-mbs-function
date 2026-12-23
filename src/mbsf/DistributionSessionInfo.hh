@@ -117,6 +117,7 @@ public:
     std::optional<std::list<std::shared_ptr<ApplicationServiceDesc>>> applicationServiceDescriptions();
     std::shared_ptr<DistributionSessionDesc> populateDistributionSessionDesc(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key, bool broadcast_service = false);
     std::optional<std::shared_ptr<ObjRepairParameters>> populateObjRepairParameters(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key);
+    std::optional<std::shared_ptr<ObjRepairParameters>> populateInSessionObjRepairParameters(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key);
     std::optional<std::string> objectAcqIdsContentType(const std::string &url);
 
     /* For the events TS 26.502 V18.6.0 table 4.6.2-1 leaves without a stimulating reference point,

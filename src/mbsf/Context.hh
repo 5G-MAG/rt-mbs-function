@@ -191,6 +191,11 @@ public:
         int32_t backOffParametersRandomTimePeriod;
         std::optional<std::string > objectRepairBaseLocator;
         bool hostedByMbstf = false; /**< mbsf.objectRepairParameters.hostedBy: mbstf, the MBS AS is the one co-located with the MBSTF */
+        /* The parameters of the in-session repair (inSessionOffsetTime, inSessionRandomTimePeriod, inSessionRepairLimitPercentage of
+           mbsf.objectRepairParameters), which are announced when at least one of them is given. */
+        std::optional<int32_t> inSessionOffsetTime;
+        std::optional<int32_t> inSessionRandomTimePeriod;
+        std::optional<double> inSessionRepairLimitPercentage;
     } objectRepairParameters;
 
     struct {

@@ -119,6 +119,14 @@ DistributionSessionDesc &DistributionSessionDesc::populateAndSetApplicationInfos
 
 }
 
+DistributionSessionDesc &DistributionSessionDesc::setInSessionObjectRepairParameters(const std::optional<std::shared_ptr<ObjRepairParameters>> &in_session_object_repair_parameters)
+{
+    if (in_session_object_repair_parameters.has_value() && in_session_object_repair_parameters.value()) {
+        m_distributionSessionDescription->setInSessionObjectRepairParameters(in_session_object_repair_parameters.value()->objectRepairParameters());
+    }
+    return *this;
+}
+
 DistributionSessionDesc &DistributionSessionDesc::setTimeSynchronizationParameters(const std::shared_ptr<reftools::mbsf::TimeSynchronizationParameters> &time_synchronization_parameters)
 {
     /* An announced Distribution Session says how its clock is kept only when the operator has configured it, and none says SIB9.

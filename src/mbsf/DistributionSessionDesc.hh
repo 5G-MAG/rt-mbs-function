@@ -69,6 +69,7 @@ public:
 
     /** The time synchronisation the MBS Client is told to use for this Distribution Session; nullptr takes it away, which leaves SIB9 to be signalled. */
     DistributionSessionDesc &setTimeSynchronizationParameters(const std::shared_ptr<reftools::mbsf::TimeSynchronizationParameters> &time_synchronization_parameters);
+    DistributionSessionDesc &setInSessionObjectRepairParameters(const std::optional<std::shared_ptr<ObjRepairParameters>> &in_session_object_repair_parameters);
 
     const std::shared_ptr<reftools::mbsf::DistributionSessionDescription> &distributionSessionDescription() const {return m_distributionSessionDescription;};
     const std::shared_ptr< reftools::mbsf::DistributionMethod > &distributionMethod() const {return m_distributionSessionDescription->getDistributionMethod();};

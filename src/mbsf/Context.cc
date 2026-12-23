@@ -570,6 +570,19 @@ void Context::parseObjectRepairParameters(Open5GSYamlIter &iter) {
                 objectRepairParameters.backOffParametersOffsetTime = std::stoi(orp_val);
             } else if (orp_key == "randomTimePeriod") {
                 objectRepairParameters.backOffParametersRandomTimePeriod = std::stoi(orp_val);
+            } else if (orp_key == "inSessionOffsetTime") {
+                objectRepairParameters.inSessionOffsetTime = std::stoi(orp_val);
+            } else if (orp_key == "inSessionRandomTimePeriod") {
+                objectRepairParameters.inSessionRandomTimePeriod = std::stoi(orp_val);
+            } else if (orp_key == "inSessionRepairLimitPercentage") {
+                /* TS 26.517 V19.3.0 clause 5.2.8: a percentage of the last 100 objects, 100.0 when it is not given */
+                size_t used = 0;
+                const double percentage = std::stod(orp_val, &used);
+                if (used == orp_val.size() && percentage >= 0.0 && percentage <= 100.0) {
+                    objectRepairParameters.inSessionRepairLimitPercentage = percentage;
+                } else {
+                    ogs_error("mbsf.objectRepairParameters.inSessionRepairLimitPercentage of \"%s\" is not a percentage from 0 to 100; treated as not given.", orp_val.c_str());
+                }
             }
         } catch (std::out_of_range &ex) {
             ogs_error("Cache control value for %s of \"%s\" is too big for integer storage.", orp_key.c_str(), orp_val.c_str());

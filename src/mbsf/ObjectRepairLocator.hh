@@ -10,6 +10,7 @@
  * https://drive.google.com/file/d/1cinCiA778IErENZ3JN52VFW-1ffHpx7Z/view
  */
 
+#include <cstdint>
 #include <optional>
 #include <string>
 
@@ -45,6 +46,41 @@ inline std::optional<std::string> announcedRepairBaseLocator(const std::string &
     }
     return trimmed + "/" + user_data_ing_session_id + "/" + distribution_session_info_key + end;
 }
+
+/** The parameters of the Object Repair that the Distribution Sessions of the MBSF announce for the repair during the session (in-session), as the operator gives them. */
+namespace objectrepair {
+
+struct InSessionSettings {
+    std::optional<int32_t> offsetTime;             /**< backOffParameters.offsetTime, seconds */
+    std::optional<int32_t> randomTimePeriod;       /**< backOffParameters.randomTimePeriod, seconds */
+    std::optional<double> repairLimitPercentage;   /**< repairLimitPercentage, of the last 100 objects received */
+};
+
+/** What the inSessionObjectRepairParameters of a Distribution Session Description carry */
+struct InSession {
+    InSessionSettings settings;
+    std::string repairBaseLocator;
+    std::optional<std::string> distributionBaseLocator;
+};
+
+/** The in-session Object Repair Parameters of one Distribution Session, or nothing when it has none.
+ *
+ * They are announced when the operator gave at least one of the parameters, and the Distribution Session has an object repair base URL to repair from. They are
+ * not announced for an OBJECT_STREAMING session, which the Object Repair is not used with in this Release.
+ *
+ * @p repair_base_locator what announcedRepairBaseLocator() gave for the session: the same URL is used for the repair during and after the session.
+ *
+ * Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.8.
+ */
+inline std::optional<InSession> inSession(const InSessionSettings &settings, bool streaming, const std::optional<std::string> &repair_base_locator,
+                                          const std::optional<std::string> &distribution_base_locator)
+{
+    if (streaming || !repair_base_locator) return std::nullopt;
+    if (!settings.offsetTime && !settings.randomTimePeriod && !settings.repairLimitPercentage) return std::nullopt;
+    return InSession{settings, *repair_base_locator, distribution_base_locator};
+}
+
+} // namespace objectrepair
 
 MBSF_NAMESPACE_STOP
 

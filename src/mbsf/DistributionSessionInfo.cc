@@ -691,6 +691,41 @@ std::optional<std::shared_ptr<ObjRepairParameters>> DistributionSessionInfo::pop
 }
 
 
+std::optional<std::shared_ptr<ObjRepairParameters>> DistributionSessionInfo::populateInSessionObjRepairParameters(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key)
+{
+    if (!m_mbsDistributionSessionInfo) return std::nullopt;
+
+    const auto &repair_config = App::self().context()->objectRepairParameters;
+    if (!repair_config.objectRepairBaseLocator.has_value()) return std::nullopt;
+
+    const auto &obj_dist_method_info = m_mbsDistributionSessionInfo->getObjDistrInfo();
+    if (!obj_dist_method_info.has_value() || !obj_dist_method_info.value()) return std::nullopt;
+    const auto &dist_method_info = obj_dist_method_info.value();
+    const auto &obj_distr_uri = dist_method_info->getObjDistrUri();
+    if (!obj_distr_uri.has_value()) return std::nullopt;
+
+    const auto &operating_mode = dist_method_info->getOperatingMode();
+    const bool streaming = operating_mode && operating_mode->getValue() == ObjDistributionOperatingMode::VAL_STREAMING;
+
+    /* The identifier of the session in the MBSTF, which the MBS AS co-located with the MBSTF finds the session's objects by. */
+    std::string mbstf_distribution_session_id;
+    try {
+        const auto context_data = UserDataIngSession::find(user_data_ing_session_id)->getDistributionSessionInfoData(distribution_session_info_key);
+        if (context_data) mbstf_distribution_session_id = context_data->mbstfDistSessionId;
+    } catch (const std::out_of_range &) {
+        // no such Ingest Session: no identifier, and a locator that needs one is then not announced
+    }
+    const auto repair_base_locator = announcedRepairBaseLocator(repair_config.objectRepairBaseLocator.value(), repair_config.hostedByMbstf, user_data_ing_session_id,
+                                                                distribution_session_info_key, mbstf_distribution_session_id, obj_distr_uri);
+    objectrepair::InSessionSettings settings;
+    settings.offsetTime = repair_config.inSessionOffsetTime;
+    settings.randomTimePeriod = repair_config.inSessionRandomTimePeriod;
+    settings.repairLimitPercentage = repair_config.inSessionRepairLimitPercentage;
+    const auto in_session = objectrepair::inSession(settings, streaming, repair_base_locator, obj_distr_uri);
+    if (!in_session.has_value()) return std::nullopt;
+    return std::shared_ptr<ObjRepairParameters>(new ObjRepairParameters(in_session.value()));
+}
+
 std::shared_ptr<DistributionSessionDesc> DistributionSessionInfo::populateDistributionSessionDesc(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key, bool broadcast_service)
 {
     if (!m_mbsDistributionSessionInfo) return nullptr;
@@ -701,6 +736,9 @@ std::shared_ptr<DistributionSessionDesc> DistributionSessionInfo::populateDistri
     /* How the MBS Client keeps its clock for this Distribution Session is what the operator configured, and none is left to SIB9.
        Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.11. */
     distribution_session_desc->setTimeSynchronizationParameters(App::self().context()->timeSynchronizationParameters());
+    /* The parameters of the repair during the session, which the operator gives apart from those of the repair after it.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 5.1.1. */
+    distribution_session_desc->setInSessionObjectRepairParameters(populateInSessionObjRepairParameters(user_data_ing_session_id, distribution_session_info_key));
     return distribution_session_desc;
 }
 

@@ -445,3 +445,11 @@ t_eaec96b74e87_7df127ba8ecd_6fd7a1bc360a_mbs_session_id_rules_exe = executable('
     dependencies : [libmbsf_dep],
     install : false)
 test('test_eaec96b74e87_7df127ba8ecd_6fd7a1bc360a_mbs_session_id_rules', t_eaec96b74e87_7df127ba8ecd_6fd7a1bc360a_mbs_session_id_rules_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# the in-session Object Repair Parameters of an announced Distribution Session, see the test's own file comment.
+t_49eab36061aa_in_session_object_repair_parameters_exe = executable('test_49eab36061aa_in_session_object_repair_parameters',
+    'test_49eab36061aa_in_session_object_repair_parameters.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_49eab36061aa_in_session_object_repair_parameters', t_49eab36061aa_in_session_object_repair_parameters_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
