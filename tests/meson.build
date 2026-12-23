@@ -518,3 +518,12 @@ t_8fd4be68efe1_any_ue_ind_exe = executable('test_8fd4be68efe1_any_ue_ind_of_mult
     install : false)
 test('test_8fd4be68efe1_any_ue_ind_of_multicast_session', t_8fd4be68efe1_any_ue_ind_exe, suite: 'unit',
      args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# statsubscevents::requireDistSessionIds(), a subscription to an event of a Distribution Session names the Distribution Session, see the test's own file comment.
+t_ead995474ece_event_needs_id_exe = executable('test_ead995474ece_dist_session_event_needs_id',
+    'test_ead995474ece_dist_session_event_needs_id.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_ead995474ece_dist_session_event_needs_id', t_ead995474ece_event_needs_id_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+

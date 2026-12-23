@@ -55,6 +55,7 @@
 #include "NotificationOutcome.hh"
 #include "StatusNotifyCallbackRules.hh"
 #include "RequestLimitRules.hh"
+#include "StatSubscEventRules.hh"
 
 using reftools::mbsf::Event;
 using reftools::mbsf::EventNotification;
@@ -218,6 +219,11 @@ UserDataIngStatSubsc &UserDataIngStatSubsc::modify(CJson &json, bool as_request)
     //std::shared_ptr<MBSUserDataIngStatSubscPatch> mbs_user_data_ing_stat_subsc_patch = nullptr;
     //mbs_user_data_ing_stat_subsc_patch.reset(new MBSUserDataIngStatSubscPatch(json, as_request));
     MBSUserDataIngStatSubscPatch mbs_user_data_ing_stat_subsc_patch(json, as_request);
+    /* The events of a modification are held to the rule of a creation, before anything is changed.
+       Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.8. */
+    if (mbs_user_data_ing_stat_subsc_patch.getEventSubscs().has_value()) {
+        statsubscevents::requireDistSessionIds(mbs_user_data_ing_stat_subsc_patch.getEventSubscs().value());
+    }
     if (mbs_user_data_ing_stat_subsc_patch.getEventSubscs().has_value()) {
         m_mbsUserDataIngStatSubsc.setEventSubscs(mbs_user_data_ing_stat_subsc_patch.getEventSubscs().value());
     }
@@ -238,6 +244,10 @@ UserDataIngStatSubsc &UserDataIngStatSubsc::update(CJson &json, bool as_request)
     if (tmp.getMbsIngSessionId() != m_mbsUserDataIngStatSubsc.getMbsIngSessionId()) {
         throw ModelException("Cannot update MBSUserDataIngStatSubsc.mbsIngSessionId", "UserDataIngStatSubsc", "mbsIngSessionId", ProblemCause::MODIFICATION_NOT_ALLOWED);
     }
+
+    /* The events of a replacement are held to the rule of a creation, before anything is changed.
+       Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.8. */
+    statsubscevents::requireDistSessionIds(tmp.getEventSubscs());
 
     std::swap(m_mbsUserDataIngStatSubsc, tmp);
     resetEventSubscriptions();
@@ -501,6 +511,9 @@ static bool check_for_user_data_ing_session_and_distributions_sessions(CJson &su
     std::shared_ptr<MBSUserDataIngStatSubsc> mbs_user_data_ing_stat_subsc = nullptr;
     std::shared_ptr<UserDataIngSession> ing_session = nullptr;
     mbs_user_data_ing_stat_subsc.reset(new MBSUserDataIngStatSubsc(subsc, true));
+    /* An event of a Distribution Session is subscribed to with the Distribution Session named, else it could never be reported.
+       Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.8. */
+    statsubscevents::requireDistSessionIds(mbs_user_data_ing_stat_subsc->getEventSubscs());
     const std::string &mbs_user_data_ing_session_id = mbs_user_data_ing_stat_subsc->getMbsIngSessionId();
     try {
         ing_session = UserDataIngSession::find(mbs_user_data_ing_session_id);
