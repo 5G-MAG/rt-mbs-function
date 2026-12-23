@@ -667,6 +667,30 @@ MBSMFMBSSession &MBSMFMBSSession::setNrRedCapUeInfo(const std::optional<std::sha
     return *this;
 }
 
+MBSMFMBSSession &MBSMFMBSSession::setActiveTimeRange(const std::optional<std::chrono::system_clock::time_point> &start,
+                                                     const std::optional<std::chrono::system_clock::time_point> &end)
+{
+    if (m_session) {
+        /* The library frees each time with the session and sends them in the Create; an instant is given in microseconds since the epoch, as ogs_time_now().
+         * Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.9. */
+        auto set_time = [](ogs_time_t *&field, const std::optional<std::chrono::system_clock::time_point> &value) {
+            if (!value.has_value()) {
+                if (field) {
+                    ogs_free(field);
+                    field = nullptr;
+                }
+                return;
+            }
+            if (!field) field = static_cast<ogs_time_t*>(ogs_calloc(1, sizeof(ogs_time_t)));
+            ogs_assert(field);
+            *field = std::chrono::duration_cast<std::chrono::microseconds>(value->time_since_epoch()).count();
+        };
+        set_time(m_session->start_time, start);
+        set_time(m_session->termination_time, end);
+    }
+    return *this;
+}
+
 MBSMFMBSSession &MBSMFMBSSession::setAnyUeInd(bool any_ue_ind)
 {
     if (m_session) {

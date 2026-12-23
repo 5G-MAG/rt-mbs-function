@@ -3578,6 +3578,14 @@ bool UserDataIngSession::createMbsSession(const std::shared_ptr<UserDataIngSessi
                 ? MBS_SERVICE_TYPE_BROADCAST : MBS_SERVICE_TYPE_MULTICAST);
         if (!context_data->MBSSession) context_data->MBSSession = mb_smf_mbs_session;
         mb_smf_mbs_session->setCallback(UserDataIngDistSessId(context_data->ingSessionId, context_data->distSessionInfoKey));
+        /* The MBS activation time and the MBS termination time of the MBS Session are the range of the active periods of this Ingest Session.
+           Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.9. */
+        try {
+            const ActivePeriodsBase::TimeRange active_range(locate(context_data->ingSessionId)->activeTimeRange());
+            mb_smf_mbs_session->setActiveTimeRange(active_range.first, active_range.second);
+        } catch (const std::out_of_range &) {
+            /* the Ingest Session is not registered (yet): its active periods are not known here, so the MBS Session has no times */
+        }
         populate_mb_smf_mbs_session(context_data, mb_smf_mbs_session);
     }
 

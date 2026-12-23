@@ -380,3 +380,13 @@ test_user_data_ing_supp_feat_exe = executable('test_640952c0bc4b_15ebac29f9da_us
     dependencies : [libmbsf_dep],
     install : false)
 test('test_640952c0bc4b_15ebac29f9da_user_data_ing_supp_feat', test_user_data_ing_supp_feat_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# MBSMFMBSSession::setActiveTimeRange(), the MBS activation time and termination time of an MBS Session given to the MB-SMF, see the test's own file comment.
+test_activation_termination_time_to_mbsmf_exe = executable('test_b3c22b396f3d_activation_termination_time_to_mbsmf',
+    'test_b3c22b396f3d_activation_termination_time_to_mbsmf.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_b3c22b396f3d_activation_termination_time_to_mbsmf', test_activation_termination_time_to_mbsmf_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+

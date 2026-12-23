@@ -25,6 +25,7 @@
 #include "mb-smf-service-consumer.h"
 
 #include <atomic>
+#include <chrono>
 #include <mutex>
 #include <map>
 #include <vector>
@@ -114,6 +115,10 @@ public:
     MBSMFMBSSession &setActivityStatus(mb_smf_sc_activity_status_e activity_status);
     MBSMFMBSSession &setAnyUeInd(bool any_ue_ind);
     MBSMFMBSSession &setNrRedCapUeInfo(const std::optional<std::shared_ptr<reftools::mbsf::NrRedCapUeInfo> > &nr_red_cap_ue_info);
+    /** The MBS activation time and the MBS termination time of the MBS Session: the first start and the last end of the active periods of its Ingest Session,
+     *  an absent one for an Ingest Session that is active until further notice. The library sends them in the Create request only. */
+    MBSMFMBSSession &setActiveTimeRange(const std::optional<std::chrono::system_clock::time_point> &start,
+                                        const std::optional<std::chrono::system_clock::time_point> &end);
     MBSMFMBSSession &setServiceInfo(std::shared_ptr<reftools::mbsf::MbsServiceInfo> mbs_service_info);
     MBSMFMBSSession &setExternalServiceArea(std::shared_ptr<reftools::mbsf::ExternalMbsServiceArea> ext_mbs_service_area);
     MBSMFMBSSession &setServiceArea(std::shared_ptr<reftools::mbsf::MbsServiceArea> mbs_service_area);
