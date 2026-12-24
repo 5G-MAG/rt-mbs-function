@@ -38,6 +38,7 @@
 #include "PcfClient.hh"
 #include "MbsSessionNetworkRules.hh"
 #include "PcfGlueRules.hh"
+#include "MbsSecurityContextRules.hh"
 #include "UserDataIngSession.hh"
 
 namespace reftools::mbsf {
@@ -110,6 +111,12 @@ public:
 
     MBSMFMBSSession &setAssociatedSessionId(std::shared_ptr<reftools::mbsf::AssociatedSessionId> associated_session_id);
     MBSMFMBSSession &setAssociatedSessionIdString(const std::string &associated_session_id);
+    /** Give the MB-SMF the multicast session security context of the MSK and the MTK @p keys, in the Create request or in an Update. Nothing is changed (false) when the MB-SMF
+     * has been given those keys already, and a session of another service type than multicast takes none.
+     * Basis: 3GPP TS 23.247 V19.3.0, clause 6.13. */
+    bool setSecurityKeys(const mbssecuritycontext::KeyInfo &keys);
+    /** The keys that the session has been given, nothing before the first. */
+    const std::optional<mbssecuritycontext::KeyInfo> &securityKeys() const { return m_securityKeys; }
     MBSMFMBSSession &setSession(mb_smf_sc_mbs_session_t *session);
     MBSMFMBSSession &setSubscription(mb_smf_sc_mbs_status_subscription_t *subscription);
     MBSMFMBSSession &createStatusSubscription(uint16_t area_session_id, mb_smf_sc_mbs_session_event_type_e event_type,
@@ -240,6 +247,7 @@ private:
     static PolicyFailureHandler s_policyFailureHandler;
 
     mb_smf_sc_mbs_session_t *m_session;
+    std::optional<mbssecuritycontext::KeyInfo> m_securityKeys;
     mb_smf_sc_mbs_status_subscription_t *m_subscription;
     // Owned by this class, not by m_session: see setTmgi()'s own comment for the ownership
     // contract this rests on (mb-smf-service-consumer's mbs-session.c, code-derived).

@@ -547,6 +547,7 @@ public:
 
     static void changeDistSessionState(void *data);
     static void renewMbstfSubscriptionsTimer(void *data);
+    static void securityKeysTimer(void *data);
     static void currentDistSessionState(const UserDataIngDistSessId &ids);
 
     static void setMBSSessionFailureFlag(const UserDataIngDistSessId &ids, const std::optional<fiveg_mag_reftools::ProblemCause> &cause = std::nullopt, const std::optional<fiveg_mag_reftools::CJson> &problem_detail_json = std::nullopt);
@@ -642,6 +643,12 @@ private:
     void noteMbstfSubscriptionExpiry(const std::shared_ptr<ContextData> &context_data, const std::optional<std::string> &expiry_time);
     /** Starts the timer of the renewals at the earliest of the times at which a subscription is renewed, and stops it when there is none. */
     void armMbstfSubscriptionRenewal();
+    /** Give the MB-SMF the multicast session security context of the keys that the MBSSF module has in use now, in an Update of each multicast MBS Session that has not
+     *  been given them, and arm the timer for the next change of the keys.
+     *  Basis: 3GPP TS 23.247 V19.3.0, clause 6.13. */
+    void refreshSecurityKeys();
+    /** Starts the timer that looks for new keys a little after the keys of the Ingest Session are due to change, and stops it for keys that do not expire. */
+    void armSecurityKeysRefresh();
     void populateCarouselObject(const std::shared_ptr<Open5GSSBINFInstance> &nf_instance);
     void populateObjectCarousel(const std::string &object_locator);
 
@@ -665,6 +672,8 @@ private:
     std::unique_ptr<Open5GSTimer> m_activePeriodsTimer;
     // The timer of the renewals of the subscriptions at the MBSTF. Guarded by the event loop, as the timer is.
     std::unique_ptr<Open5GSTimer> m_subscriptionRenewalTimer;
+    // The timer of the refresh of the multicast session security context at the MB-SMF. Guarded by the event loop, as the timer is.
+    std::unique_ptr<Open5GSTimer> m_securityKeysTimer;
     bool m_startTimer;
     // The timer is waiting to release the Ingest Session at the end of its schedule, not to move its Distribution Sessions to another state. Guarded by the event loop, as the timer is.
     bool m_expiryArmed = false;

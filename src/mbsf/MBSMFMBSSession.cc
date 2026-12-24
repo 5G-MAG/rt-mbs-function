@@ -345,6 +345,28 @@ MBSMFMBSSession &MBSMFMBSSession::setAssociatedSessionId(std::shared_ptr< Associ
     return *this;
 }
 
+bool MBSMFMBSSession::setSecurityKeys(const mbssecuritycontext::KeyInfo &keys)
+{
+    if (!m_session || m_session->service_type != MBS_SERVICE_TYPE_MULTICAST) return false;
+    if (!mbssecuritycontext::mustGive(m_securityKeys, keys)) return false;
+
+    /* The context holds the current MSK with its MTK; the key of the keyList is the name of the MSK, so another MSK is another entry and the Update replaces the whole context.
+       Basis: 3GPP TS 29.532 V19.3.0, clause 5.3.2.3.1. */
+    mb_smf_sc_mbs_security_context_t *context = mb_smf_sc_mbs_security_context_new();
+    ogs_time_t lifetime = 0;
+    if (keys.mskLifetime) lifetime = ogs_time_from_sec(std::chrono::system_clock::to_time_t(*keys.mskLifetime));
+    const std::string name = mbssecuritycontext::keyName(keys);
+    if (!mb_smf_sc_mbs_security_context_add_key(context, name.c_str(), keys.keyDomainId.data(), keys.mskId.data(), keys.msk.data(),
+                                                keys.mskLifetime ? &lifetime : nullptr, keys.mtkId ? keys.mtkId->data() : nullptr, keys.mtk ? keys.mtk->data() : nullptr)) {
+        mb_smf_sc_mbs_security_context_delete(context);
+        return false;
+    }
+    mb_smf_sc_mbs_security_context_delete(m_session->mbs_security_context);
+    m_session->mbs_security_context = context;
+    m_securityKeys = keys;
+    return true;
+}
+
 MBSMFMBSSession &MBSMFMBSSession::setAssociatedSessionIdString(const std::string &associated_session_id)
 {
     if (m_session) {

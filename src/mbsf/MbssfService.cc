@@ -202,6 +202,50 @@ std::shared_ptr<reftools::mbsf::SecurityDescription> MbssfService::securityDescr
     return securitydesc::model(m_settings->description, protection->domain, protection->keyGroup);
 }
 
+std::optional<mbssecuritycontext::KeyInfo> MbssfService::securityKeys(const std::string &session_key,
+                                                                      const reftools::mbsf::MBSUserService::ExtServiceIdsType &service_ids, bool packet_method)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    /* Whether a Distribution Session is protected is the configuration's choice, as for the announcement of it. The MBSF is the MBS security function for the multicast
+       sessions, and the MSK and the MTK of the user service are the ones that the MBSSF module makes.
+       Basis: 3GPP TS 23.247 V19.3.0, clause 6.13. */
+    if (!m_settings || !m_settings->protectAll || !m_runtime) return std::nullopt;
+    std::vector<std::string> ids;
+    for (const auto &id : service_ids) if (id && !id->empty()) ids.push_back(*id);
+    if (!m_runtime->protect(session_key, ids, packet_method)) {
+        ogs_error("MBSSF: the keys of the Distribution Session %s cannot be made", session_key.c_str());
+        return std::nullopt;
+    }
+    m_sessions.insert(session_key);
+    const auto msk = m_runtime->currentMsk(session_key);
+    if (!msk) return std::nullopt;
+    return mbssecuritycontext::makeKeyInfo(*msk, m_runtime->currentMtk(session_key));
+}
+
+std::optional<mbssecuritycontext::KeyInfo> MbssfService::currentSecurityKeys(const std::string &session_key) const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (!m_runtime || m_sessions.find(session_key) == m_sessions.end()) return std::nullopt;
+    const auto msk = m_runtime->currentMsk(session_key);
+    if (!msk) return std::nullopt;
+    return mbssecuritycontext::makeKeyInfo(*msk, m_runtime->currentMtk(session_key));
+}
+
+std::optional<std::chrono::system_clock::time_point> MbssfService::nextKeyChange(const std::string &session_key) const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (!m_settings || !m_runtime || m_sessions.find(session_key) == m_sessions.end()) return std::nullopt;
+    const auto msk = m_runtime->currentMsk(session_key);
+    if (!msk) return std::nullopt;
+    return mbssecuritycontext::nextChange(*msk, m_runtime->currentMtk(session_key), m_settings->runtime.keyPolicy);
+}
+
+std::chrono::milliseconds MbssfService::keyTickInterval() const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_settings ? m_settings->runtime.tickInterval : std::chrono::milliseconds(1000);
+}
+
 void MbssfService::announce(const std::string &session_key, const reftools::mbsf::MBSUserService::ExtServiceIdsType &service_ids, DistributionSessionDesc *desc)
 {
     if (!desc) return;

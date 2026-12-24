@@ -963,3 +963,12 @@ t_9180cb58f712_term_identifiers_exe = executable('test_9180cb58f712_a13f3bde3451
     dependencies : [libmbsf_dep],
     install : false)
 test('test_9180cb58f712_a13f3bde3451_profile_term_identifiers', t_9180cb58f712_term_identifiers_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The multicast session security context that the MBSF gives the MB-SMF, from the MSK and the MTK of the MBSSF module, see the test's own file comment.
+test_684141351170_mbs_security_context_exe = executable('test_684141351170_mbs_security_context_to_mbsmf',
+    'test_684141351170_mbs_security_context_to_mbsmf.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_684141351170_mbs_security_context_to_mbsmf', test_684141351170_mbs_security_context_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')

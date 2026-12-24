@@ -1533,6 +1533,51 @@ void UserDataIngSession::renewMbstfSubscriptionsTimer(void *data)
     }
 }
 
+void UserDataIngSession::securityKeysTimer(void *data)
+{
+    const std::string id(reinterpret_cast<const char*>(data));
+    try {
+        find(id)->refreshSecurityKeys();
+    } catch (const std::out_of_range &e) {
+        ogs_error("%s", std::format("MBS User Data Ingest Session [{}] does not exist.", id).c_str());
+    }
+}
+
+void UserDataIngSession::armSecurityKeysRefresh()
+{
+    /* The MSK or the MTK that is due is rotated by the key management server at its next tick, so the keys are looked at after the tick that follows the time they are due. */
+    const auto due = MbssfService::self().nextKeyChange(m_UserDataIngSessionId);
+    if (!due) {
+        if (m_securityKeysTimer) m_securityKeysTimer->stop();
+        return;
+    }
+    const auto now = std::chrono::system_clock::now();
+    const auto look_at = std::max(*due + MbssfService::self().keyTickInterval() + std::chrono::milliseconds(100), now + std::chrono::milliseconds(500));
+    if (!m_securityKeysTimer) {
+        m_securityKeysTimer.reset(new Open5GSTimer(ogs_timer_add(ogs_app()->timer_mgr, securityKeysTimer, (void *)m_UserDataIngSessionId.c_str())));
+    }
+    m_securityKeysTimer->start(timerDurationMs(look_at, now));
+}
+
+void UserDataIngSession::refreshSecurityKeys()
+{
+    const auto keys = MbssfService::self().currentSecurityKeys(m_UserDataIngSessionId);
+    if (keys) {
+        std::vector<std::shared_ptr<MBSMFMBSSession>> sessions;
+        forEachDistributionSessionInfo([&sessions](const std::string &, const std::shared_ptr<ContextData> &context) -> bool {
+            if (context && context->MBSSession && !context->release.active()) sessions.push_back(context->MBSSession);
+            return true;
+        });
+        /* The MBS Session of a multiplex is one for all its members, which see the keys as given after the first. When the MSK needs to be updated the MBSF sends the updated
+           multicast session security context to the MB-SMF, with an updated MTK where there is one.
+           Basis: 3GPP TS 23.247 V19.3.0, clause 6.13. */
+        for (const auto &session : sessions) {
+            if (session->setSecurityKeys(*keys)) session->pushChanges();
+        }
+    }
+    armSecurityKeysRefresh();
+}
+
 void UserDataIngSession::renewMbstfSubscriptions()
 {
     const auto now = std::chrono::system_clock::now();
@@ -4627,6 +4672,7 @@ void UserDataIngSession::setMBSSessionFlag(const UserDataIngDistSessId &ids)
         std::shared_ptr<UserDataIngSession> ing_sess = locate(ids.first);
         std::shared_ptr<ContextData> context_data = ing_sess->getDistributionSessionInfoData(ids.second);
         context_data->MBSSessionStatus = MBSSessionState::CREATED;
+        ing_sess->armSecurityKeysRefresh();
         if (context_data->release.establishing()) {
             /* Step 2a of the establishment at the next active period; step 2b, the Distribution Session in the MBSTF, follows. Nothing answers a
                request here, the Ingest Session was answered when it was created. */
@@ -6670,6 +6716,18 @@ static bool refuse_invalid_ing_session_body(const std::shared_ptr<UserDataIngSes
     return true;
 }
 
+/* The multicast session security context of an MBS Session is made from the keys that the MBSSF module has for the user service, where security protection is applied. */
+static void give_mbs_security_keys(const std::shared_ptr<UserDataIngSession::ContextData> &context_data, const std::shared_ptr<MBSMFMBSSession> &mb_smf_mbs_session)
+{
+    if (mb_smf_mbs_session->getServiceType() != MBS_SERVICE_TYPE_MULTICAST) return;
+    std::shared_ptr<UserDataIngSession> ing_sess = UserDataIngSession::locate(context_data->ingSessionId);
+    if (!ing_sess || !ing_sess->mbsUserService()) return;
+    const auto &method = context_data->info->getDistrMethod();
+    const bool packet_method = method && method->getValue() == DistributionMethod::VAL_PACKET;
+    const auto keys = MbssfService::self().securityKeys(context_data->ingSessionId, ing_sess->mbsUserService()->serviceIds(), packet_method);
+    if (keys) mb_smf_mbs_session->setSecurityKeys(*keys);
+}
+
 static std::shared_ptr<MBSMFMBSSession> populate_mb_smf_mbs_session(
                 const std::shared_ptr<UserDataIngSession::ContextData> &context_data,
                 const std::shared_ptr<MBSMFMBSSession> &mb_smf_mbs_session) {
@@ -6747,6 +6805,10 @@ static std::shared_ptr<MBSMFMBSSession> populate_mb_smf_mbs_session(
     /* An absent nrRedCapUeInfo is given as none, since context_data->info is the whole Distribution Session and an update may have removed it.
        Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.9. */
     mb_smf_mbs_session->setNrRedCapUeInfo(context_data->info->getNrRedCapUeInfo());
+
+    /* Where security protection is applied, the MBSF gives the MB-SMF the multicast session security context with the MSK and the MTK, in the Create and in the Update.
+       Basis: 3GPP TS 23.247 V19.3.0, clause 6.13. */
+    give_mbs_security_keys(context_data, mb_smf_mbs_session);
 
     context_data->MBSSession = mb_smf_mbs_session;
     /* A Broadcast MBS Session is subscribed to for its delivery status, which gives Session started, User Data delivery started and Session released.

@@ -18,6 +18,7 @@
  * under the License.
  */
 
+#include <chrono>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -25,6 +26,7 @@
 #include <string>
 
 #include "common.hh"
+#include "MbsSecurityContextRules.hh"
 #include "MbssfSettings.hh"
 #include "openapi/model/MBSUserService.h"
 #include "openapi/model/SecurityDescription.h"
@@ -68,6 +70,24 @@ public:
     /** Announce the Distribution Session @p desc with its SecurityDescription, which the Ingest Session @p session_key and the user service identifiers @p service_ids
      * give it (see securityDescription(); the method of the description says streaming or download). Nothing is added when the session is not protected. */
     void announce(const std::string &session_key, const reftools::mbsf::MBSUserService::ExtServiceIdsType &service_ids, DistributionSessionDesc *desc);
+
+    /** The current MSK and MTK of the Ingest Session as the MB-SMF is given them in the multicast session security context. The keys are made here when the session has none yet
+     * (the same keys as securityDescription() gives, so the MBSF has one MSK for the user service). Nothing when the module is not configured, the configuration protects
+     * none, or the keys cannot be made.
+     *
+     * \param session_key  the Ingest Session identifier
+     * \param service_ids  the identifiers of the user service, which a UE registers with
+     * \param packet_method  a PACKET Distribution Session (streaming, SRTP) and not an OBJECT one (download) */
+    std::optional<mbssecuritycontext::KeyInfo> securityKeys(const std::string &session_key, const reftools::mbsf::MBSUserService::ExtServiceIdsType &service_ids, bool packet_method);
+
+    /** The current keys of an Ingest Session that is protected, nothing for one that is not. */
+    std::optional<mbssecuritycontext::KeyInfo> currentSecurityKeys(const std::string &session_key) const;
+
+    /** When the keys of the protected Ingest Session next change by themselves (the end of the MSK lifetime or of the MTK lifetime), nothing when they do not expire. */
+    std::optional<std::chrono::system_clock::time_point> nextKeyChange(const std::string &session_key) const;
+
+    /** How often the key management server looks for keys that are due. */
+    std::chrono::milliseconds keyTickInterval() const;
 
     /** The keys of the Ingest Session are deleted (it is released). */
     void release(const std::string &session_key);
