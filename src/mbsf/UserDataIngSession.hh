@@ -399,6 +399,8 @@ public:
     static std::optional<std::string> getObjectDistributionUrl(const std::shared_ptr<reftools::mbsf::MBSDistributionSessionInfo> &info);
     static std::list<std::optional<std::string>, fiveg_mag_reftools::OgsAllocator<std::optional<std::string>>> getObjectAcquisitionIds(const std::shared_ptr<reftools::mbsf::MBSDistributionSessionInfo> &info);
     static bool tmgi(mb_smf_sc_tmgi_t *tmgi, const UserDataIngDistSessId &ids);
+    /** The TMGI of the MBS Session of the Distribution Session is the one that the MBSF allocated before it, with Nmbsmf_TMGI_Allocate (mbsf.tmgiAllocation first). */
+    static bool tmgiAllocatedBeforeSession(const UserDataIngDistSessId &ids);
     static std::optional<std::string> getObjectIngestBaseUrl(const std::shared_ptr<reftools::mbsf::DistSession> &session);
 
     static void removeDistributionSessionInfos(const UserDataIngDistSessId &ids);

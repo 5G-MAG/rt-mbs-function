@@ -138,6 +138,7 @@ libmbsf_dist_sources = files('''
     RedirectRules.hh
     PatchEnhRules.hh
     UpdateResponseRules.hh
+    TmgiAllocationRules.hh
     AnnouncementBundleResponse.hh
     TmgiRelease.hh
     MBSNcgi.cc

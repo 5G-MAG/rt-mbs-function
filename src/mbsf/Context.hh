@@ -42,6 +42,7 @@
 #include "IntendedServiceAreaRules.hh"
 #include "RedirectRules.hh"
 #include "UpdateResponseRules.hh"
+#include "TmgiAllocationRules.hh"
 #include "openapi/model/MbsSessionId.h"
 
 namespace reftools::mbsf {
@@ -270,6 +271,12 @@ public:
      * UpdateResponseRules.hh.
      * Basis: 3GPP TS 29.580 V19.6.0, clause 5.3.2.4.2. */
     updateresponse::Style updateResponseStyle = updateresponse::Style::REPRESENTATION;
+
+    /** Where the MBSF has the TMGI of a Distribution Session without an MBS Session ID allocated (mbsf.tmgiAllocation): withSession, the default, asks the
+     * MB-SMF for it in the creation of the MBS Session, first allocates it with Nmbsmf_TMGI_Allocate and creates the MBS Session with it. The two clauses are
+     * followed in turn, see TmgiAllocationRules.hh.
+     * Basis: 3GPP TS 26.502 V19.6.0, clause 5.3. */
+    tmgiallocation::Mode tmgiAllocationMode = tmgiallocation::Mode::WITH_SESSION;
 
     /** The redirections the operator has configured (mbsf.redirects), which answer the requests they name with a 307 or 308 to the same resource at another
      * service instance, see RedirectRules.hh. None is configured by default, and then no request is redirected.

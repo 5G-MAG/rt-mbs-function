@@ -43,6 +43,7 @@
 
 #include "MBSMFMBSSession.hh"
 #include "TmgiRelease.hh"
+#include "TmgiAllocationRules.hh"
 
 using fiveg_mag_reftools::CJson;
 using fiveg_mag_reftools::ProblemCause;
@@ -84,6 +85,11 @@ MBSMFMBSSession::~MBSMFMBSSession()
     deleteSession();
     if (m_session) mb_smf_sc_mbs_session_set_callback(m_session, nullptr, nullptr);
     if (m_subscription) mb_smf_sc_mbs_status_subscription_set_notification_callback(m_subscription, nullptr, nullptr);
+    if (m_allocatingTmgi) {
+        // The MB-SMF may still answer. The library keeps the TMGI it is to answer for, and must not call this object once it is gone.
+        mb_smf_sc_tmgi_set_callback(m_allocatingTmgi, nullptr, nullptr);
+        m_allocatingTmgi = nullptr;
+    }
     if (m_afSuppliedTmgi) {
         // Ownership: see setTmgi()'s own comment. The library neither copies an AF-supplied
         // TMGI nor frees it when the session is torn down (mbs-session.c's own
@@ -130,6 +136,14 @@ void MBSMFMBSSession::deleteSession(bool session_is_over)
     if (m_deleteRequested.exchange(true)) return;
     if (m_session) {
         ogs_debug("MBSMFMBSSession::deleteSession: this=%p, m_session=%p", this, m_session);
+        /* The release of an MBS Session that the MB-SMF has is what de-allocates the TMGI the MBSF allocated for it. Where the MB-SMF never had it, nothing but
+           the MBSF can give the TMGI back.
+           Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.4. */
+        if (m_tmgiAllocatedFirst && m_afSuppliedTmgi && !m_changesInFlight && !mb_smf_sc_mbs_session_get_resource_id(m_session) &&
+                tmgiallocation::deallocateUnused(true, false, getLocationDependent(), session_is_over)) {
+            mb_smf_sc_tmgi_set_callback(m_afSuppliedTmgi, nullptr, nullptr);
+            mb_smf_sc_tmgi_send_deallocate(m_afSuppliedTmgi);
+        }
         armTmgiDeallocation(session_is_over);
         if (m_subscription) mb_smf_sc_mbs_status_subscription_delete(m_subscription);
         mb_smf_sc_mbs_session_delete(m_session);
@@ -328,7 +342,7 @@ bool MBSMFMBSSession::processEvent(Open5GSEvent &MBSMFEvent)
                     if (mbsf_event->result == OGS_OK) {
                         ogs_info("MBS Session %s [%p] created", mb_smf_sc_mbs_session_get_resource_id(mbsf_event->mbs_session),
                                  mbsf_event->mbs_session);
-                        if (mbsf_event->mbs_session->tmgi_req) {
+                        if (mbsf_event->mbs_session->tmgi_req || UserDataIngSession::tmgiAllocatedBeforeSession(*ids)) {
                             if (mbsf_event->mbs_session->tmgi) {
                                 mb_smf_sc_tmgi_t *tmgi = mbsf_event->mbs_session->tmgi;
 
@@ -636,6 +650,89 @@ MBSMFMBSSession &MBSMFMBSSession::setTmgiRequest(bool tmgi_req)
         m_session->tmgi_req = tmgi_req;
     }
     return *this;
+}
+
+MBSMFMBSSession &MBSMFMBSSession::expectTmgiFirst()
+{
+    /* What is pushed meanwhile is queued by pushChanges(), as it is behind a request in flight. */
+    m_tmgiAllocationPending = true;
+    m_tmgiRequestSent = false;
+    m_changesInFlight = true;
+    return *this;
+}
+
+MBSMFMBSSession &MBSMFMBSSession::requestTmgiFirst()
+{
+    if (!m_tmgiAllocationPending || m_tmgiRequestSent.exchange(true)) return *this;
+
+    /* The TMGI is made and kept before the request goes, as the answer can come as soon as it is sent. A TMGI that was not allocated yet is a request for a
+       new one. */
+    mb_smf_sc_tmgi_t *tmgi = mb_smf_sc_tmgi_new();
+    mb_smf_sc_tmgi_set_callback(tmgi, tmgiAllocationAnswer, this);
+    m_allocatingTmgi = tmgi;
+    m_tmgiRequestedAt = std::chrono::steady_clock::now();
+    mb_smf_sc_tmgi_send_allocate(tmgi);
+    return *this;
+}
+
+void MBSMFMBSSession::checkTmgiAllocation()
+{
+    if (!m_tmgiAllocationPending || !m_tmgiRequestSent) return;
+
+    const std::chrono::microseconds limit(tmgiallocation::answerLimit(std::chrono::microseconds(ogs_local_conf()->time.message.sbi.client_wait_duration)));
+    if (!tmgiallocation::overdue(m_tmgiRequestedAt, std::chrono::steady_clock::now(), limit)) return;
+
+    if (m_tmgiAllocationPending.exchange(false)) {
+        ogs_error("The MB-SMF did not answer the Nmbsmf_TMGI_Allocate request in time");
+        tmgiAllocationFailed(OGS_ETIMEDOUT, nullptr);
+    }
+}
+
+void MBSMFMBSSession::tmgiAllocationFailed(int result, const OpenAPI_problem_details_t *problem_details)
+{
+    m_changesInFlight = false;
+    m_sendUpdates = false;
+    /* The MBS Session cannot be created without the TMGI, and what the Distribution Session is told is the result of its creation. */
+    m_members.setCreateResult(result);
+    sendToMembers(MBSF_LOCAL_EVENT_MBS_SESSION_CREATE_RESULT, m_session, result, problem_details);
+}
+
+void MBSMFMBSSession::tmgiAllocationAnswer(mb_smf_sc_tmgi_t *tmgi, int result, const OpenAPI_problem_details_t *problem_details, void *data)
+{
+    MBSMFMBSSession *session = reinterpret_cast<MBSMFMBSSession*>(data);
+    if (!session || !tmgi) return;
+
+    /* Only the one that ends the wait acts on the outcome: this answer, or the check that the MB-SMF is overdue. */
+    const bool awaited = session->m_tmgiAllocationPending.exchange(false);
+
+    if (result != OGS_OK) {
+        ogs_error("Nmbsmf_TMGI_Allocate failed (%i)", result);
+        if (awaited) session->tmgiAllocationFailed(result, problem_details);
+        return;
+    }
+
+    /* The TMGI is the MBSF's from here, and the library is not to call this object about it again: the object may be gone when it has more to report. */
+    mb_smf_sc_tmgi_set_callback(tmgi, nullptr, nullptr);
+    session->m_allocatingTmgi = nullptr;
+    session->m_afSuppliedTmgi = tmgi;
+    session->m_tmgiAllocatedFirst = true;
+    ogs_info("TMGI allocated before the MBS Session: %s", mb_smf_sc_tmgi_repr(tmgi));
+
+    if (!awaited || session->m_deleteRequested || !session->m_session) {
+        /* The MBS Session was dropped, or the wait for the answer ended, before the answer came. */
+        ogs_warn("The TMGI was allocated after the MBS Session was given up, it is given back to the MB-SMF");
+        mb_smf_sc_tmgi_send_deallocate(tmgi);
+        return;
+    }
+
+    /* The MBS Session is created with the TMGI as the one in step 7 of the provisioning, which the library sends to the MB-SMF that allocated it.
+       Basis: 3GPP TS 26.502 V19.6.0, clause 5.3. */
+    mb_smf_sc_mbs_session_set_tmgi(session->m_session, tmgi);
+    session->m_changesInFlight = false;
+    if (session->m_sendUpdates) {
+        session->m_sendUpdates = false;
+        if (!session->pushChanges()) session->tmgiAllocationFailed(OGS_ERROR, nullptr);
+    }
 }
 
 MBSMFMBSSession &MBSMFMBSSession::setTmgi(std::shared_ptr<Tmgi> tmgi)

@@ -134,6 +134,20 @@ public:
 
     void deleteSession(bool session_is_over = false);
 
+    /** The TMGI of the MBS Session is allocated with the Nmbsmf_TMGI_Allocate service operation before the MBS Session is created (mbsf.tmgiAllocation first).
+     *
+     * expectTmgiFirst() is called before the changes of the MBS Session are put together: what is pushed from then on waits for the TMGI. requestTmgiFirst() is
+     * called once they are, and sends the request to the MB-SMF. The answer sets the TMGI on the session, and the creation of the MBS Session follows with it. An
+     * error answer, or none within the time the MBSF waits (checkTmgiAllocation()), is the result of the creation of the MBS Session.
+     * Basis: 3GPP TS 26.502 V19.6.0, clause 5.3. */
+    MBSMFMBSSession &expectTmgiFirst();
+    MBSMFMBSSession &requestTmgiFirst();
+    void checkTmgiAllocation();
+    /** The TMGI of this session is the one that the MBSF allocated before it, and the MBS Application Provider and the MB-SMF had no part in it. */
+    bool tmgiAllocatedFirst() const { return m_tmgiAllocatedFirst; }
+    /** The result of the allocation, as the library reports it. Public for the test, the library is the one that calls it. */
+    static void tmgiAllocationAnswer(mb_smf_sc_tmgi_t *tmgi, int result, const OpenAPI_problem_details_t *problem_details, void *data);
+
     /* Whether the MB-SMF is asked to de-allocate the TMGI of the session once it has released it (TmgiRelease.hh); the TMGI the MBSF asked the MB-SMF
        for is told here, as the library does not keep who asked. */
     MBSMFMBSSession &setTmgiRequestedByMbsf(bool requested);
@@ -189,6 +203,15 @@ private:
     // contract this rests on (mb-smf-service-consumer's mbs-session.c, code-derived).
     mb_smf_sc_tmgi_t *m_afSuppliedTmgi;
     bool m_tmgiRequestedByMbsf = false;
+    // The TMGI that the MBSF asks the MB-SMF for before the MBS Session (expectTmgiFirst()). It is the library's until the answer, and then this object's, as
+    // m_afSuppliedTmgi is (m_tmgiAllocatedFirst).
+    mb_smf_sc_tmgi_t *m_allocatingTmgi = nullptr;
+    // Set between expectTmgiFirst() and the answer, or the end of the wait for it, whichever comes first, and only the one that clears it acts on the outcome.
+    std::atomic<bool> m_tmgiAllocationPending{false};
+    std::atomic<bool> m_tmgiRequestSent{false};
+    bool m_tmgiAllocatedFirst = false;
+    std::chrono::steady_clock::time_point m_tmgiRequestedAt;
+    void tmgiAllocationFailed(int result, const OpenAPI_problem_details_t *problem_details);
     std::atomic<bool> m_changesInFlight;
     std::atomic<bool> m_sendUpdates;
     // Set once deleteSession() has asked the MB-SMF to release this session, so a second call is a

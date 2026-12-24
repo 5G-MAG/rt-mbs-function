@@ -334,6 +334,10 @@ bool Context::parseConfig()
                     const std::optional<updateresponse::Style> style(updateresponse::parseConfiguration(std::string(mbsf_iter.value())));
                     if (!style) throw std::out_of_range("Bad configuration value at mbsf.updateResponse, it is 200 or 204");
                     updateResponseStyle = *style;
+                } else if (mbsf_key == "tmgiAllocation") {
+                    const std::optional<tmgiallocation::Mode> mode(tmgiallocation::parseMode(std::string(mbsf_iter.value())));
+                    if (!mode) throw std::out_of_range("Bad configuration value at mbsf.tmgiAllocation, it is withSession or first");
+                    tmgiAllocationMode = *mode;
                 } else if (mbsf_key == "redirects") {
                     Open5GSYamlIter redirect_array(mbsf_iter);
                     do {

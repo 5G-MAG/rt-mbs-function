@@ -607,3 +607,12 @@ t_user_ser_ad_mbs5_exe = executable('test_bc10a06218b8_user_ser_ad_notification_
     dependencies : [libmbsf_dep],
     install : false)
 test('test_bc10a06218b8_user_ser_ad_notification_mbs5_url', t_user_ser_ad_mbs5_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# tmgiallocation::allocateFirst() and the rules about the wait for the answer and the TMGI given back, and MBSMFMBSSession::expectTmgiFirst(), see the test's own file comment.
+t_tmgi_allocate_exe = executable('test_1dc2e205383c_tmgi_allocate_before_session',
+    'test_1dc2e205383c_tmgi_allocate_before_session.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_1dc2e205383c_tmgi_allocate_before_session', t_tmgi_allocate_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')

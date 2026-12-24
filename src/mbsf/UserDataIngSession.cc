@@ -140,6 +140,7 @@
 #include "UserDataIngSession.hh"
 #include "RequestLimitRules.hh"
 #include "MbsSessionStatusRules.hh"
+#include "TmgiAllocationRules.hh"
 #include "ExpiryRules.hh"
 
 using fiveg_mag_reftools::CJson;
@@ -3749,6 +3750,8 @@ bool UserDataIngSession::createMbsSession(const std::shared_ptr<UserDataIngSessi
     // this, not another rebuild.
     if (context_data->MBSSession) {
         ogs_debug("createMbsSession: MBS Session already exists for this context, not recreating");
+        /* This check comes round again and again, which is how an Nmbsmf_TMGI_Allocate request that nobody answered is found out. */
+        context_data->MBSSession->checkTmgiAllocation();
         return true;
     }
 
@@ -3898,11 +3901,13 @@ bool UserDataIngSession::createMbsSession(const std::shared_ptr<UserDataIngSessi
            The test is on the provisioned mbsSessionId, not on the SSM resolved above, which is
            present here either way. */
         bool request_tmgi = false;
+        bool session_id_nominated = true;
         if (context_data->info) {
             const std::optional<std::shared_ptr<MbsSessionId> > &mbs_session_id =
                     context_data->info->getMbsSessionId();
             if (!mbs_session_id.has_value() || !mbs_session_id.value()) {
                 request_tmgi = true;
+                session_id_nominated = false;
             } else {
                 const std::optional<bool> &location_dependent = context_data->info->getLocationDependent();
                 if (mbs_session_id.value()->getSsm().has_value() &&
@@ -3924,7 +3929,13 @@ bool UserDataIngSession::createMbsSession(const std::shared_ptr<UserDataIngSessi
         if (context_data->afSuppliedTmgi) {
             mb_smf_mbs_session->setTmgi(context_data->afSuppliedTmgi);
         } else if (request_tmgi) {
-            mb_smf_mbs_session->setTmgiRequest(true);
+            /* Where the operator has it so, the TMGI is allocated before the MBS Session is created, which then takes it as the identifier it is given.
+               Basis: 3GPP TS 26.502 V19.6.0, clause 5.3. */
+            if (tmgiallocation::allocateFirst(App::self().context()->tmgiAllocationMode, session_id_nominated)) {
+                mb_smf_mbs_session->expectTmgiFirst();
+            } else {
+                mb_smf_mbs_session->setTmgiRequest(true);
+            }
             context_data->tmgiRequestedFromMbsmf = true;
         }
         mb_smf_mbs_session->setTmgiRequestedByMbsf(context_data->tmgiRequestedFromMbsmf);
@@ -3951,6 +3962,8 @@ bool UserDataIngSession::createMbsSession(const std::shared_ptr<UserDataIngSessi
             /* the Ingest Session is not registered (yet): its active periods are not known here, so the MBS Session has no times */
         }
         populate_mb_smf_mbs_session(context_data, mb_smf_mbs_session);
+        /* The changes above wait for the TMGI, which is asked for now that they are all in. */
+        mb_smf_mbs_session->requestTmgiFirst();
     }
 
     return true;
@@ -5295,6 +5308,14 @@ bool UserDataIngSession::tmgi(mb_smf_sc_tmgi_t *tmgi, const UserDataIngDistSessI
 
     return tmgi_set;
 
+}
+
+bool UserDataIngSession::tmgiAllocatedBeforeSession(const UserDataIngDistSessId &ids)
+{
+    std::shared_ptr<UserDataIngSession> ing_sess = locate(ids.first);
+    if (!ing_sess) return false;
+    const std::shared_ptr<ContextData> context_data = ing_sess->getDistributionSessionInfoData(ids.second);
+    return context_data && context_data->MBSSession && context_data->MBSSession->tmgiAllocatedFirst();
 }
 
 void UserDataIngSession::requiresUserServiceAnnouncement()
