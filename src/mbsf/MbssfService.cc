@@ -26,13 +26,14 @@
 #include "ogs-app.h"
 
 #include "DistributionSessionDesc.hh"
+#include "Gba.hh"
 #include "ServerIdentification.hh"
 
 MBSF_NAMESPACE_START
 
 namespace {
 
-/** Until a BSF or an AAnF can be asked for the credentials of a UE, the key management server says it cannot (504, TS 33.246 table G.2.4-1). */
+/** Without a BSF or an AAnF to ask for the credentials of a UE (none configured), the key management server says it cannot (504, TS 33.246 table G.2.4-1). */
 class NoCredentials : public mbssf::CredentialProvider {
 public:
     mbssf::CredentialLookup find(const std::string &) override
@@ -117,8 +118,32 @@ void MbssfService::start()
         /* The clause has TLS supported on the content interfaces, and a server that has no key and certificate to give serves cleartext only. */
         ogs_warn("mbssf.server has no tls: the key management endpoint is served over cleartext HTTP");
     }
-    if (!m_credentials) m_credentials = std::make_unique<NoCredentials>();
-    auto runtime = std::make_unique<mbssf::MbssfRuntime>(config, *m_credentials);
+    /* A provider that was set is used; otherwise the keys of the UEs come from the BSF that the configuration names, or nowhere. */
+    mbssf::CredentialProvider *provider = m_credentials.get();
+    if (!provider && m_settings->gba.enabled) {
+        /* The keys of the UEs come from the BSF over Nbsp_GBA; UICC key management and 2G GBA follow what the SecurityDescription announces.
+           Basis: 3GPP TS 33.246 V19.0.0, clause 6.1. */
+        mbssf::GbaConfig gba;
+        gba.bsfUrl = m_settings->gba.bsfUrl;
+        gba.nafFqdn = config.mbssf.nafFqdn;
+        gba.uaSecurityProtocolId = m_settings->gba.uaSecurityProtocolId;
+        gba.uiccKeyManagement = m_settings->description.uiccKeyManagement;
+        gba.allow2gGba = m_settings->description.gba2gAllowed;
+        gba.maxCacheAge = std::chrono::seconds(m_settings->gba.maxCacheAge);
+        mbssf::CurlPoster::Options poster;
+        poster.timeout = std::chrono::seconds(m_settings->gba.timeout);
+        poster.http2PriorKnowledge = m_settings->gba.http2PriorKnowledge;
+        poster.caFile = m_settings->gba.caFile;
+        auto gba_provider = std::make_unique<mbssf::GbaCredentialProvider>(gba, std::make_unique<mbssf::CurlPoster>(poster));
+        gba_provider->logger = config.mbssf.log;
+        m_configured_credentials = std::move(gba_provider);
+        provider = m_configured_credentials.get();
+    }
+    if (!provider) {
+        m_configured_credentials = std::make_unique<NoCredentials>();
+        provider = m_configured_credentials.get();
+    }
+    auto runtime = std::make_unique<mbssf::MbssfRuntime>(config, *provider);
     if (!runtime->start()) throw std::runtime_error("the MBSSF key management server cannot start (the key and certificate, the HTTP port or the MIKEY port)");
     ogs_info("MBSSF key management server running (HTTP%s port %u, MIKEY port %u)", config.http.tlsKeyPem.empty() ? "" : "S", static_cast<unsigned>(runtime->httpPort()),
              static_cast<unsigned>(runtime->mikeyPort()));
@@ -134,6 +159,9 @@ void MbssfService::stop()
         m_sessions.clear();
     }
     if (runtime) runtime->stop();
+    runtime.reset();
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_configured_credentials.reset();
 }
 
 std::shared_ptr<reftools::mbsf::SecurityDescription> MbssfService::securityDescription(const std::string &session_key,

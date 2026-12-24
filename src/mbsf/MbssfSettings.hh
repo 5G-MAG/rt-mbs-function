@@ -18,6 +18,7 @@
  * under the License.
  */
 
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <map>
@@ -29,6 +30,7 @@
 #include "Open5GSYamlIter.hh"
 #include "SecurityDescriptionRules.hh"
 
+#include "Gba.hh"
 #include "Runtime.hh"
 
 MBSF_NAMESPACE_START
@@ -87,6 +89,17 @@ struct Settings {
     mbssf::RuntimeConfig runtime;                    //!< the server, the delivery of keys, the keys
     std::string tlsPrivateKeyFile;
     std::string tlsCertificateFile;
+
+    /** The BSF that GBA gets the keys of the UEs from (the NAF role of the MBSSF, TS 33.246 clause 6.1). Without a BSF address GBA is not offered. */
+    struct Gba {
+        bool enabled = false;
+        std::string bsfUrl;
+        std::string uaSecurityProtocolId = mbssf::gba::kUaSecurityProtocolId;
+        unsigned maxCacheAge = 30;                   //!< seconds
+        unsigned timeout = 5;                        //!< seconds
+        bool http2PriorKnowledge = false;
+        std::string caFile;
+    } gba;
 };
 
 namespace detail {
@@ -146,7 +159,7 @@ inline std::optional<std::string> parse(const Node &mbssf, Settings &out)
         return std::nullopt;
     };
 
-    static const std::vector<std::string> known = {"protection", "nafFqdn", "keyDomain", "keyManagement", "server", "mikey", "keys", "users"};
+    static const std::vector<std::string> known = {"protection", "nafFqdn", "keyDomain", "keyManagement", "server", "mikey", "keys", "users", "gba"};
     for (const auto &[key, node] : mbssf.map) {
         bool ok = false;
         for (const auto &k : known) ok = ok || k == key;
@@ -252,6 +265,30 @@ inline std::optional<std::string> parse(const Node &mbssf, Settings &out)
             if (*step == 0) return "mbssf.keys.mtkIdIncrement: greater than zero is expected";
             s.runtime.keyPolicy.mtkIdIncrement = static_cast<mbssf::MtkId>(*step);
         }
+    }
+
+    /* The BSF. */
+    if (const Node *g = mbssf.find("gba")) {
+        if (g->kind != Node::Kind::Map) return "mbssf.gba: a mapping is expected";
+        const Node *url = g->find("bsfUrl");
+        if (!url || url->kind != Node::Kind::Scalar || (url->scalar.rfind("http://", 0) != 0 && url->scalar.rfind("https://", 0) != 0) || detail::hostOf(url->scalar).empty())
+            return "mbssf.gba.bsfUrl: the http or https URL of the BSF is expected";
+        s.gba.enabled = true;
+        s.gba.bsfUrl = url->scalar;
+        while (s.gba.bsfUrl.size() > 1 && s.gba.bsfUrl.back() == '/') s.gba.bsfUrl.pop_back();
+        if (auto e = text(*g, "uaSecurityProtocolId", "mbssf.gba", s.gba.uaSecurityProtocolId)) return e;
+        if (s.gba.uaSecurityProtocolId.size() != 10) return "mbssf.gba.uaSecurityProtocolId: ten hexadecimal characters are expected";
+        for (char c : s.gba.uaSecurityProtocolId) if (!std::isxdigit(static_cast<unsigned char>(c))) return "mbssf.gba.uaSecurityProtocolId: ten hexadecimal characters are expected";
+        std::optional<unsigned long long> age, timeout;
+        if (auto e = number(*g, "maxCacheAge", 86400, "mbssf.gba", age)) return e;
+        if (auto e = number(*g, "timeout", 300, "mbssf.gba", timeout)) return e;
+        if (age) s.gba.maxCacheAge = static_cast<unsigned>(*age);
+        if (timeout) {
+            if (*timeout == 0) return "mbssf.gba.timeout: greater than zero is expected";
+            s.gba.timeout = static_cast<unsigned>(*timeout);
+        }
+        if (auto e = boolean(*g, "http2PriorKnowledge", "mbssf.gba", s.gba.http2PriorKnowledge)) return e;
+        if (auto e = text(*g, "caFile", "mbssf.gba", s.gba.caFile)) return e;
     }
 
     /* Which user may register for which user service. */

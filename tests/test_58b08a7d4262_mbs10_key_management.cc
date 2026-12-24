@@ -73,6 +73,8 @@
  *
  * TS 24.109 V19.0.0 clause 5.2.4: “In particular, the "realm" attribute shall contain a prefix "3GPP-bootstrapping@" or "3GPP-bootstrapping-uicc@" or "3GPP-bootstrapping-digest", and this shall trigger UE to run bootstrapping procedure over Ub interface.”
  *
+ * TS 26.517 V19.3.0 clause 5.2.10: “Indicates whether the 2G GBA is permitted for the parent MBS Distribution Session. If false or omitted, this is not permitted.”
+ *
  * TS 33.246 V19.0.0 table G.2.4-1: “400 | Bad Request | No | Request could not be understood | Request was missing, or malformed”
  *
  * TS 33.246 V19.0.0 table G.2.4-1: “403 | Forbidden | No | BM-SC understood the request, but is refusing to fulfil it | The request was valid, but subscriber is not allowed to register to this particular MBMS User Service or UE requested MSK for a MBMS User Service where it was not registered or request contained unacceptable parameters”
@@ -104,6 +106,7 @@
 #include "Xml.hh"
 
 using namespace com::fiveg_mag::ref_tools::mbssf;
+using std::chrono::milliseconds;
 using std::chrono::seconds;
 using Clock = std::chrono::system_clock;
 
@@ -154,10 +157,12 @@ static std::string field(const std::string &header, const std::string &name)
 struct StubCredentials : CredentialProvider {
     std::map<std::string, UeCredentials> known;
     bool unavailable = false;
+    bool forbidden = false;
     CredentialLookup find(const std::string &username) override
     {
         CredentialLookup l;
         if (unavailable) { l.status = CredentialLookup::Status::Unavailable; return l; }
+        if (forbidden) { l.status = CredentialLookup::Status::Forbidden; return l; }
         const auto it = known.find(username);
         if (it == known.end()) return l;
         l.status = CredentialLookup::Status::Found;
@@ -522,6 +527,11 @@ int main()
         c = mbssf.handle(req, t0 + seconds(95)).response;
         check(mbssf.handle(authorized(req, ue, c), t0 + seconds(96)).response.status == 504, "the BSF cannot be reached: 504");
         credentials.unavailable = false;
+
+        credentials.forbidden = true;
+        c = mbssf.handle(req, t0 + seconds(95) + milliseconds(500)).response;
+        check(mbssf.handle(authorized(req, ue, c), t0 + seconds(96) + milliseconds(500)).response.status == 403, "the key may not be used (2G GBA, not permitted): 403");
+        credentials.forbidden = false;
 
         mbssf.setUnavailable(seconds(30));
         HttpResult busy = mbssf.handle(req, t0 + seconds(97));

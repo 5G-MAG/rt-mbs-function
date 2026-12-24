@@ -16,8 +16,8 @@
  * under the License.
  */
 
-/* Cases 84166cca5464, 038c663edb59, 58b08a7d4262 and 8f401d02072e: the MBSF has the MBSSF protect a Distribution Session, advertises it with the SecurityDescription
- * that the MBSSF's key management gives, and the key management server of MBS-10 names itself MBSSF.
+/* Cases 84166cca5464, 038c663edb59, 58b08a7d4262, 8f401d02072e and 6ab7ab06af8e: the MBSF has the MBSSF protect a Distribution Session, advertises it with the SecurityDescription
+ * that the MBSSF's key management gives, the key management server of MBS-10 names itself MBSSF, and it gets the keys of the UEs from the BSF that the configuration names.
  *
  * TS 26.502 V19.6.0 clause 4.5.2: “The MBSF is responsible for obtaining the Service protection description (if any) from the MBSSF in order to advertise this to the MBS Client in the MBS User Service Description.”
  *
@@ -28,6 +28,8 @@
  * TS 26.517 V19.3.0 clause 8.2.3.3.6: “The product identifier token shall be set to the value MBSSF.”
  *
  * TS 26.517 V19.3.0 clause 8.2.3.3.1: “The server type and host name shall be separated by a single hyphen ('-') character.”
+ *
+ * TS 33.246 V19.0.0 clause 6.1: “The BM-SC will act as a NAF (Network Application Function) according to TS 33.220 [6].”
  *
  * The flag that the Application Provider sets has no attribute in the Nmbsf_MBSUserDataIngestSession OpenAPI (TS 29.580 V19.6.0), so the operator says in the configuration (the
  * mbssf root key, this implementation's own) whether the Distribution Sessions are protected. The tree of the root key is read from YAML as the daemon reads it, here with libyaml. */
@@ -40,12 +42,15 @@
 #include <curl/curl.h>
 #include <yaml.h>
 
+#include <cstdint>
 #include <cstdio>
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "DistributionSessionDesc.hh"
+#include "standin_json_server.hh"
 #include "MbssfService.hh"
 #include "MbssfSettings.hh"
 #include "Open5GSYamlDocument.hh"
@@ -277,6 +282,89 @@ int main(int, char *[])
         service.announce("ing-3", ids_of({"urn:s:3"}), &desc);
         CHECK(CJson(desc.json(false)).getObjectItemCaseSensitive("securityDescription").isNull(), "and the description of a Distribution Session has none");
         service.stop();
+    }
+
+    /* The keys of the UEs from the BSF that the configuration names (the MBSSF is the NAF). */
+    {
+        const std::string gba_yaml = std::string(kMinimal) + "  gba:\n    bsfUrl: http://bsf.example.org:7777/\n    uaSecurityProtocolId: \"0100000003\"\n    maxCacheAge: 60\n    timeout: 3\n"
+                                                           "    http2PriorKnowledge: true\n    caFile: /etc/ca.pem\n";
+        const auto node = load(gba_yaml);
+        mbssfconfig::Settings s;
+        const auto problem = node ? mbssfconfig::parse(*node, s) : std::optional<std::string>("none");
+        CHECK(!problem && s.gba.enabled && s.gba.bsfUrl == "http://bsf.example.org:7777" && s.gba.uaSecurityProtocolId == "0100000003" && s.gba.maxCacheAge == 60 && s.gba.timeout == 3 &&
+                  s.gba.http2PriorKnowledge && s.gba.caFile == "/etc/ca.pem",
+              "the gba key: the BSF, the Ua security protocol identifier, the cache age and the timeout");
+        mbssfconfig::Settings d;
+        const auto plain = load(std::string(kMinimal) + "  gba:\n    bsfUrl: https://bsf.example.org\n");
+        CHECK(plain && !mbssfconfig::parse(*plain, d) && d.gba.uaSecurityProtocolId == "0100000001" && d.gba.maxCacheAge == 30 && d.gba.timeout == 5 && !d.gba.http2PriorKnowledge,
+              "the defaults: the Ua security protocol of TS 33.246, thirty seconds of cache and five of timeout");
+        mbssfconfig::Settings none;
+        CHECK(node && !mbssfconfig::parse(*load(kMinimal), none) && !none.gba.enabled, "without the gba key GBA is not offered");
+    }
+    CHECK(problemOf(std::string(kMinimal) + "  gba: {}\n").has_value(), "the gba key needs the BSF");
+    CHECK(problemOf(std::string(kMinimal) + "  gba:\n    bsfUrl: bsf.example.org\n").has_value(), "the address of the BSF is an http or https URL");
+    CHECK(problemOf(std::string(kMinimal) + "  gba:\n    bsfUrl: http://bsf.example.org\n    uaSecurityProtocolId: \"0100\"\n").has_value(), "the Ua security protocol identifier is ten characters");
+    CHECK(problemOf(std::string(kMinimal) + "  gba:\n    bsfUrl: http://bsf.example.org\n    uaSecurityProtocolId: \"01000000zz\"\n").has_value(), "and hexadecimal");
+    CHECK(problemOf(std::string(kMinimal) + "  gba:\n    bsfUrl: http://bsf.example.org\n    timeout: 0\n").has_value(), "a timeout of zero");
+    {
+        StandInJsonServer bsf;
+        CHECK(bsf.start(), "a stand-in BSF listens");
+        /* Ks_NAF and the MRK that tests/data/gba_known_answers.py makes from it. */
+        const std::string key = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+        const std::string mrk = "96404969f502440305f7da54c58d513452e111d8fdac531eaf4403ac780db495";
+        bsf.answer(200, "{\"meKeyMaterial\":\"" + key + "\",\"gbaType\":\"3G_GBA\",\"impi\":\"impi-1@ims.example.org\"}");
+        const auto node = load(std::string(kMinimal) +
+                               "  server:\n    address: 127.0.0.1\n    port: 0\n"
+                               "  mikey:\n    bindAddress: 127.0.0.1\n    bindPort: 0\n"
+                               "  gba:\n    bsfUrl: " + bsf.url() + "\n"
+                               "  users:\n    allowAll: true\n");
+        if (node) service.configure(*node);
+        service.start();
+        CHECK(service.running(), "the module starts with the BSF configured");
+        if (service.running()) {
+            CHECK(service.securityDescription("ing-4", ids_of({"urn:s:4"}), true) != nullptr, "a Distribution Session is protected");
+            const std::string url = "http://127.0.0.1:" + std::to_string(service.runtime()->httpPort()) + "/keymanagement?requesttype=register";
+            const std::string xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><mbmsSecurityRegister xmlns=\"urn:3GPP:metadata:2005:MBMS:securityRegistration\"><serviceID>urn:s:4</serviceID></mbmsSecurityRegister>";
+            auto registerAs = [&](const std::string &user, const std::string &password, std::string &body) {
+                CURL *curl = curl_easy_init();
+                curl_slist *list = curl_slist_append(nullptr, "Content-Type: application/mbms-register+xml");
+                list = curl_slist_append(list, "Expect:");
+                curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+                curl_easy_setopt(curl, CURLOPT_POST, 1L);
+                curl_easy_setopt(curl, CURLOPT_POSTFIELDS, xml.c_str());
+                curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, static_cast<long>(xml.size()));
+                curl_easy_setopt(curl, CURLOPT_HTTPHEADER, list);
+                curl_easy_setopt(curl, CURLOPT_HTTPAUTH, static_cast<long>(CURLAUTH_DIGEST));
+                curl_easy_setopt(curl, CURLOPT_USERNAME, user.c_str());
+                curl_easy_setopt(curl, CURLOPT_PASSWORD, password.c_str());
+                curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, appendTo);
+                curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
+                curl_easy_setopt(curl, CURLOPT_TIMEOUT, 20L);
+                curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+                curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_1_1));
+                long status = 0;
+                if (curl_easy_perform(curl) == CURLE_OK) curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+                curl_slist_free_all(list);
+                curl_easy_cleanup(curl);
+                return status;
+            };
+            auto base64 = [](const std::string &hex) {
+                std::vector<std::uint8_t> bytes;
+                for (std::size_t i = 0; i + 1 < hex.size(); i += 2) bytes.push_back(static_cast<std::uint8_t>(std::stoi(hex.substr(i, 2), nullptr, 16)));
+                return com::fiveg_mag::ref_tools::mbssf::crypto::base64Encode(bytes);
+            };
+            std::string body;
+            CHECK(registerAs("bt-0001@bsf.example.org", base64(key), body) == 401, "the NAF key itself is not the password");
+            body.clear();
+            CHECK(registerAs("bt-0001@bsf.example.org", base64(mrk), body) == 200 && body.find("200 OK") != std::string::npos, "the MRK that the module derives from the key of the BSF is: the UE is registered");
+            const auto seen = bsf.seen();
+            CHECK(!seen.empty() && seen[0].url == "/nbsp-gba/v1/bootstrapping-info-retrieval" && seen[0].body.find("\"nafFqdn\":\"mbssf.example.org\"") != std::string::npos,
+                  "the BSF was asked with the FQDN of the NAF of the configuration");
+            bsf.answer(404, "{}");
+            body.clear();
+            CHECK(registerAs("bt-0002@bsf.example.org", base64(mrk), body) == 401, "a B-TID that the BSF does not know: 401");
+            service.stop();
+        }
     }
 
     std::fprintf(stderr, "%zu checks, %zu failed\n", total, failed);

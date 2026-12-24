@@ -707,6 +707,13 @@ t_84166cca5464_security_description_exe = executable('test_84166cca5464_038c663e
     install : false)
 test('test_84166cca5464_038c663edb59_security_description', t_84166cca5464_security_description_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# MBSSF as the NAF of GBA: the keys of the UEs from the BSF (Nbsp_GBA, TS 29.309), MUK and MRK from them, against the MRK that tests/data/gba_known_answers.py makes, see the test's own file comment.
+t_6ab7ab06af8e_gba_exe = executable('test_6ab7ab06af8e_gba_credentials',
+    'test_6ab7ab06af8e_gba_credentials.cc',
+    dependencies : [libmbssf_dep, dependency('libcurl')],
+    install : false)
+test('test_6ab7ab06af8e_gba_credentials', t_6ab7ab06af8e_gba_exe, suite: 'unit', timeout: 120, protocol: 'exitcode')
+
 # MBSSF as one running unit: the endpoint, the MSK delivery to the UE, the rotation of the keys that are due and the MIKEY message of the MTK for the MBSTF, see the test's own file comment.
 t_0a6439b11b51_runtime_exe = executable('test_0a6439b11b51_mbssf_runtime',
     'test_0a6439b11b51_mbssf_runtime.cc',

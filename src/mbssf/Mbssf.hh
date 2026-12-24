@@ -91,15 +91,15 @@ struct UeCredentials {
 };
 
 struct CredentialLookup {
-    enum class Status { Found, Unknown, Unavailable } status = Status::Unknown;
+    enum class Status { Found, Unknown, Unavailable, Forbidden } status = Status::Unknown;   //!< Forbidden: the keys exist but may not be used for this service (a 2G GBA key)
     UeCredentials credentials;
 };
 
 class CredentialProvider {
 public:
     virtual ~CredentialProvider() = default;
-    /** The credentials of the B-TID (or A-KID) \p username. Unavailable when the BSF or the AAnF could not be asked. May be called by several
-     *  threads at once. */
+    /** The credentials of the B-TID (or A-KID) \p username. Unavailable when the BSF or the AAnF could not be asked, Forbidden when the keys may not be used.
+     *  May be called by several threads at once. */
     virtual CredentialLookup find(const std::string &username) = 0;
 };
 

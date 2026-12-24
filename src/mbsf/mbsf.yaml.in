@@ -133,8 +133,8 @@ mbsf:
 # SecurityDescription (TS 26.517 clause 5.2.10) that each protected Distribution Session is announced with. This root key is this implementation's own
 # configuration, not a specified interface; without it the MBSF protects nothing and announces no SecurityDescription.
 # Whether the Distribution Sessions are protected is set here because the flag of the Application Provider has no attribute in the OpenAPI of
-# Nmbsf_MBSUserDataIngestSession: protection is all (the default) or none. The MBSSF answers 504 to the UEs that authenticate until a BSF or an AAnF can be
-# asked for their credentials.
+# Nmbsf_MBSUserDataIngestSession: protection is all (the default) or none. The MBSSF answers 504 to the UEs that authenticate when no BSF (gba) or AAnF is
+# configured to ask for their credentials.
 #mbssf:
 #  protection: all
 #  keyDomain:                       # the Key Domain ID of the MSKs is the MCC and the MNC of the operator
@@ -163,6 +163,13 @@ mbsf:
 #  keys:
 #    mskLifetime: 86400             # seconds; none given: the MSK does not expire
 #    mtkLifetime: 600               # seconds; none given: the MTK is not renewed with time
+#  gba:                             # the BSF that the keys of the UEs come from (the MBSSF is the NAF); without it GBA is not offered
+#    bsfUrl: http://bsf.example.org:7777   # the apiRoot of Nbsp_GBA (TS 29.309)
+#    uaSecurityProtocolId: "0100000001"    # five octets as ten hexadecimal characters, the Ua security protocol of TS 33.246 (TS 33.220 annex H.3)
+#    maxCacheAge: 30                # seconds that the keys of a B-TID are kept at most (never past the key expiry time of the BSF)
+#    timeout: 5                     # seconds to wait for the BSF
+#    http2PriorKnowledge: false     # HTTP/2 without an upgrade, for a BSF that is served over cleartext
+#    caFile: /etc/open5gs/tls/ca.pem   # the certificates trusted for an https BSF; the system ones when not given
 #  users:                           # who may register for which user service (the user identity is the IMPI of GBA or the GPSI of AKMA)
 #    allowAll: false
 #    list:

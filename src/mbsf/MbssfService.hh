@@ -44,8 +44,8 @@ public:
     void configure(const mbssfconfig::Node &node);
     bool configured() const;
 
-    /** The source of the credentials of the UEs (the BSF of GBA and the AAnF of AKMA). Without one the key management server answers 504 to every UE that
-     * authenticates, as it cannot ask. Set before start(). */
+    /** The source of the credentials of the UEs, instead of the BSF that the configuration names (gba). Without either the key management server answers
+     * 504 to every UE that authenticates, as it cannot ask. Set before start(). */
     void setCredentialProvider(std::unique_ptr<mbssf::CredentialProvider> provider);
 
     /** Start the key management server. Throws std::runtime_error when it cannot (a key or a certificate that cannot be read or used, a port in use). */
@@ -80,7 +80,8 @@ private:
 
     mutable std::mutex m_mutex;
     std::optional<mbssfconfig::Settings> m_settings;
-    std::unique_ptr<mbssf::CredentialProvider> m_credentials;
+    std::unique_ptr<mbssf::CredentialProvider> m_credentials;              //!< the one that setCredentialProvider() gave
+    std::unique_ptr<mbssf::CredentialProvider> m_configured_credentials;   //!< the one that start() made from the configuration, while the module runs
     std::unique_ptr<mbssf::MbssfRuntime> m_runtime;
     std::set<std::string> m_sessions;
 };

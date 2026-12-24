@@ -351,6 +351,12 @@ HttpResult Mbssf::handle(const HttpRequest &request, TimePoint now)
         log(1, "The BSF or the AAnF could not be asked for the key of a UE");
         return finish(plain(504));
     }
+    if (found.status == CredentialLookup::Status::Forbidden) {
+        /* The keys of a 2G GBA run are not accepted when the SecurityDescription does not permit them.
+           Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.10. */
+        log(2, "The key of a UE may not be used for this service");
+        return finish(plain(403));
+    }
 
     std::lock_guard<std::mutex> lock(m_mutex);
     if (found.status == CredentialLookup::Status::Unknown) return finish(challenge(now, false));
