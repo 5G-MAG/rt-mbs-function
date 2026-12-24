@@ -48,6 +48,8 @@ inline const std::string &baseline()
     return uri;
 }
 
+inline std::optional<std::string> canonical(const std::string &identifier);
+
 /** Whether a Distribution Session Description whose conformanceProfiles are @p profiles conforms to the profile @p wanted: it conforms to every profile that it
  * lists, and a description that lists none (the property absent, or an empty list) conforms to the Baseline profile.
  *
@@ -57,9 +59,11 @@ inline const std::string &baseline()
 template <typename Profiles>
 inline bool conforms(const Profiles &profiles, const std::string &wanted)
 {
-    if (!profiles.has_value() || profiles.value().empty()) return wanted == baseline();
+    /* A client may ask in the percent-encoded form of the profiles* parameter, which names the same profile. */
+    const std::string asked = canonical(wanted).value_or(wanted);
+    if (!profiles.has_value() || profiles.value().empty()) return asked == baseline();
     for (const auto &profile : profiles.value()) {
-        if (profile.has_value() && profile.value() == wanted) return true;
+        if (profile.has_value() && profile.value() == asked) return true;
     }
     return false;
 }
@@ -293,22 +297,59 @@ inline bool hasDateSpecifier(const std::string &url)
     return false;
 }
 
-/** Whether @p identifier is a term identifier that a conformance profile may have: a URN (RFC 8141) or a URL (RFC 3986) that is carried as an encodedv (RFC 6381). The
- * identifiers that the present document defines are URNs and the external ones are URNs or URLs, so the same test serves both.
+/** The identifier that an encodedv carries: the percent-encoded octets decoded, for an encodedv of one identifier with the empty charset or UTF-8 (the language is not
+ * used); nothing for any other text. */
+inline std::optional<std::string> fromEncodedv(const std::string &text)
+{
+    if (!encodedv(text) || text.find(',') != std::string::npos) return std::nullopt;
+    const auto first = text.find('\'');
+    const auto second = text.find('\'', first + 1);
+    const std::string charset = text.substr(0, first);
+    if (!charset.empty() && strcasecmp(charset.c_str(), "UTF-8") != 0) return std::nullopt;
+    std::string decoded;
+    for (std::string::size_type i = second + 1; i < text.size(); i++) {
+        if (text[i] == '%') {
+            decoded += static_cast<char>(std::stoi(text.substr(i + 1, 2), nullptr, 16));
+            i += 2;
+        } else {
+            decoded += text[i];
+        }
+    }
+    return decoded;
+}
+
+/** The identifier of a term as a URN or a URL, from the identifier as it is given in either form: as the URN or the URL itself (urn:3GPP:26517:17:baseline), or in the
+ * percent-encoded form of the profiles* parameter, the encodedv (''urn%3A3GPP%3A26517%3A17%3Abaseline). Nothing when it is neither, or the identifier is not a URN or a URL
+ * that can be written as an encodedv.
+ * Basis: 3GPP TS 26.517 V19.3.0, clause 12.2. */
+inline std::optional<std::string> canonical(const std::string &identifier)
+{
+    auto valid_raw = [](const std::string &raw) {
+        if (!isUrn(raw) && !isUrl(raw)) return false;
+        return unencodedv(raw) || encodedv(percentEncode(raw));
+    };
+    if (valid_raw(identifier)) return identifier;
+    const auto decoded = fromEncodedv(identifier);
+    if (decoded && valid_raw(*decoded)) return decoded;
+    return std::nullopt;
+}
+
+/** Whether @p identifier is a term identifier that a conformance profile may have: a URN (RFC 8141) or a URL (RFC 3986) that is carried as an encodedv (RFC 6381), given as it
+ * is or in its percent-encoded form. The identifiers that the present document defines are URNs and the external ones are URNs or URLs, so the same test serves both.
  * Basis: 3GPP TS 26.517 V19.3.0, clause 12.2. */
 inline bool validTermIdentifier(const std::string &identifier)
 {
-    if (!isUrn(identifier) && !isUrl(identifier)) return false;
-    return unencodedv(identifier) || encodedv(percentEncode(identifier));
+    return canonical(identifier).has_value();
 }
 
-/** The conformance profiles that the MBSF lists for a Distribution Session: those configured that are term identifiers, in the order given and without repeats. */
+/** The conformance profiles that the MBSF lists for a Distribution Session: those configured that are term identifiers, as URNs or URLs, in the order given and without repeats. */
 inline std::vector<std::string> listed(const std::vector<std::string> &configured)
 {
     std::vector<std::string> profiles;
-    for (const auto &profile : configured) {
-        if (!validTermIdentifier(profile)) continue;
-        if (std::find(profiles.begin(), profiles.end(), profile) == profiles.end()) profiles.push_back(profile);
+    for (const auto &configured_profile : configured) {
+        const auto profile = canonical(configured_profile);
+        if (!profile) continue;
+        if (std::find(profiles.begin(), profiles.end(), *profile) == profiles.end()) profiles.push_back(*profile);
     }
     return profiles;
 }

@@ -384,14 +384,16 @@ bool Context::parseConfig()
                         } else if (profile_iter.type() == YAML_MAPPING_NODE) {
                             throw std::out_of_range("Bad configuration node at mbsf.conformanceProfiles, it is a list of term identifiers");
                         }
-                        const std::string profile(profile_iter.value() ? profile_iter.value() : "");
-                        if (!conformanceprofile::validTermIdentifier(profile)) {
-                            throw std::out_of_range("Bad configuration value at mbsf.conformanceProfiles, a term identifier is a URN or a URL carried as an encodedv: " + profile);
+                        const std::string given(profile_iter.value() ? profile_iter.value() : "");
+                        /* A term identifier is given as the URN or the URL, or in the percent-encoded form of the profiles* parameter, and is kept as the URN or the URL. */
+                        const std::optional<std::string> profile(conformanceprofile::canonical(given));
+                        if (!profile) {
+                            throw std::out_of_range("Bad configuration value at mbsf.conformanceProfiles, a term identifier is a URN or a URL carried as an encodedv: " + given);
                         }
-                        if (conformanceprofile::isUrl(profile) && !conformanceprofile::hasDateSpecifier(profile)) {
-                            ogs_warn("mbsf.conformanceProfiles: the URL %s has no date specifier in the form YYYY-MM", profile.c_str());
+                        if (conformanceprofile::isUrl(*profile) && !conformanceprofile::hasDateSpecifier(*profile)) {
+                            ogs_warn("mbsf.conformanceProfiles: the URL %s has no date specifier in the form YYYY-MM", profile->c_str());
                         }
-                        conformanceProfiles.push_back(profile);
+                        conformanceProfiles.push_back(*profile);
                     } while (profile_iter.type() == YAML_SEQUENCE_NODE);
                 } else if (mbsf_key == "redirects") {
                     Open5GSYamlIter redirect_array(mbsf_iter);
