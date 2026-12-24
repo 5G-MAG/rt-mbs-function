@@ -89,6 +89,7 @@
 #include "ServTypeAttributeRules.hh"
 #include "ExtTgtServAreasRule.hh"
 #include "IngSessionBodyRules.hh"
+#include "AnyUeIndRules.hh"
 #include "MbsmfActivityStatus.hh"
 #include "SevereErrorHold.hh"
 #include "UserServiceAnnBundle.hh"
@@ -5645,10 +5646,9 @@ static std::shared_ptr<MBSMFMBSSession> populate_mb_smf_mbs_session(
        schema this build generates against (TS29571_CommonData.yaml 1.5.4, MbsSession/anyUeInd,
        "default: false") already answers the unstated case, which makes it the MB-SMF's to apply
        rather than this MBSF's to guess. */
-    std::optional<bool > restricted_flag = context_data->info->getRestrictedFlag();
-    if (restricted_flag.has_value()) {
-        mb_smf_mbs_session->setAnyUeInd(!restricted_flag.value());
-    }
+    /* An omitted restrictedFlag is false, so a Multicast session without it is open to any UE and is given to the MB-SMF as such.
+       Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.3. */
+    anyueind::give(*mb_smf_mbs_session, context_data->userServType, context_data->info->getRestrictedFlag());
 
     context_data->MBSSession = mb_smf_mbs_session;
     mb_smf_mbs_session->pushChanges();

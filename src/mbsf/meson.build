@@ -108,6 +108,7 @@ libmbsf_dist_sources = files('''
     ExtTgtServAreasRule.hh
     IngSessionBodyRules.hh
     IngestAddrUpdateRules.hh
+    AnyUeIndRules.hh
     StatusNotifyContent.hh
     MbStfIngestAddrRules.hh
     AnnouncementBundleResponse.hh

@@ -279,3 +279,12 @@ test_dist_session_update_unchanged_when_active_exe = executable('test_dist_sessi
     dependencies : [libmbsf_dep],
     install : false)
 test('test_dist_session_update_unchanged_when_active', test_dist_session_update_unchanged_when_active_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# anyueind::give(), the indication that any UE may join given to the MB-SMF for a Multicast MBS Session, see the test's own file comment.
+t_8fd4be68efe1_any_ue_ind_exe = executable('test_8fd4be68efe1_any_ue_ind_of_multicast_session',
+    'test_8fd4be68efe1_any_ue_ind_of_multicast_session.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_8fd4be68efe1_any_ue_ind_of_multicast_session', t_8fd4be68efe1_any_ue_ind_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
