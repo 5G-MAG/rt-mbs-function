@@ -66,6 +66,7 @@
 #include "Open5GSNetworkFunction.hh"
 #include "UserService.hh"
 #include "MbstfStatusSubscriptionRules.hh"
+#include "InBandMetadataRules.hh"
 #include "openapi/model/CreateReqData.h"
 #include "openapi/model/DistSession.h"
 #include "openapi/model/DistSessionState.h"
@@ -400,6 +401,27 @@ ogs_sbi_request_t *Nmb2Build::buildNmb2DistSessionStatusUnsubscribe(void *contex
     ogs_sbi_message_t msg;
     set_mbstf_request_line(msg, OGS_SBI_HTTP_METHOD_DELETE, components);
     return ogs_sbi_build_request(&msg);
+}
+
+ogs_sbi_request_t *Nmb2Build::buildNmb2InBandMetadata(void *context, void *data)
+{
+    const AsideArgs *args = reinterpret_cast<const AsideArgs*>(data);
+    if (!args || args->distSessionId.empty() || args->contentType.empty() || args->contentLocation.empty() || args->content.empty()) return nullptr;
+
+    /* The file is the body, its media type the Content-Type and the URL that identifies it in the FLUTE session the Content-Location of a POST to the in-band metadata of the
+       Distribution Session. The MBSTF answers 204.
+       Basis: 3GPP TS 26.346 V19.3.0, clause 9.3.7.3. */
+    const std::vector<std::string> components(inbandmetadata::resource(args->distSessionId));
+    ogs_sbi_message_t msg;
+    set_mbstf_request_line(msg, OGS_SBI_HTTP_METHOD_POST, components);
+    ogs_sbi_request_t *req = ogs_sbi_build_request(&msg);
+    ogs_expect(req);
+    if (!req) return nullptr;
+    ogs_sbi_header_set(req->http.headers, OGS_SBI_CONTENT_TYPE, args->contentType.c_str());
+    ogs_sbi_header_set(req->http.headers, "Content-Location", args->contentLocation.c_str());
+    req->http.content = ogs_strdup(args->content.c_str());
+    req->http.content_length = args->content.size();
+    return req;
 }
 
 ogs_sbi_request_t *Nmb2Build::buildNmb2DistSessionRetrieve(void *context, void *data)

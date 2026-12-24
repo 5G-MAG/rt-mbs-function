@@ -96,6 +96,14 @@ public:
         std::string ingSessionId;
         reftools::mbsf::DistSessionState::Enum state;
     };
+    /** A file that the MBSTF is to send in-band in the FLUTE session of a Distribution Session (see InBandMetadataRules.hh). */
+    struct InBandRequest {
+        std::string ingSessionId;
+        std::string distSessionKey;
+        std::string contentType;
+        std::string contentLocation;
+        std::string content;
+    };
 
     enum class MBSSessionState {
         NO = 0,       // no session
@@ -217,7 +225,8 @@ public:
         MBSF_LOCAL_SEND_MBSTF_PATCH_BUILD,
         MBSF_LOCAL_SEND_MBSTF_CAROUSE_OBJECT_MANIFEST_BUILD,
         MBSF_LOCAL_SET_DIST_SESSION_STATE,
-        MBSF_LOCAL_PROGRESS_RELEASE
+        MBSF_LOCAL_PROGRESS_RELEASE,
+        MBSF_LOCAL_SEND_IN_BAND_METADATA
     };
 
     const std::string &userDataIngSessionId() const { return m_UserDataIngSessionId; };
@@ -240,7 +249,8 @@ public:
         SUBSCRIBE,   ///< Nmbstf_MBSDistributionSession_StatusSubscribe, a POST to the subscriptions of the Distribution Session
         UPDATE,      ///< Nmbstf_MBSDistributionSession_StatusSubscribe to update the subscription, a PATCH of it
         UNSUBSCRIBE, ///< Nmbstf_MBSDistributionSession_StatusUnsubscribe, a DELETE of the subscription
-        RETRIEVE     ///< Nmbstf_MBSDistributionSession_Retrieve, a GET of the Distribution Session
+        RETRIEVE,    ///< Nmbstf_MBSDistributionSession_Retrieve, a GET of the Distribution Session
+        IN_BAND_METADATA ///< a POST of a file to send in-band in the FLUTE session, the new version of the Session Description of a download session
     };
     /** Subscribe to the events of the Distribution Session at the MBSTF with a request of its own, once the MBSTF has created it. Done only when the MBSF is
      *  configured for it (mbsf.mbstfStatusSubscription "separate"), otherwise the subscription is in the creation of the Distribution Session.
@@ -349,6 +359,10 @@ public:
     void sendMbstfPatchRollbackRequests();
 
     void sendLocalEvent(OgsExtendedEventId event_id, void *data);
+    /** Ask for the file to be given to the MBSTF for the Distribution Session @p dist_session_key, from the event loop: the new version of its Session Description, which the
+     *  generation of the announcement makes on its own thread. Nothing is sent when the Distribution Session is not a download session that is ACTIVE by then.
+     *  Basis: 3GPP TS 26.346 V19.3.0, clause 9.3.7.3. */
+    void postInBandMetadata(const std::string &dist_session_key, const std::string &content_type, const std::string &content_location, const std::string &content);
     void sendLocalEventPatch(const std::optional<std::string>& key);
     void sendLocalEventCarouselObjectManifest(const std::optional<std::string>& key);
     bool sendNmbsfMbsUserDataIngestResponse(const std::shared_ptr<UserDataIngDistSessId> &ids);
@@ -650,7 +664,11 @@ private:
     void reestablishMbstfResult(const std::shared_ptr<ContextData> &context_data, bool created);
     UserDataIngSession &setUserServiceAnnBundler();
     bool sendAside(const std::shared_ptr<ContextData> &context_data, AsideRequest kind, ogs_sbi_build_f build, const std::string &subscription_id,
-                   const std::string &expiry_time = std::string());
+                   const std::string &expiry_time = std::string(), const std::string &content_type = std::string(), const std::string &content_location = std::string(),
+                   const std::string &content = std::string());
+    /** Give the MBSTF the file of @p request to send in-band in the FLUTE session of the Distribution Session, where that is one of download that is ACTIVE.
+     *  Basis: 3GPP TS 26.346 V19.3.0, clause 9.3.7.3. */
+    bool sendInBandMetadata(const std::shared_ptr<ContextData> &context_data, const InBandRequest &request);
     /** Takes the expiry time that the MBSTF gave to the subscription of @p context_data (nothing when it gave none), and arms the renewal. */
     void noteMbstfSubscriptionExpiry(const std::shared_ptr<ContextData> &context_data, const std::optional<std::string> &expiry_time);
     /** Starts the timer of the renewals at the earliest of the times at which a subscription is renewed, and stops it when there is none. */

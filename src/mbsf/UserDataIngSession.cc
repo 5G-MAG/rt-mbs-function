@@ -147,6 +147,7 @@
 #include "RequestedStateRules.hh"
 #include "MbssfService.hh"
 #include "EntityState.hh"
+#include "InBandMetadataRules.hh"
 #include "ExpiryRules.hh"
 
 using fiveg_mag_reftools::CJson;
@@ -1301,6 +1302,18 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
             delete request;
             return true;
         }
+        case MBSF_LOCAL_SEND_IN_BAND_METADATA:
+        {
+            std::unique_ptr<InBandRequest> request(reinterpret_cast<InBandRequest*>(event.sbiData()));
+            try {
+                std::shared_ptr<UserDataIngSession> ing_session = locate(request->ingSessionId);
+                std::shared_ptr<ContextData> context_data = ing_session->getDistributionSessionInfoData(request->distSessionKey);
+                if (context_data) ing_session->sendInBandMetadata(context_data, *request);
+            } catch (const std::out_of_range &) {
+                ogs_debug("MBS User Data Ingest Session [%s] no longer exists, the in-band metadata is dropped", request->ingSessionId.c_str());
+            }
+            return true;
+        }
         case MBSF_LOCAL_PROGRESS_RELEASE:
         {
             std::unique_ptr<UserDataIngDistSessId> ids(reinterpret_cast<UserDataIngDistSessId*>(event.sbiData()));
@@ -1431,13 +1444,14 @@ ogs_sbi_xact_t *UserDataIngSession::nmbstfDiscoverAndSend(const std::shared_ptr<
 }
 
 bool UserDataIngSession::sendAside(const std::shared_ptr<ContextData> &context_data, AsideRequest kind, ogs_sbi_build_f build,
-                                   const std::string &subscription_id, const std::string &expiry_time)
+                                   const std::string &subscription_id, const std::string &expiry_time, const std::string &content_type,
+                                   const std::string &content_location, const std::string &content)
 {
     if (!context_data || context_data->mbstfDistSessionId.empty()) return false;
 
     std::shared_ptr<UserDataIngDistSessId> ids(new UserDataIngDistSessId(context_data->ingSessionId, context_data->distSessionInfoKey));
     /* The build function reads these during the call below and keeps nothing of them. */
-    Nmb2Build::AsideArgs args{*ids, context_data->mbstfDistSessionId, subscription_id, expiry_time};
+    Nmb2Build::AsideArgs args{*ids, context_data->mbstfDistSessionId, subscription_id, expiry_time, content_type, content_location, content};
 
     ogs_sbi_discovery_option_t *discovery_option = nullptr;
     if (!context_data->mbstfNFInstanceId.empty()) {
@@ -1456,6 +1470,35 @@ bool UserDataIngSession::sendAside(const std::shared_ptr<ContextData> &context_d
     s_xactRegistry[xact] = ids;
     s_asideXacts[xact] = kind;
     return true;
+}
+
+static DistSessionState::Enum state_value(const std::optional<std::shared_ptr<DistSessionState>> &state);
+
+bool UserDataIngSession::sendInBandMetadata(const std::shared_ptr<ContextData> &context_data, const InBandRequest &request)
+{
+    if (!context_data || !context_data->info) return false;
+    bool object_distribution = false;
+    bool active = false;
+    {
+        std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+        const auto &method = context_data->info->getDistrMethod();
+        object_distribution = method && method->getValue() == DistributionMethod::VAL_OBJECT;
+        active = state_value(context_data->info->getMbsDistSessState()) == DistSessionState::VAL_ACTIVE && !context_data->release.active();
+    }
+    /* A new version of the Session Description of a download session is sent in-band of that session, which is sending while it is ACTIVE.
+       Basis: 3GPP TS 26.346 V19.3.0, clause 9.3.7.3. */
+    if (!inbandmetadata::toSend(true, object_distribution, active)) {
+        ogs_debug("The new Session Description of MBS Distribution Session %s of Ingest Session %s is not sent in-band: it is not a download session that is ACTIVE",
+                  request.distSessionKey.c_str(), request.ingSessionId.c_str());
+        return false;
+    }
+    return sendAside(context_data, AsideRequest::IN_BAND_METADATA, Nmb2Build::buildNmb2InBandMetadata, std::string(), std::string(),
+                     request.contentType, request.contentLocation, request.content);
+}
+
+void UserDataIngSession::postInBandMetadata(const std::string &dist_session_key, const std::string &content_type, const std::string &content_location, const std::string &content)
+{
+    sendLocalEvent(MBSF_LOCAL_SEND_IN_BAND_METADATA, new InBandRequest{m_UserDataIngSessionId, dist_session_key, content_type, content_location, content});
 }
 
 bool UserDataIngSession::subscribeToMbstfStatus(const std::shared_ptr<ContextData> &context_data)
@@ -1732,6 +1775,17 @@ void UserDataIngSession::handleMbstfAsideResponse(ogs_sbi_xact_t *xact, int stat
                      ids->second.c_str(), ids->first.c_str(), status);
         }
         break;
+    case AsideRequest::IN_BAND_METADATA:
+    {
+        const inbandmetadata::Answer answer(inbandmetadata::readAnswer(status));
+        if (answer.accepted) {
+            ogs_info("The MBSTF sends the new Session Description of MBS Distribution Session %s of Ingest Session %s in-band", ids->second.c_str(), ids->first.c_str());
+        } else {
+            ogs_warn("The MBSTF did not take the new Session Description of MBS Distribution Session %s of Ingest Session %s to send in-band: %s",
+                     ids->second.c_str(), ids->first.c_str(), answer.problem.c_str());
+        }
+        break;
+    }
     case AsideRequest::RETRIEVE:
         if (status != OGS_SBI_HTTP_STATUS_OK) {
             ogs_warn("The MBSTF answered the retrieval of MBS Distribution Session %s of Ingest Session %s with status %d",
@@ -4718,6 +4772,8 @@ const char *UserDataIngSession::localEventGetName( ogs_event_t *event)
             return "MBSF_LOCAL_SEND_MBSTF_PATCH_ROLLBACK";
         case MBSF_LOCAL_SET_DIST_SESSION_STATE:
             return "MBSF_LOCAL_SET_DIST_SESSION_STATE";
+        case MBSF_LOCAL_SEND_IN_BAND_METADATA:
+            return "MBSF_LOCAL_SEND_IN_BAND_METADATA";
         default:
             return ogs_event_get_name(event);
     }

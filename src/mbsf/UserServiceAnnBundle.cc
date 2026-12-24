@@ -59,6 +59,7 @@
 #include "Nmb2Build.hh"
 #include "Open5GSEvent.hh"
 #include "QoSReq.hh"
+#include "InBandMetadataRules.hh"
 #include "ServiceNameDescRules.hh"
 #include "UserDataIngSession.hh"
 #include "UserService.hh"
@@ -521,6 +522,20 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
                                      object_distribution ? "0" : "octet-stream", {}));
     }
 
+    /* What the Session Description said before this update, for the new version of it that an extended end time makes.
+       Basis: 3GPP TS 26.346 V19.3.0, clause 9.3.7.3. */
+    std::string sdp_before;
+    TimingInformation::timestamp_type old_end_time = TimingInformation::NO_TIMESTAMP;
+    if (dist_session_ctx->sdp) {
+        try {
+            sdp_before = std::format("{}", *dist_session_ctx->sdp);
+        } catch (const std::out_of_range &) {
+            sdp_before.clear();
+        }
+        if (!dist_session_ctx->sdp->timingInformations().empty()) old_end_time = dist_session_ctx->sdp->timingInformations().front()->endTime();
+    }
+    const bool end_extended = dist_session_ctx->sdp && inbandmetadata::endExtended(old_end_time, timings->endTime(), TimingInformation::NO_TIMESTAMP);
+
     if (dist_session_ctx->sdp) {
         // Update existing SDP
         if (dist_session_ctx->sdp->sessionName() != session_name) dist_session_ctx->sdp->sessionName(session_name);
@@ -614,8 +629,12 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
     // SSM address family, so the announcement document is not written and the caller is told; uncaught
     // it would end the MBSF process on every BROADCAST activation using PUSH or SINGLE.
     std::string sdp_content;
+    bool new_sdp_version = false;
     try {
         sdp_content = std::format("{}", *dist_session_ctx->sdp);
+        /* A Session Description that says something other than the one before is a new version of it, whose origin the library has moved with the changes made to it.
+           Basis: 3GPP TS 26.346 V19.3.0, clause 9.3.7.3. */
+        new_sdp_version = inbandmetadata::newVersion(sdp_before, sdp_content);
     } catch (const std::out_of_range &ex) {
         ogs_error("Failed to serialise SDP for %s: %s", sdp_filename.string().c_str(), ex.what());
         return false;
@@ -626,6 +645,12 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
         rv = writeToFile(metadata_dir.string(), sdp_filename.string(), "Content-Type: application/sdp\r\n", err);
         if (rv) {
             addToServingFiles(sdp_filename.string());
+            /* When the end time was extended the new version is sent in-band of the download session, which the MBSTF does for the file that it is given.
+               Basis: 3GPP TS 26.346 V19.3.0, clause 9.3.7.3. */
+            if (new_sdp_version && end_extended) {
+                user_data_ing_session->postInBandMetadata(dist_session_ctx->distSessionInfoKey, inbandmetadata::sdpMediaType(),
+                                                          inbandmetadata::sessionDescriptionLocation(dist_session_ctx->distSessionInfoKey), sdp_content);
+            }
         } else {
             ogs_error("Failed to write metadata for %s, Error: %s", sdp_filename.string().c_str(), err.c_str());
         }

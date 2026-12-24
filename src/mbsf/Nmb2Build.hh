@@ -51,7 +51,15 @@ public:
         std::string subscriptionId;
         /** The new expiration time that the update of the subscription asks for. */
         std::string expiryTime;
+        /** The file that the in-band metadata request gives the MBSTF to send in the FLUTE session: its media type, the URL that identifies it in the session, and its content. */
+        std::string contentType;
+        std::string contentLocation;
+        std::string content;
     };
+    /** The in-band metadata of the Distribution Session: a POST of a file (a new version of the Session Description) that the MBSTF sends in the FLUTE session of the download session.
+     *  The operation is the MBSTF's, TS 29.581 has none: see InBandMetadataRules.hh.
+     *  Basis: 3GPP TS 26.346 V19.3.0, clause 9.3.7.3. */
+    static ogs_sbi_request_t *buildNmb2InBandMetadata(void *context, void *data);
     /** Nmbstf_MBSDistributionSession_StatusSubscribe: a POST of the StatusSubscribeReqData to the subscriptions of the Distribution Session.
      *  Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.6.2. */
     static ogs_sbi_request_t *buildNmb2DistSessionStatusSubscribe(void *context, void *data);

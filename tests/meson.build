@@ -980,3 +980,12 @@ t_a869d7a1acf0_entity_state_exe = executable('test_a869d7a1acf0_entity_inactive_
     dependencies : [libmbsf_dep],
     install : false)
 test('test_a869d7a1acf0_entity_inactive_until_replica_created', t_a869d7a1acf0_entity_state_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The new version of the Session Description with an extended end time, sent in-band through the MBSTF, see the test's own file comment.
+t_3194f883acdc_in_band_sd_exe = executable('test_3194f883acdc_fa8442653463_in_band_session_description',
+    'test_3194f883acdc_fa8442653463_in_band_session_description.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_3194f883acdc_fa8442653463_in_band_session_description', t_3194f883acdc_in_band_sd_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
