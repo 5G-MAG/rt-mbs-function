@@ -179,6 +179,17 @@ public:
                                                const AppMetadata &app,
                                                const std::optional<InterfaceMetadata> &interface);
 
+    /** Turn a request away for an overload, with the 429 or the 503 of the cause and the ProblemDetails that names it.
+     *
+     * \param cause       NF_CONGESTION_RISK, NF_SERVICE_CONGESTION_RISK, NF_CONGESTION or NF_SERVICE_CONGESTION.
+     * \param detail      The reason, for the detail of the ProblemDetails.
+     * \param retry_after The seconds for the Retry-After header field, which is left out when there are none.
+     * \return true when the answer was sent.
+     *  Basis: 3GPP TS 29.500 V19.7.1, clause 6.4.2.1. */
+    static bool sendOverloadError(Open5GSSBIStream &stream, const fiveg_mag_reftools::ProblemCause &cause, size_t number_of_components,
+                                  const Open5GSSBIMessage &message, const AppMetadata &app, const std::optional<InterfaceMetadata> &interface,
+                                  const std::string &detail, const std::optional<unsigned> &retry_after);
+
     /** Redirect a request to the same resource at another service instance, with a 307 or a 308.
      *
      * The answer carries the Location header with the URI of the resource at that instance, the 3gpp-Sbi-Target-Nf-Id header when that instance is named, and a

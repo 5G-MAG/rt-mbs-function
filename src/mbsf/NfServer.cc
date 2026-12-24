@@ -295,6 +295,34 @@ bool NfServer::refuseUnsupportedPatchDocument(Open5GSSBIRequest &request, Open5G
     return true;
 }
 
+bool NfServer::sendOverloadError(Open5GSSBIStream &stream, const fiveg_mag_reftools::ProblemCause &cause, size_t number_of_components,
+                                 const Open5GSSBIMessage &message, const AppMetadata &app, const std::optional<InterfaceMetadata> &interface,
+                                 const std::string &detail, const std::optional<unsigned> &retry_after)
+{
+    std::shared_ptr<Open5GSSBIResponse> response(newResponse(std::nullopt, "application/problem+json", std::nullopt, std::nullopt, 0, std::nullopt, interface, app));
+    ogs_assert(response);
+    if (retry_after) {
+        ogs_sbi_header_set(response->ogsSBIResponse()->http.headers, "Retry-After", std::to_string(*retry_after).c_str());
+    }
+
+    std::ostringstream instance;
+    instance << "/" << message.serviceName() << "/" << message.apiVersion();
+    for (size_t i = 0; i <= number_of_components; i++) {
+        const char *path_comp = message.resourceComponent(i);
+        if (!path_comp) break;
+        instance << "/" << path_comp;
+    }
+
+    CJson problem(CJson::newObject());
+    problem.set("title", CJson::newString(cause.reason()));
+    problem.set("status", CJson::newNumber(cause.statusCode()));
+    problem.set("detail", CJson::newString(detail));
+    problem.set("cause", CJson::newString(cause.cause()));
+    problem.set("instance", CJson::newString(instance.str()));
+    populateResponse(response, problem.serialise(), cause.statusCode());
+    return Open5GSSBIServer::sendResponse(stream, *response);
+}
+
 bool NfServer::sendRedirect(Open5GSSBIStream &stream, int status, const std::string &location, const std::optional<std::string> &target_nf_id_header,
                             const std::optional<InterfaceMetadata> &interface, const AppMetadata &app)
 {

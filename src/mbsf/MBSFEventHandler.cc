@@ -20,6 +20,8 @@
 #include "ogs-proto.h"
 #include "ogs-sbi.h"
 
+#include <algorithm>
+#include <map>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -37,6 +39,7 @@
 #include "Open5GSSBIRequest.hh"
 #include "Open5GSSBIServer.hh"
 #include "Open5GSSBIStream.hh"
+#include "AdmissionRules.hh"
 #include "RedirectRules.hh"
 #include "UserService.hh"
 #include "UserServiceAnnChannel.hh"
@@ -101,6 +104,88 @@ static bool redirect_request(Open5GSEvent &event)
     return true;
 }
 
+/** Turn away a request to the Nmbsf_MBSUserService or the Nmbsf_MBSUserDataIngestSession API that is over a limit of mbsf.overloadControl (429 or 503 with the
+ * cause of the NF instance or the NF service instance), that has a Content-Length header field whose value is not the length of its content (411 INCORRECT_LENGTH)
+ * or that has a query parameter, when mbsf.unsupportedQueryParameters is reject (400 INVALID_QUERY_PARAM). The Nmbsf APIs define no query parameter.
+ * Basis: 3GPP TS 29.500 V19.7.1, clause 5.2.7.2.
+ * \return true when the request has been answered. */
+static bool admit_request(Open5GSEvent &event)
+{
+    if (event.id() != OGS_EVENT_SBI_SERVER) return false;
+
+    Open5GSSBIRequest request(event.sbiRequest());
+    if (!request.uri() || !request.method() || !request.ogsSBIRequest()) return false;
+    const std::string method(request.method());
+
+    Open5GSSBIMessage message;
+    try {
+        message.parseHeader(request);
+    } catch (std::exception &ex) {
+        return false;
+    }
+    if (!message.serviceName()) return false;
+    const std::optional<admission::Service> service(admission::serviceOf(message.serviceName()));
+    if (!service) return false;
+
+    admission::Controller &controller(admission::controller());
+    const NfServer::AppMetadata &app(App::self().mbsfAppMetadata());
+    size_t components = 0;
+    while (message.resourceComponent(components)) components++;
+    Open5GSSBIStream stream(OGS_POINTER_TO_UINT(reinterpret_cast<ogs_sbi_stream_t*>(event.sbiData())));
+
+    std::optional<admission::Rejection> rejection(controller.admitRequest(*service, admission::Controller::clock::now()));
+    std::string detail("The request rate is over the limit of the NF");
+    if (rejection && rejection->cause == admission::Cause::NF_SERVICE_CONGESTION_RISK) detail = "The request rate is over the limit of the NF service";
+    if (!rejection && controller.limits().hasCountLimit()) {
+        const admission::Creation creation(admission::creationOf(message.serviceName(), method,
+                                                                 message.resourceComponent(0) ? message.resourceComponent(0) : "",
+                                                                 message.resourceComponent(1) != nullptr));
+        if (creation != admission::Creation::NONE) {
+            admission::Counts held;
+            held.userServices = App::self().context()->UserServices.size();
+            held.ingestSessions = App::self().context()->allUserDataIngSessions().size();
+            held.statusSubscriptions = App::self().context()->userDataIngStatSubscs().size();
+            rejection = controller.admitCreation(creation, held);
+            detail = (rejection && rejection->cause == admission::Cause::NF_CONGESTION) ? "The NF holds as many resources as its limit"
+                                                                                       : "The NF service holds as many resources of this kind as its limit";
+        }
+    }
+    if (rejection) {
+        const fiveg_mag_reftools::ProblemCause &cause(admission::problemCause(rejection->cause));
+        ogs_info("Turning away %s %s with %d %s", method.c_str(), request.uri(), cause.statusCode(), cause.cause().c_str());
+        ogs_assert(true == NfServer::sendOverloadError(stream, cause, components, message, app, std::nullopt, detail, rejection->retryAfter));
+        return true;
+    }
+
+    static const std::string absent("\x01" "absent");
+    const std::string declared(request.headerValue("Content-Length", absent));
+    if (admission::contentLengthIncorrect(declared == absent ? std::optional<std::string>() : std::optional<std::string>(declared), request.contentLength())) {
+        ogs_error("Content-Length [%s] is not the length of the content [%zu]", declared.c_str(), request.contentLength());
+        ogs_assert(true == NfServer::sendError(stream, ProblemCause::INCORRECT_LENGTH, components, message, app, std::nullopt, std::nullopt,
+                                               "The Content-Length header field does not give the length of the content"));
+        return true;
+    }
+
+    if (controller.rejectUnsupportedQueryParameters() && request.ogsSBIRequest()->http.params) {
+        std::vector<std::string> names;
+        for (auto hi = ogs_hash_first(request.ogsSBIRequest()->http.params); hi; hi = ogs_hash_next(hi)) {
+            names.emplace_back(reinterpret_cast<const char*>(ogs_hash_this_key(hi)));
+        }
+        std::sort(names.begin(), names.end());
+        const std::vector<std::string> unsupported(admission::unsupportedQueryParameters(names));
+        if (!unsupported.empty()) {
+            std::map<std::string, std::string> invalid_params;
+            for (const std::string &name : unsupported) invalid_params.emplace(name, "Unsupported query parameter");
+            ogs_error("Unsupported query parameter [%s]", unsupported.front().c_str());
+            ogs_assert(true == NfServer::sendError(stream, ProblemCause::INVALID_QUERY_PARAM, components, message, app, std::nullopt, std::nullopt,
+                                                   "The request has a query parameter, and this API has none", std::nullopt, invalid_params));
+            return true;
+        }
+    }
+
+    return false;
+}
+
 void MBSFEventHandler::dispatch(Open5GSFSM &fsm, Open5GSEvent &event)
 {
     // Handle Open5GS FSM events here
@@ -112,6 +197,7 @@ void MBSFEventHandler::dispatch(Open5GSFSM &fsm, Open5GSEvent &event)
     (void)tmgi_first_handled;
     (void)policy_failure_handled;
     if (redirect_request(event)) return;
+    if (admit_request(event)) return;
 
     if (UserService::processEvent(event)) return;
     if (UserDataIngStatSubsc::processEvent(event)) return;

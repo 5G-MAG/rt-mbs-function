@@ -784,3 +784,11 @@ t_fc8841c6f089_1a55a21f0511_exe = executable('test_fc8841c6f089_1a55a21f0511_sta
     dependencies : [libmbsf_dep],
     install : false)
 test('test_fc8841c6f089_1a55a21f0511_status_subscription_update_204', t_fc8841c6f089_1a55a21f0511_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# admission::, the overload control and the checks of the Content-Length and the query parameters of a request, see the test's own file comment.
+t_b5cae9f9a40d_admission_exe = executable('test_b5cae9f9a40d_admission_control_and_request_checks',
+    'test_b5cae9f9a40d_admission_control_and_request_checks.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_b5cae9f9a40d_admission_control_and_request_checks', t_b5cae9f9a40d_admission_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

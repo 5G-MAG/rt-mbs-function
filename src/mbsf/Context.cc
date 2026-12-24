@@ -69,6 +69,7 @@
 #include "openapi/model/MbsServiceArea.h"
 #include "openapi/model/MbsSessionId.h"
 
+#include "AdmissionRules.hh"
 #include "Context.hh"
 #include "UserServiceDiscoveryHttp.hh"
 #include "MbssfService.hh"
@@ -84,6 +85,8 @@ HTTPXPP_NAMESPACE_USING(PathDelegatorHTTPRequestHandler);
 HTTPXPP_NAMESPACE_USING(SockAddr);
 
 MBSF_NAMESPACE_START
+
+static void parse_overload_control(Open5GSYamlIter &iter);
 
 namespace {
 
@@ -366,6 +369,16 @@ bool Context::parseConfig()
                             throw std::out_of_range("Bad configuration node at mbsf.redirects");
                         }
                     } while (redirect_array.type() == YAML_SEQUENCE_NODE);
+                } else if (mbsf_key == "overloadControl") {
+                    Open5GSYamlIter oc_iter(mbsf_iter);
+                    if (oc_iter.type() != YAML_MAPPING_NODE) {
+                        throw std::out_of_range("Bad configuration node at mbsf.overloadControl");
+                    }
+                    parse_overload_control(oc_iter);
+                } else if (mbsf_key == "unsupportedQueryParameters") {
+                    const std::optional<bool> reject(admission::parseQueryParameterMode(std::string(mbsf_iter.value())));
+                    if (!reject) throw std::out_of_range("Bad configuration value at mbsf.unsupportedQueryParameters, it is ignore or reject");
+                    admission::controller().rejectUnsupportedQueryParameters(*reject);
                 } else if (mbsf_key == "mbsSessionDnn") {
                     const std::optional<std::string> dnn(mbssessionnetwork::parseDnn(std::string(mbsf_iter.value())));
                     if (!dnn) throw std::out_of_range("Bad configuration value at mbsf.mbsSessionDnn, it is a Data Network Name");
@@ -788,6 +801,27 @@ void Context::parseRedirects(Open5GSYamlIter &iter) {
     if (nf_service_instance_id && !nf_instance_id) throw std::out_of_range("mbsf.redirects.nfServiceInstanceId needs the nfInstanceId");
     if (nf_instance_id) entry.target = redirect::TargetNf{*nf_instance_id, nf_service_instance_id};
     m_redirects.push_back(entry);
+}
+
+/* The limits of mbsf.overloadControl, none of which is set unless the configuration sets it. Each is a whole number of one or more. */
+static void parse_overload_control(Open5GSYamlIter &iter)
+{
+    admission::Limits limits;
+    while (iter.next()) {
+        const std::string key(iter.key());
+        const std::string value(iter.value());
+        const std::optional<unsigned> number(admission::parseLimit(value));
+        if (!number) throw std::out_of_range("Bad configuration value at mbsf.overloadControl." + key + ", it is a whole number of one or more");
+        if (key == "maxRequestRate") limits.requestRate = *number;
+        else if (key == "maxServiceRequestRate") limits.serviceRequestRate = *number;
+        else if (key == "maxResources") limits.resources = *number;
+        else if (key == "maxUserServices") limits.userServices = *number;
+        else if (key == "maxIngestSessions") limits.ingestSessions = *number;
+        else if (key == "maxStatusSubscriptions") limits.statusSubscriptions = *number;
+        else if (key == "retryAfter") limits.retryAfter = *number;
+        else ogs_warn("Unknown key `mbsf.overloadControl.%s` in configuration", key.c_str());
+    }
+    admission::controller().configure(limits);
 }
 
 void Context::parseMbsSessionSnssai(Open5GSYamlIter &iter) {
