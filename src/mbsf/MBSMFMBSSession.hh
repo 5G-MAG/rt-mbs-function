@@ -138,6 +138,9 @@ public:
     MBSMFMBSSession &setActiveTimeRange(const std::optional<std::chrono::system_clock::time_point> &start,
                                         const std::optional<std::chrono::system_clock::time_point> &end);
     MBSMFMBSSession &setServiceInfo(std::shared_ptr<reftools::mbsf::MbsServiceInfo> mbs_service_info);
+    /** The MBS Service Information that the member \p ids of the multiplex gives. The MBS Session has the combination of what its members give (ServiceInfoCombination.hh);
+     *  for a session of one member that is what it gives, as setServiceInfo() does. The changes are pushed by the caller, as they are for the other setters. */
+    MBSMFMBSSession &setServiceInfoFor(const UserDataIngDistSessId &ids, std::shared_ptr<reftools::mbsf::MbsServiceInfo> mbs_service_info);
     MBSMFMBSSession &setExternalServiceArea(std::shared_ptr<reftools::mbsf::ExternalMbsServiceArea> ext_mbs_service_area);
     MBSMFMBSSession &setServiceArea(std::shared_ptr<reftools::mbsf::MbsServiceArea> mbs_service_area);
     MBSMFMBSSession &setFsaId(const std::string &mbs_fsa_id);
@@ -197,7 +200,7 @@ public:
        by the first of them, the member it was made for. Every other member is added here, hears the results
        of the MB-SMF as the first does, and leaves it through deleteSessionFor(): the MB-SMF is asked to release
        the session only when the last member leaves. A session with one member behaves as it always did. */
-    void addMember(const UserDataIngDistSessId &ids);
+    void addMember(const UserDataIngDistSessId &ids, std::shared_ptr<reftools::mbsf::MbsServiceInfo> mbs_service_info = nullptr);
     void deleteSessionFor(const UserDataIngDistSessId &ids, bool session_is_over);
     /* The activity status the MB-SMF is told is ACTIVE while any member is, INACTIVE otherwise. */
     void setActivityStatusFor(const UserDataIngDistSessId &ids, mb_smf_sc_activity_status_e activity_status);
@@ -295,6 +298,14 @@ private:
                        const OpenAPI_problem_details_t *problem_details);
 
     MultiplexMembers m_members;
+
+    /* The MBS Service Information that each member gave, and the text of the combination that the session has; a change of the members or of what they gave that changes the
+       combination is pushed to the MB-SMF (or to the PCF). Guarded by m_servInfoMutex, as the members come and go on other threads. */
+    mutable std::mutex m_servInfoMutex;
+    std::map<UserDataIngDistSessId, std::shared_ptr<reftools::mbsf::MbsServiceInfo> > m_memberServInfo;
+    std::string m_combinedServInfo;
+    /** Gives the session the combination of the members' information when it is not the one it has; true when it did. */
+    bool applyCombinedServiceInfo();
 };
 
 MBSF_NAMESPACE_STOP

@@ -3119,9 +3119,8 @@ void UserDataIngSession::processUserDataIngSessionUpdate(ogs_pool_id_t stream_id
                 }
             }
             if (multiplex_differs) {
-                throw ModelException("an MBS Distribution Session of a multiplex that names the mbsSessionId of another has to "
-                                     "have the same target service areas, mbsServInfo, mbsFSAId, locationDependent and "
-                                     "restrictedFlag", "MBSUserDataIngestSession",
+                throw ModelException(std::string("an MBS Distribution Session of a multiplex that names the mbsSessionId of another has to have ") +
+                                     multiplex_must_share(), "MBSUserDataIngestSession",
                                      std::format("mbsDisSessInfos.{}.mbsSessionId", key_in_update),
                                      ProblemCause::MANDATORY_IE_INCORRECT);
             }
@@ -3213,9 +3212,8 @@ void UserDataIngSession::processUserDataIngSessionUpdate(ogs_pool_id_t stream_id
                                      mbsErrorHandlingNegotiated() ? MBSProblemCause::OVERLAPPING_MBS_SERVICE_AREA
                                                                   : ProblemCause::MANDATORY_IE_INCORRECT);
             } else if (conflict->refusal == mbssessionid::Refusal::MultiplexMembersDiffer) {
-                throw ModelException("an MBS Distribution Session of a multiplex that names the mbsSessionId of another has to "
-                                     "have the same target service areas, mbsServInfo, mbsFSAId, locationDependent and "
-                                     "restrictedFlag", "MBSUserDataIngestSession",
+                throw ModelException(std::string("an MBS Distribution Session of a multiplex that names the mbsSessionId of another has to have ") +
+                                     multiplex_must_share(), "MBSUserDataIngestSession",
                                      std::format("mbsDisSessInfos.{}.mbsSessionId", conflict->key),
                                      ProblemCause::MANDATORY_IE_INCORRECT);
             } else {
@@ -3977,7 +3975,9 @@ bool UserDataIngSession::createMbsSession(const std::shared_ptr<UserDataIngSessi
             ogs_debug("createMbsSession: Distribution Session [%s] joins the multiplexed MBS Session of the Ingest Session",
                       context_data->distSessionInfoKey.c_str());
             context_data->MBSSession = leader_session;
-            leader_session->addMember(UserDataIngDistSessId(context_data->ingSessionId, context_data->distSessionInfoKey));
+            const auto &joining_service_info = context_data->info->getMbsServInfo();
+            leader_session->addMember(UserDataIngDistSessId(context_data->ingSessionId, context_data->distSessionInfoKey),
+                                      joining_service_info.has_value() ? joining_service_info.value() : std::shared_ptr<MbsServiceInfo>());
             return true;
         }
     }
@@ -6530,8 +6530,8 @@ static bool validate_state_setting_options(const std::shared_ptr<UserDataIngSess
                             /* Both are flagged, but they would make different MBS Sessions of one: see
                                multiplex_signature() for what they have to share. */
                             invalid_params[std::format("mbsDisSessInfos.{}.mbsSessionId", dist_sess_id)] =
-                                "an MBS Distribution Session of a multiplex that names the mbsSessionId of another has to have the "
-                                "same target service areas, mbsServInfo, mbsFSAId, locationDependent and restrictedFlag";
+                                std::string("an MBS Distribution Session of a multiplex that names the mbsSessionId of another has to have ") +
+                                multiplex_must_share();
                         } else if (flagged && seen.first->second.has_value()) {
                             /* Both are flagged as part of a multiplex and say the same: they share the MBS Session. */
                             ogs_debug("MBS Distribution Session [%s] shares the mbsSessionId of another of this request "
@@ -6658,7 +6658,9 @@ static std::shared_ptr<MBSMFMBSSession> populate_mb_smf_mbs_session(
     const std::optional<std::shared_ptr< MbsServiceInfo > > &mbs_service_info = context_data->info->getMbsServInfo();
 
     if (mbs_service_info.has_value()) {
-        mb_smf_mbs_session->setServiceInfo(mbs_service_info.value());
+        /* The MBS Session of a multiplex has the combination of the MBS Service Information of its members, so what this Distribution Session gives is given as its own.
+           Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.6. */
+        mb_smf_mbs_session->setServiceInfoFor(UserDataIngSession::UserDataIngDistSessId(context_data->ingSessionId, context_data->distSessionInfoKey), mbs_service_info.value());
     }
     const std::optional<std::string > &mbs_fsa_id = context_data->info->getMbsFSAId();
     if (mbs_fsa_id.has_value()) {

@@ -29,6 +29,7 @@
 #include "NfServer.hh"
 #include "Nmb2Build.hh"
 #include "ServiceInfo.hh"
+#include "ServiceInfoCombination.hh"
 #include "ExternalServiceArea.hh"
 #include "ServiceArea.hh"
 #include "AssociatedSessId.hh"
@@ -264,6 +265,46 @@ MBSMFMBSSession &MBSMFMBSSession::setServiceInfo(std::shared_ptr< MbsServiceInfo
     }
     return *this;
 
+}
+
+MBSMFMBSSession &MBSMFMBSSession::setServiceInfoFor(const UserDataIngDistSessId &ids, std::shared_ptr< MbsServiceInfo > mbs_service_info)
+{
+    {
+        std::lock_guard<std::mutex> lock(m_servInfoMutex);
+        m_memberServInfo[ids] = mbs_service_info;
+    }
+    if (m_members.size() <= 1) {
+        /* A session of one member has what that member gives. */
+        {
+            std::lock_guard<std::mutex> lock(m_servInfoMutex);
+            m_combinedServInfo = mbs_service_info ? mbs_service_info->toJSON(true).serialise() : std::string();
+        }
+        return setServiceInfo(mbs_service_info);
+    }
+    applyCombinedServiceInfo();
+    return *this;
+}
+
+bool MBSMFMBSSession::applyCombinedServiceInfo()
+{
+    std::shared_ptr<MbsServiceInfo> combined;
+    {
+        std::lock_guard<std::mutex> lock(m_servInfoMutex);
+        std::vector<std::shared_ptr<MbsServiceInfo> > infos;
+        /* The members in the order in which they joined, so that the numbers of the components stay as they were as far as they can. */
+        for (const auto &member : m_members.members()) {
+            const auto found = m_memberServInfo.find(member);
+            if (found != m_memberServInfo.end()) infos.push_back(found->second);
+        }
+        combined = serviceinfocombination::combine(infos);
+        const std::string text = combined ? combined->toJSON(true).serialise() : std::string();
+        if (!combined || text == m_combinedServInfo) return false;
+        m_combinedServInfo = text;
+    }
+    /* The MBS Service Information of the members of a multiplex, combined, is the one of the MBS Session.
+       Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.6. */
+    setServiceInfo(combined);
+    return true;
 }
 
 MBSMFMBSSession &MBSMFMBSSession::setServiceArea(std::shared_ptr< MbsServiceArea > mbs_service_area)
@@ -1129,10 +1170,19 @@ void MBSMFMBSSession::sendToMembers(LocalEventId event_id, mb_smf_sc_mbs_session
     }
 }
 
-void MBSMFMBSSession::addMember(const UserDataIngDistSessId &ids)
+void MBSMFMBSSession::addMember(const UserDataIngDistSessId &ids, std::shared_ptr< MbsServiceInfo > mbs_service_info)
 {
     std::optional<int> create_result;
     if (!m_members.add(ids, create_result)) return;
+    if (mbs_service_info) {
+        {
+            std::lock_guard<std::mutex> lock(m_servInfoMutex);
+            m_memberServInfo[ids] = mbs_service_info;
+        }
+        /* The member brings its own information: the session now has the combination of it and of the others'.
+           Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.6. */
+        if (applyCombinedServiceInfo()) pushChanges();
+    }
     /* The MB-SMF may have answered before this member joined; it is told the same answer. */
     if (create_result) {
         sendLocalEvent(MBSF_LOCAL_EVENT_MBS_SESSION_CREATE_RESULT, m_session, *create_result, nullptr, ids);
@@ -1148,8 +1198,13 @@ void MBSMFMBSSession::deleteSessionFor(const UserDataIngDistSessId &ids, bool se
 {
     switch (m_members.leave(ids)) {
     case MultiplexMembers::Leave::Detached:
-        /* The MB-SMF session stays for the other members; this one is told it is gone. */
+        /* The MB-SMF session stays for the other members, with the combination of what they give; this one is told it is gone. */
+        {
+            std::lock_guard<std::mutex> lock(m_servInfoMutex);
+            m_memberServInfo.erase(ids);
+        }
         sendLocalEvent(MBSF_LOCAL_EVENT_MBS_SESSION_DELETED, m_session, OGS_DONE, nullptr, ids);
+        if (applyCombinedServiceInfo()) pushChanges();
         return;
     case MultiplexMembers::Leave::AlreadyGone:
         /* This member has left already (the teardown paths call this more than once for the same member) and the

@@ -74,6 +74,7 @@
 #include "ClientCredentials.hh"
 #include "NfServerHeaderRules.hh"
 #include "ObjRepairIngestRules.hh"
+#include "ServiceInfoCombination.hh"
 #include "Context.hh"
 #include "UserServiceDiscoveryHttp.hh"
 #include "MbssfService.hh"
@@ -293,6 +294,12 @@ bool Context::parseConfig()
                     const std::string anchors_file(mbsf_iter.value() ? mbsf_iter.value() : "");
                     const std::string problem = clientcredentials::configureTrustAnchors(anchors_file);
                     if (!problem.empty()) throw std::runtime_error(std::format("mbsf.clientCredentialsTrustAnchors \"{}\" {}", anchors_file, problem));
+                } else if (mbsf_key == "multiplexedServiceInfo") {
+                    /* A value that is neither combine nor identical is refused at start, rather than leaving the members of a multiplex sharing in a way that was not asked for. */
+                    const std::string multiplexed_service_info(mbsf_iter.value() ? mbsf_iter.value() : "");
+                    const auto parsed_mode = serviceinfocombination::parseMode(multiplexed_service_info);
+                    if (!parsed_mode) throw std::runtime_error(std::format("mbsf.multiplexedServiceInfo \"{}\" is neither combine nor identical", multiplexed_service_info));
+                    serviceinfocombination::mode() = *parsed_mode;
                 } else if (mbsf_key == "maxRequestBodySize") {
                     std::string max_request_body_size(mbsf_iter.value());
                     size_t idx = 0;

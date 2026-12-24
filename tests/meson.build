@@ -922,3 +922,12 @@ t_multiplex_service_info_exe = executable('test_a67404ff1a6f_multiplex_service_i
     dependencies : [libmbsf_dep],
     install : false)
 test('test_a67404ff1a6f_multiplex_service_info', t_multiplex_service_info_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The MBS Session of a multiplex has the combination of what its members give, see the test's own file comment.
+t_multiplex_session_service_info_exe = executable('test_a67404ff1a6f_multiplex_session_service_info',
+    'test_a67404ff1a6f_multiplex_session_service_info.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_a67404ff1a6f_multiplex_session_service_info', t_multiplex_session_service_info_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
