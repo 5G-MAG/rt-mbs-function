@@ -1836,8 +1836,9 @@ void UserDataIngSession::expire()
     std::vector<expiry::Progress> progress;
     forEachDistributionSessionInfo([this, &progress](const std::string &key, const std::shared_ptr<ContextData> &context) -> bool {
         if (!context) return true;
-        progress.push_back({context->receivedMBSTFResponse && context->MBSSessionStatus == MBSSessionState::CREATED,
-                            hasMbstfRequestInFlight(m_UserDataIngSessionId, key), context->release.active()});
+        /* A Distribution Session that was released after a severe error holds nothing, and does not hold the release back. */
+        progress.push_back(expiry::progress(context->receivedMBSTFResponse && context->MBSSessionStatus == MBSSessionState::CREATED,
+                                            hasMbstfRequestInFlight(m_UserDataIngSessionId, key), context->release.active(), context->release.released()));
         return true;
     });
     if (!expiry::canBeReleased(progress)) {
@@ -2062,6 +2063,10 @@ void UserDataIngSession::changeDistSessionState(void *data)
 void UserDataIngSession::_changeDistSessionState()
 {
     std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+    /* The schedule has come to its end when it has no transition left and the Ingest Session has a last active period, which is when the Ingest Session is
+       released, and the Distribution Sessions that are ACTIVE then are DEACTIVATING until it is. */
+    const bool schedule_ended = m_activePeriods &&
+                                expiry::due(m_activePeriods->nextTransition().first.has_value(), m_activePeriods->expiryTime());
     for (auto &[dist_sess_id, context_data] : m_distributionSessionInfos) {
         /* A Distribution Session that was released after a severe error is established again once the schedule asks for it, which is the next active
            period, as the hold lasts until the schedule has left ACTIVE. While it is being released or established, the schedule has nothing to move.
@@ -2080,8 +2085,15 @@ void UserDataIngSession::_changeDistSessionState()
 
                 context_data->stateUpdate = true;
                 std::shared_ptr<DistSessionState> want_state_ptr(new DistSessionState(want_dist_sess_state));
+                /* An ACTIVE Distribution Session at the end of the schedule is DEACTIVATING, not INACTIVE, while the deactivation goes on: the announcement is
+                   withdrawn (step 4a), the MB-SMF is told that it is not active and the MBSTF is deactivated (step 4b, the PATCH below, which carries the state
+                   of the schedule), and the release of the Ingest Session follows (steps 4c and 4d).
+                   Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+                const bool deactivating = expiry::deactivatesAtEnd(schedule_ended, state_value(context_data->info->getMbsDistSessState()) == DistSessionState::VAL_ACTIVE);
+                if (deactivating) *want_state_ptr = severeerror::STATE_ON_SEVERE_ERROR;
                 context_data->info->setMbsDistSessState(want_state_ptr);
                 context_data->distributionSessionInfo->setDistSessionState(want_state_ptr);
+                if (deactivating) stopAdvertisingAfterSevereError();
                 sendMbsmfActivityStatus(ids_ptr);
                 sendNotificationsEvent(ids_ptr);
 

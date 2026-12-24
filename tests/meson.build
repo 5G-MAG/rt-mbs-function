@@ -800,3 +800,11 @@ t_4769851e02b2_server_header_exe = executable('test_4769851e02b2_nf_server_heade
     dependencies : [libmbsf_dep],
     install : false)
 test('test_4769851e02b2_nf_server_header', t_4769851e02b2_server_header_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# expiry::deactivatesAtEnd() and expiry::progress(), an ACTIVE Distribution Session is DEACTIVATING at the end of the schedule and a released one does not hold the release back, see the test's own file comment.
+t_f7ea1a9aedf6_deactivating_exe = executable('test_f7ea1a9aedf6_deactivating_at_end_of_schedule',
+    'test_f7ea1a9aedf6_deactivating_at_end_of_schedule.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_f7ea1a9aedf6_deactivating_at_end_of_schedule', t_f7ea1a9aedf6_deactivating_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

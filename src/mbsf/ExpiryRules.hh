@@ -43,12 +43,33 @@ inline bool due(bool has_next_transition, const std::optional<std::chrono::syste
     return !has_next_transition && last_period_end.has_value();
 }
 
+/** Whether a Distribution Session transitions to DEACTIVATING at the tick of the end of the schedule: it is ACTIVE, and the Ingest Session is due for release.
+ *
+ * @p schedule_ended the result of due() for the Ingest Session; @p active the Distribution Session is ACTIVE.
+ * Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1.
+ */
+inline bool deactivatesAtEnd(bool schedule_ended, bool active)
+{
+    return schedule_ended && active;
+}
+
 /** Where a Distribution Session of the Ingest Session stands. */
 struct Progress {
     bool provisioned;       /* the MB-SMF and the MBSTF have answered its creation */
     bool requestInFlight;   /* a request to the MBSTF for it has not ended */
     bool releasing;         /* it is being released or established again */
 };
+
+/** The standing of a Distribution Session. A Distribution Session that has been released (INACTIVE, with nothing at the MBSTF or at the MB-SMF, as after a severe
+ * error) is not one that is being released or established, so it does not hold the release of the Ingest Session back.
+ *
+ * @p release_active the release cycle of the Distribution Session is not idle; @p released it has run to its end and the Distribution Session is waiting.
+ * Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1.
+ */
+inline Progress progress(bool provisioned, bool request_in_flight, bool release_active, bool released)
+{
+    return Progress{provisioned, request_in_flight, release_active && !released};
+}
 
 /** Whether the release of the Ingest Session can go ahead: none of its Distribution Sessions is still being created, has a request outstanding at the MBSTF,
  * or is being released or established, so that nothing is deleted under an answer that is still to come.
