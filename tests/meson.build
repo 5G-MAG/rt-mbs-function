@@ -850,3 +850,12 @@ t_nmb2_user_agent_exe = executable('test_9ac1a99d79f7_nmb2_user_agent',
     install : false)
 test('test_9ac1a99d79f7_nmb2_user_agent', t_nmb2_user_agent_exe, suite: 'unit',
      args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# The response of the MBSF carries exactly one Server header, see the test's own file comment.
+t_single_server_header_exe = executable('test_4769851e02b2_single_server_header',
+    'test_4769851e02b2_single_server_header.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_4769851e02b2_single_server_header', t_single_server_header_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
