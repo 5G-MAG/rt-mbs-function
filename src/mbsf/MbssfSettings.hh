@@ -112,6 +112,16 @@ struct Settings {
         bool http2PriorKnowledge = false;
         std::string caFile;
     } akma;
+
+    /** The UDM that authorizes a UE to the user services where the local configuration has no rule for the user (TS 33.501 clause W.4.1.3). Without a UDM address the local
+     * configuration decides alone. */
+    struct Udm {
+        bool enabled = false;
+        std::string udmUrl;
+        unsigned timeout = 5;                        //!< seconds
+        bool http2PriorKnowledge = false;
+        std::string caFile;
+    } udm;
 };
 
 namespace detail {
@@ -171,7 +181,7 @@ inline std::optional<std::string> parse(const Node &mbssf, Settings &out)
         return std::nullopt;
     };
 
-    static const std::vector<std::string> known = {"protection", "nafFqdn", "keyDomain", "keyManagement", "server", "mikey", "keys", "users", "gba", "akma"};
+    static const std::vector<std::string> known = {"protection", "nafFqdn", "keyDomain", "keyManagement", "server", "mikey", "keys", "users", "gba", "akma", "udm"};
     for (const auto &[key, node] : mbssf.map) {
         bool ok = false;
         for (const auto &k : known) ok = ok || k == key;
@@ -325,6 +335,25 @@ inline std::optional<std::string> parse(const Node &mbssf, Settings &out)
         }
         if (auto e = boolean(*a, "http2PriorKnowledge", "mbssf.akma", s.akma.http2PriorKnowledge)) return e;
         if (auto e = text(*a, "caFile", "mbssf.akma", s.akma.caFile)) return e;
+    }
+
+    /* The UDM. */
+    if (const Node *u = mbssf.find("udm")) {
+        if (u->kind != Node::Kind::Map) return "mbssf.udm: a mapping is expected";
+        const Node *url = u->find("url");
+        if (!url || url->kind != Node::Kind::Scalar || (url->scalar.rfind("http://", 0) != 0 && url->scalar.rfind("https://", 0) != 0) || detail::hostOf(url->scalar).empty())
+            return "mbssf.udm.url: the http or https URL of the UDM is expected";
+        s.udm.enabled = true;
+        s.udm.udmUrl = url->scalar;
+        while (s.udm.udmUrl.size() > 1 && s.udm.udmUrl.back() == '/') s.udm.udmUrl.pop_back();
+        std::optional<unsigned long long> timeout;
+        if (auto e = number(*u, "timeout", 300, "mbssf.udm", timeout)) return e;
+        if (timeout) {
+            if (*timeout == 0) return "mbssf.udm.timeout: greater than zero is expected";
+            s.udm.timeout = static_cast<unsigned>(*timeout);
+        }
+        if (auto e = boolean(*u, "http2PriorKnowledge", "mbssf.udm", s.udm.http2PriorKnowledge)) return e;
+        if (auto e = text(*u, "caFile", "mbssf.udm", s.udm.caFile)) return e;
     }
 
     /* The indication of the authentication methods that the description of the service protection is to include with the user-plane procedure: the methods that are offered. */

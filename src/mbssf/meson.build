@@ -41,6 +41,8 @@ libmbssf_sources = files('''
     Runtime.cc
     Runtime.hh
     TimeText.hh
+    Udm.cc
+    Udm.hh
     Xml.cc
     Xml.hh
     common.hh

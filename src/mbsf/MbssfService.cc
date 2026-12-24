@@ -161,6 +161,15 @@ void MbssfService::start()
         m_akma_credentials = std::move(akma_provider);
         config.akmaCredentials = m_akma_credentials.get();
     }
+    if (m_settings->udm.enabled) {
+        /* Where the local configuration has no rule for a user, the UDM is asked whether the UE may register to the user service.
+           Basis: 3GPP TS 33.501 V19.7.0, clause W.4.1.3. */
+        config.udm.enabled = true;
+        config.udm.url = m_settings->udm.udmUrl;
+        config.udm.timeout = std::chrono::seconds(m_settings->udm.timeout);
+        config.udm.http2PriorKnowledge = m_settings->udm.http2PriorKnowledge;
+        config.udm.caFile = m_settings->udm.caFile;
+    }
     auto runtime = std::make_unique<mbssf::MbssfRuntime>(config, *provider);
     if (!runtime->start()) throw std::runtime_error("the MBSSF key management server cannot start (the key and certificate, the HTTP port or the MIKEY port)");
     ogs_info("MBSSF key management server running (HTTP%s port %u, MIKEY port %u)", config.http.tlsKeyPem.empty() ? "" : "S", static_cast<unsigned>(runtime->httpPort()),

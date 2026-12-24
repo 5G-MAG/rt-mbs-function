@@ -16,9 +16,29 @@
 
 MBSSF_NAMESPACE_START
 
-MbssfRuntime::MbssfRuntime(RuntimeConfig config, CredentialProvider &credentials)
-    : m_config(std::move(config)), m_credentials(credentials), m_mikey(m_config.mikey, m_udp), m_mbssf(m_config.mbssf, m_credentials, m_authorizer, m_mikey)
+namespace {
+
+/* Where the local configuration has no rule for a user the UDM is asked, when the configuration names one.
+   Basis: 3GPP TS 33.501 V19.7.0, clause W.4.1.3. */
+std::unique_ptr<UdmAuthorizer> makeUdmAuthorizer(const RuntimeConfig &config, LocalAuthorizer &local)
 {
+    if (!config.udm.enabled) return nullptr;
+    UdmConfig udm;
+    udm.udmUrl = config.udm.url;
+    CurlGetter::Options getter;
+    getter.timeout = config.udm.timeout;
+    getter.http2PriorKnowledge = config.udm.http2PriorKnowledge;
+    getter.caFile = config.udm.caFile;
+    return std::make_unique<UdmAuthorizer>(local, udm, std::make_unique<CurlGetter>(getter));
+}
+
+} // namespace
+
+MbssfRuntime::MbssfRuntime(RuntimeConfig config, CredentialProvider &credentials)
+    : m_config(std::move(config)), m_credentials(credentials), m_udmAuthorizer(makeUdmAuthorizer(m_config, m_authorizer)), m_mikey(m_config.mikey, m_udp),
+      m_mbssf(m_config.mbssf, m_credentials, m_udmAuthorizer ? static_cast<Authorizer &>(*m_udmAuthorizer) : static_cast<Authorizer &>(m_authorizer), m_mikey)
+{
+    if (m_udmAuthorizer) m_udmAuthorizer->logger = m_config.mbssf.log;
     if (m_config.akmaCredentials) m_mbssf.setAkmaCredentials(m_config.akmaCredentials);
     if (m_config.allowAllUsers) m_authorizer.allowAll();
     for (const auto &[user, service] : m_config.allowedUsers) m_authorizer.allow(user, service);

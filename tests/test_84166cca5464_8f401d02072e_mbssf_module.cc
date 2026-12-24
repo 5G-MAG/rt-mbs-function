@@ -331,6 +331,17 @@ int main(int, char *[])
                   securitydesc::authenticationIndication(both.description) == "GBA and AKMA", "with both it is GBA and AKMA");
         CHECK(!mbssfconfig::parse(*load(kMinimal), neither) && securitydesc::authenticationIndication(neither.description).empty(), "with neither there is none");
     }
+    /* The UDM that authorizes a UE where the local configuration has no rule for the user. */
+    {
+        mbssfconfig::Settings s, none;
+        const auto node = load(std::string(kMinimal) + "  udm:\n    url: https://udm.example.org:7777/\n    timeout: 2\n    http2PriorKnowledge: true\n    caFile: /etc/ca.pem\n");
+        CHECK(node && !mbssfconfig::parse(*node, s) && s.udm.enabled && s.udm.udmUrl == "https://udm.example.org:7777" && s.udm.timeout == 2 && s.udm.http2PriorKnowledge && s.udm.caFile == "/etc/ca.pem",
+              "the udm key: the apiRoot of the UDM, the timeout, HTTP/2 without an upgrade and the certificates");
+        CHECK(!mbssfconfig::parse(*load(kMinimal), none) && !none.udm.enabled, "without the udm key the local configuration decides alone");
+    }
+    CHECK(problemOf(std::string(kMinimal) + "  udm: {}\n").has_value(), "the udm key needs the URL of the UDM");
+    CHECK(problemOf(std::string(kMinimal) + "  udm:\n    url: udm.example.org\n").has_value(), "the address of the UDM is an http or https URL");
+    CHECK(problemOf(std::string(kMinimal) + "  udm:\n    url: http://udm.example.org\n    timeout: 0\n").has_value(), "a UDM timeout of zero");
     CHECK(problemOf(std::string(kMinimal) + "  akma: {}\n").has_value(), "the akma key needs the AAnF");
     CHECK(problemOf(std::string(kMinimal) + "  akma:\n    aanfUrl: aanf.example.org\n").has_value(), "the address of the AAnF is an http or https URL");
     CHECK(problemOf(std::string(kMinimal) + "  akma:\n    aanfUrl: http://aanf.example.org\n    uaSecurityProtocolId: \"0100\"\n").has_value(), "the Ua security protocol identifier of AKMA is ten characters");

@@ -116,6 +116,9 @@ public:
     void allow(const std::string &user_id, const std::string &service_id) { m_rules[user_id].insert(service_id); }
     void allowAll() { m_all = true; }
     bool mayRegister(const std::string &user_id, const std::string &service_id) override;
+    /** Whether the local configuration has a rule for the user (or for all users, "*"): then it decides, and the UDM is not asked.
+     *  Basis: 3GPP TS 33.501 V19.7.0, clause W.4.1.3. */
+    bool hasConfigurationFor(const std::string &user_id) const;
 
 private:
     std::map<std::string, std::set<std::string>> m_rules;

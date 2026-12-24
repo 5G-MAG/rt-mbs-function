@@ -28,6 +28,7 @@
 #include "KeyStore.hh"
 #include "Mbssf.hh"
 #include "MikeyDistributor.hh"
+#include "Udm.hh"
 
 MBSSF_NAMESPACE_START
 
@@ -42,6 +43,14 @@ struct RuntimeConfig {
     bool allowAllUsers = false;                      //!< every authenticated user may register for every protected service
     std::vector<std::pair<std::string, std::string>> allowedUsers;   //!< the user identity (IMPI or GPSI) and the service identifier
     CredentialProvider *akmaCredentials = nullptr;   //!< where the keys of the UEs that authenticate with AKMA come from (the AAnF); AKMA is not offered when null, and the provider outlives the runtime
+    /** The UDM that authorizes the UE to the user services where the local configuration has no rule for the user (mbssf.udm); none, and the local configuration only. */
+    struct Udm {
+        bool enabled = false;
+        std::string url;
+        std::chrono::seconds timeout{5};
+        bool http2PriorKnowledge = false;
+        std::string caFile;
+    } udm;
     std::chrono::milliseconds tickInterval{1000};    //!< how often keys that are due are rotated and the MIKEY retransmissions are looked at
 };
 
@@ -111,6 +120,7 @@ private:
     RuntimeConfig m_config;
     CredentialProvider &m_credentials;
     LocalAuthorizer m_authorizer;
+    std::unique_ptr<UdmAuthorizer> m_udmAuthorizer;   //!< asks the UDM where the local configuration has no rule, when one is configured
     UdpMikeyService m_udp;
     MikeyDistributor m_mikey;
     Mbssf m_mbssf;

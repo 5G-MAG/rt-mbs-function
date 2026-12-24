@@ -989,3 +989,11 @@ t_3194f883acdc_in_band_sd_exe = executable('test_3194f883acdc_fa8442653463_in_ba
     install : false)
 test('test_3194f883acdc_fa8442653463_in_band_session_description', t_3194f883acdc_in_band_sd_exe, suite: 'unit',
      args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# The authorization of a UE to the user services by the local configuration or, where it has no rule for the user, by the UDM, see the test's own file comment.
+t_1045702416d5_udm_exe = executable('test_1045702416d5_udm_authorization',
+    'test_1045702416d5_udm_authorization.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_1045702416d5_udm_authorization', t_1045702416d5_udm_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

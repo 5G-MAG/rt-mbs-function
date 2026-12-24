@@ -124,6 +124,12 @@ std::string HttpResponse::header(const std::string &name) const
     return std::string();
 }
 
+bool LocalAuthorizer::hasConfigurationFor(const std::string &user_id) const
+{
+    if (m_all) return true;
+    return (!user_id.empty() && m_rules.count(user_id) > 0) || m_rules.count("*") > 0;
+}
+
 bool LocalAuthorizer::mayRegister(const std::string &user_id, const std::string &service_id)
 {
     if (m_all) return true;
