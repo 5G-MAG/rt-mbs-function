@@ -2777,7 +2777,7 @@ static std::map<std::string, std::string> take_associated_session_id_strings(CJs
  * the MBSF made of the session, not what is asked of it. */
 static void drop_requested_state(CJson &body)
 {
-    /* The attribute is for the response, so where the operator has it so a request that carries it is read without it.
+    /* The attribute is for the response, so a request that carries it is read without it unless the operator accepts it.
        Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.3. */
     if (App::self().context()->requestedDistSessStateMode == requestedstate::Mode::IGNORE) body = requestedstate::withoutRequestedState(body);
 }

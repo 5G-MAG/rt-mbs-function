@@ -29,9 +29,10 @@ MBSF_NAMESPACE_START
 
 /** The mbsDistSessState of the Distribution Sessions in the body of a POST, a PUT or a PATCH to an MBS User Data Ingest Session.
  *
- * TS 29.580 gives the attribute to the response only. The MBSF has also taken it from a request, as the way for an Application Provider to hold a
+ * TS 29.580 gives the attribute to the response only. The MBSF used to take it from a request as well, as the way for an Application Provider to hold a
  * Distribution Session in the state it names where it gives no active periods, which the specification does not provide for in that attribute. mbsf.requestedDistSessState
- * is accept, the default, which keeps that, or ignore, which leaves the state to the MBSF: the schedule, or active where there is none.
+ * is ignore, the default, which leaves the state to the MBSF: the schedule, or active where there is none, or accept, which a deployment that depends on the
+ * hold may choose.
  */
 namespace requestedstate {
 
@@ -39,6 +40,10 @@ enum class Mode {
     ACCEPT,
     IGNORE
 };
+
+/** The mode of a deployment that does not configure one: the attribute of a request is ignored, as the specification gives it to the response only.
+ * Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.3. */
+inline constexpr Mode defaultMode() { return Mode::IGNORE; }
 
 /** The mode named by the configuration value "accept" or "ignore", nothing for any other value. */
 inline std::optional<Mode> parseMode(const std::string &value)

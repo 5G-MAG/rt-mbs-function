@@ -21,10 +21,10 @@
  *
  * TS 29.580 V19.6.0 Table 6.2.6.2.3-1: “This attribute shall only be present in the HTTP POST/PUT/PATCH response to the corresponding MBS User Data Ingest session creation or update/modification request.”
  *
- * A request that carries it is a request of the Application Provider that the specification does not provide for, and the MBSF has used it as the way to hold a
- * Distribution Session in a state where no active periods are given. That is the one thing a deployment may depend on, so the choice is the operator's:
- * mbsf.requestedDistSessState is accept, the default, which is what the MBSF did, or ignore, where the attribute of a request is left out before anything is read
- * from it and the state is the MBSF's own: the one of the schedule, or active where there is none.
+ * A request that carries it is a request of the Application Provider that the specification does not provide for, and the MBSF used it as the way to hold a
+ * Distribution Session in a state where no active periods are given. As the attribute is for the response, the default is now ignore: the attribute of a request is
+ * left out before anything is read from it and the state is the MBSF's own, the one of the schedule, or active where there is none. A deployment that depends on the
+ * hold sets mbsf.requestedDistSessState to accept, which is what the MBSF did before.
  *
  * TS 29.580 V19.6.0 Table 6.2.6.2.2-1: “the MBS User Data Ingest Session shall stay active until it is explicitly terminated by the AF.”
  *
@@ -64,6 +64,7 @@ static std::string str(const CJson &parent, const char *name)
 int main()
 {
     /* mbsf.requestedDistSessState */
+    check(rs::defaultMode() == rs::Mode::IGNORE, "without the configuration the attribute of a request is ignored, as the specification gives it to the response only");
     check(rs::parseMode("accept") && *rs::parseMode("accept") == rs::Mode::ACCEPT, "the configuration accept keeps the attribute of a request");
     check(rs::parseMode("ignore") && *rs::parseMode("ignore") == rs::Mode::IGNORE, "the configuration ignore leaves it out");
     check(!rs::parseMode("") && !rs::parseMode("Ignore") && !rs::parseMode("true") && !rs::parseMode("ignore "), "no other value is one");

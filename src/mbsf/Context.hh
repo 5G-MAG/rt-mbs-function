@@ -312,10 +312,10 @@ public:
      * Basis: 3GPP TS 26.517 V19.3.0, clause 12.2. */
     std::vector<std::string> conformanceProfiles;
 
-    /** What the MBSF does with the mbsDistSessState of the Distribution Sessions in the body of a POST, a PUT or a PATCH (mbsf.requestedDistSessState): accept, the
-     * default, takes it as it always did, ignore leaves it out, as the specification gives the attribute to the response only. See RequestedStateRules.hh.
+    /** What the MBSF does with the mbsDistSessState of the Distribution Sessions in the body of a POST, a PUT or a PATCH (mbsf.requestedDistSessState): ignore, the
+     * default, leaves it out, as the specification gives the attribute to the response only, accept takes it as the MBSF did before. See RequestedStateRules.hh.
      * Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.3. */
-    requestedstate::Mode requestedDistSessStateMode = requestedstate::Mode::ACCEPT;
+    requestedstate::Mode requestedDistSessStateMode = requestedstate::defaultMode();
 
     /** The redirections the operator has configured (mbsf.redirects), which answer the requests they name with a 307 or 308 to the same resource at another
      * service instance, see RedirectRules.hh. None is configured by default, and then no request is redirected.
