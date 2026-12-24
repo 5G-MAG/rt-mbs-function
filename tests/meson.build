@@ -592,6 +592,14 @@ t_us01_notification_redirect_exe = executable('test_581a33703f68_0d508544fb81_29
     install : false)
 test('test_581a33703f68_0d508544fb81_2947b0156c46_264dcc4df8b7_notification_redirect', t_us01_notification_redirect_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# mbstfstatussubscription::, the update of a subscription at the MBSTF with a PATCH and its renewal before it expires, see the test's own file comment.
+t_us02_mbstf_subscription_update_exe = executable('test_f474c983f7c9_3a39589deb8b_793f78ca25b1_mbstf_subscription_update',
+    'test_f474c983f7c9_3a39589deb8b_793f78ca25b1_mbstf_subscription_update.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_f474c983f7c9_3a39589deb8b_793f78ca25b1_mbstf_subscription_update', t_us02_mbstf_subscription_update_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
 # patchenh::, the entry of a Distribution Session in a PATCH body where MBSPatchEnh is negotiated, see the test's own file comment.
 t_patch_enh_entries_exe = executable('test_patch_enh_entries_need_not_repeat_mandatory_attributes',
     'test_patch_enh_entries_need_not_repeat_mandatory_attributes.cc',

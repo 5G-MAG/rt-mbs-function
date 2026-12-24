@@ -367,6 +367,27 @@ ogs_sbi_request_t *Nmb2Build::buildNmb2DistSessionStatusSubscribe(void *context,
     return req;
 }
 
+ogs_sbi_request_t *Nmb2Build::buildNmb2DistSessionStatusUpdate(void *context, void *data)
+{
+    const AsideArgs *args = reinterpret_cast<const AsideArgs*>(data);
+    if (!args || args->distSessionId.empty() || args->subscriptionId.empty() || args->expiryTime.empty()) return nullptr;
+
+    /* The update of a subscription is a PATCH of the individual subscription, whose content is the array of PatchItem that replaces the expiry time.
+       Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.6.3. */
+    const std::vector<std::string> components(mbstfstatussubscription::subscriptionResource(args->distSessionId, args->subscriptionId));
+    ogs_sbi_message_t msg;
+    set_mbstf_request_line(msg, OGS_SBI_HTTP_METHOD_PATCH, components);
+
+    const std::string body(mbstfstatussubscription::updateContent(std::nullopt, args->expiryTime));
+    ogs_sbi_request_t *req = ogs_sbi_build_request(&msg);
+    ogs_expect(req);
+    if (!req) return nullptr;
+    ogs_sbi_header_set(req->http.headers, OGS_SBI_CONTENT_TYPE, OGS_SBI_CONTENT_PATCH_TYPE);
+    req->http.content = ogs_strdup(body.c_str());
+    req->http.content_length = body.size();
+    return req;
+}
+
 ogs_sbi_request_t *Nmb2Build::buildNmb2DistSessionStatusUnsubscribe(void *context, void *data)
 {
     const AsideArgs *args = reinterpret_cast<const AsideArgs*>(data);

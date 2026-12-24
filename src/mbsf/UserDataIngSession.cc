@@ -229,6 +229,8 @@ static std::shared_ptr<MBSMFMBSSession> populate_mb_smf_mbs_session(
 static int64_t duration_timer(const std::chrono::system_clock::time_point &tp);
 /* How long after the end of its schedule an Ingest Session is released, and how long it waits before it tries again when its Distribution Sessions are not settled. */
 static constexpr int EXPIRY_RETRY_MS = 1000;
+/* When the update of a subscription at the MBSTF fails, the MBSF tries again after this time, until the subscription lapses. */
+static constexpr int RENEWAL_RETRY_MS = 5000;
 static uint64_t get_next_tsi();
 static void send_model_error(const ModelException &err, Open5GSSBIStream &stream, int path_segments, Open5GSSBIMessage &message,
                              const NfServer::AppMetadata &app_meta, const std::optional<NfServer::InterfaceMetadata> &api,
@@ -1416,13 +1418,13 @@ ogs_sbi_xact_t *UserDataIngSession::nmbstfDiscoverAndSend(const std::shared_ptr<
 }
 
 bool UserDataIngSession::sendAside(const std::shared_ptr<ContextData> &context_data, AsideRequest kind, ogs_sbi_build_f build,
-                                   const std::string &subscription_id)
+                                   const std::string &subscription_id, const std::string &expiry_time)
 {
     if (!context_data || context_data->mbstfDistSessionId.empty()) return false;
 
     std::shared_ptr<UserDataIngDistSessId> ids(new UserDataIngDistSessId(context_data->ingSessionId, context_data->distSessionInfoKey));
     /* The build function reads these during the call below and keeps nothing of them. */
-    Nmb2Build::AsideArgs args{*ids, context_data->mbstfDistSessionId, subscription_id};
+    Nmb2Build::AsideArgs args{*ids, context_data->mbstfDistSessionId, subscription_id, expiry_time};
 
     ogs_sbi_discovery_option_t *discovery_option = nullptr;
     if (!context_data->mbstfNFInstanceId.empty()) {
@@ -1461,9 +1463,105 @@ void UserDataIngSession::unsubscribeFromMbstfStatus(const std::shared_ptr<Contex
     {
         std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
         subscription_id.swap(context_data->mbstfSubscriptionId);
+        context_data->mbstfSubscriptionExpiry = std::nullopt;
+        context_data->mbstfSubscriptionRenewing = false;
     }
     if (subscription_id.empty()) return;
     sendAside(context_data, AsideRequest::UNSUBSCRIBE, Nmb2Build::buildNmb2DistSessionStatusUnsubscribe, subscription_id);
+}
+
+void UserDataIngSession::noteMbstfSubscriptionExpiry(const std::shared_ptr<ContextData> &context_data, const std::optional<std::string> &expiry_time)
+{
+    if (!context_data) return;
+    {
+        std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+        const auto now = std::chrono::system_clock::now();
+        const std::optional<std::chrono::seconds> lifetime(expiry_time ? mbstfstatussubscription::grantedLifetime(*expiry_time, now) : std::nullopt);
+        if (!lifetime) {
+            /* A subscription with no expiry time does not lapse, and there is nothing to renew. */
+            context_data->mbstfSubscriptionExpiry = std::nullopt;
+        } else {
+            /* The longest lifetime that the MBSTF has granted is the one that a renewal asks for, so that the rounding of the lifetime to whole seconds does not
+               shorten the subscription at every renewal. */
+            if (context_data->mbstfSubscriptionLifetime < *lifetime || !context_data->mbstfSubscriptionExpiry) context_data->mbstfSubscriptionLifetime = *lifetime;
+            context_data->mbstfSubscriptionExpiry = now + *lifetime;
+            /* The renewal is never due in less than a second, so that a subscription that the MBSTF grants for a moment is not renewed in a tight loop. */
+            context_data->mbstfSubscriptionRenewAt = std::max(mbstfstatussubscription::renewalTime(*context_data->mbstfSubscriptionExpiry, *lifetime),
+                                                              now + std::chrono::seconds(1));
+        }
+    }
+    armMbstfSubscriptionRenewal();
+}
+
+void UserDataIngSession::armMbstfSubscriptionRenewal()
+{
+    std::optional<std::chrono::system_clock::time_point> next;
+    forEachDistributionSessionInfo([&next](const std::string &, const std::shared_ptr<ContextData> &context) -> bool {
+        if (!context || context->mbstfSubscriptionId.empty() || !context->mbstfSubscriptionExpiry || context->mbstfSubscriptionRenewing) return true;
+        if (!next || context->mbstfSubscriptionRenewAt < *next) next = context->mbstfSubscriptionRenewAt;
+        return true;
+    });
+    if (!next) {
+        if (m_subscriptionRenewalTimer) m_subscriptionRenewalTimer->stop();
+        return;
+    }
+    if (!m_subscriptionRenewalTimer) {
+        m_subscriptionRenewalTimer.reset(new Open5GSTimer(ogs_timer_add(ogs_app()->timer_mgr, renewMbstfSubscriptionsTimer, (void *)m_UserDataIngSessionId.c_str())));
+    }
+    m_subscriptionRenewalTimer->start(timerDurationMs(*next, std::chrono::system_clock::now()));
+}
+
+void UserDataIngSession::renewMbstfSubscriptionsTimer(void *data)
+{
+    const std::string id(reinterpret_cast<const char*>(data));
+    try {
+        find(id)->renewMbstfSubscriptions();
+    } catch (const std::out_of_range &e) {
+        ogs_error("%s", std::format("MBS User Data Ingest Session [{}] does not exist.", id).c_str());
+    }
+}
+
+void UserDataIngSession::renewMbstfSubscriptions()
+{
+    const auto now = std::chrono::system_clock::now();
+    std::vector<std::shared_ptr<ContextData>> to_renew;
+    std::vector<std::shared_ptr<ContextData>> lapsed;
+    forEachDistributionSessionInfo([&](const std::string &, const std::shared_ptr<ContextData> &context) -> bool {
+        if (!context || context->mbstfSubscriptionId.empty() || !context->mbstfSubscriptionExpiry || context->mbstfSubscriptionRenewing) return true;
+        if (*context->mbstfSubscriptionExpiry <= now) {
+            lapsed.push_back(context);
+        } else if (context->mbstfSubscriptionRenewAt <= now) {
+            to_renew.push_back(context);
+        }
+        return true;
+    });
+
+    for (const auto &context : lapsed) {
+        /* The subscription became invalid before it could be extended, so the MBSTF no longer notifies it: the MBSF subscribes again. */
+        ogs_warn("The subscription to the events of MBS Distribution Session %s of Ingest Session %s at the MBSTF has expired: subscribing again",
+                 context->distSessionInfoKey.c_str(), context->ingSessionId.c_str());
+        {
+            std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+            context->mbstfSubscriptionId.clear();
+            context->mbstfSubscriptionExpiry = std::nullopt;
+        }
+        subscribeToMbstfStatus(context);
+    }
+    for (const auto &context : to_renew) {
+        std::string subscription_id;
+        {
+            std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+            subscription_id = context->mbstfSubscriptionId;
+            context->mbstfSubscriptionRenewing = true;
+        }
+        const std::string expiry_time(mbstfstatussubscription::renewedExpiryTime(now, context->mbstfSubscriptionLifetime));
+        if (!sendAside(context, AsideRequest::UPDATE, Nmb2Build::buildNmb2DistSessionStatusUpdate, subscription_id, expiry_time)) {
+            std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+            context->mbstfSubscriptionRenewing = false;
+            context->mbstfSubscriptionRenewAt = now + std::chrono::milliseconds(RENEWAL_RETRY_MS);
+        }
+    }
+    armMbstfSubscriptionRenewal();
 }
 
 bool UserDataIngSession::retrieveFromMbstf(const std::shared_ptr<ContextData> &context_data)
@@ -1524,6 +1622,7 @@ void UserDataIngSession::handleMbstfAsideResponse(ogs_sbi_xact_t *xact, int stat
         }
         ogs_info("Subscribed to the events of MBS Distribution Session %s of Ingest Session %s at the MBSTF (subscription %s)",
                  ids->second.c_str(), ids->first.c_str(), answer.subscriptionId.c_str());
+        ing_session->noteMbstfSubscriptionExpiry(context_data, answer.expiryTime);
         /* The events that the MBSTF reports in its answer are those of a notification. */
         if (answer.reports && context_data->distributionSessionInfo) {
             try {
@@ -1532,6 +1631,41 @@ void UserDataIngSession::handleMbstfAsideResponse(ogs_sbi_xact_t *xact, int stat
                 ogs_error("Unable to process the events reported in the answer to the subscription: %s", ex.what());
             }
         }
+        break;
+    }
+    case AsideRequest::UPDATE:
+    {
+        const mbstfstatussubscription::UpdateAnswer answer(mbstfstatussubscription::readUpdateAnswer(status, content));
+        {
+            std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*ing_session->m_distSessInfosMutex);
+            context_data->mbstfSubscriptionRenewing = false;
+        }
+        if (answer.updated) {
+            ogs_info("The subscription to the events of MBS Distribution Session %s of Ingest Session %s at the MBSTF is extended",
+                     ids->second.c_str(), ids->first.c_str());
+            ing_session->noteMbstfSubscriptionExpiry(context_data, answer.expiryTime);
+            break;
+        }
+        if (answer.gone) {
+            /* The MBSTF no longer holds it: the MBSF subscribes again. */
+            ogs_warn("The MBSTF does not hold the subscription to the events of MBS Distribution Session %s of Ingest Session %s: subscribing again",
+                     ids->second.c_str(), ids->first.c_str());
+            {
+                std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*ing_session->m_distSessInfosMutex);
+                context_data->mbstfSubscriptionId.clear();
+                context_data->mbstfSubscriptionExpiry = std::nullopt;
+            }
+            ing_session->subscribeToMbstfStatus(context_data);
+            break;
+        }
+        ogs_warn("The subscription to the events of MBS Distribution Session %s of Ingest Session %s was not extended: %s",
+                 ids->second.c_str(), ids->first.c_str(), answer.problem.c_str());
+        {
+            /* The subscription still holds until its expiry time, so the MBSF tries again shortly, and makes a new one if it lapses. */
+            std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*ing_session->m_distSessInfosMutex);
+            context_data->mbstfSubscriptionRenewAt = std::chrono::system_clock::now() + std::chrono::milliseconds(RENEWAL_RETRY_MS);
+        }
+        ing_session->armMbstfSubscriptionRenewal();
         break;
     }
     case AsideRequest::UNSUBSCRIBE:

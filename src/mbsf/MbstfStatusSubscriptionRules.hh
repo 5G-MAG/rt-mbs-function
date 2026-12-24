@@ -18,6 +18,8 @@
  * under the License.
  */
 
+#include <algorithm>
+#include <chrono>
 #include <exception>
 #include <memory>
 #include <optional>
@@ -26,6 +28,7 @@
 
 #include "common.hh"
 #include "StatusNotifyContent.hh"
+#include "utilities.hh"
 #include "openapi/model/CJson.hh"
 #include "openapi/model/DistSessionSubscription.h"
 #include "openapi/model/StatusSubscribeReqData.h"
@@ -157,6 +160,89 @@ inline SubscribeAnswer readSubscribeAnswer(int status, const char *location, con
         /* The subscription exists whether or not the rest of the content can be read. */
     }
     return answer;
+}
+
+/** The content of the StatusSubscribe request that updates a subscription: an array of PatchItem, one replace for each attribute of the DistSessionSubscription
+ * that is changed, in the order in which the clause lists them (the notification URI, then the new expiration time). Empty when nothing is changed, as the array has
+ * at least one item.
+ *  Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.6.3. */
+inline std::string updateContent(const std::optional<std::string> &notify_uri, const std::optional<std::string> &expiry_time)
+{
+    fiveg_mag_reftools::CJson items(fiveg_mag_reftools::CJson::newArray());
+    const auto replace = [&items](const char *path, const std::string &value) {
+        fiveg_mag_reftools::CJson item(fiveg_mag_reftools::CJson::newObject());
+        item.set("op", fiveg_mag_reftools::CJson::newString("replace"));
+        item.set("path", fiveg_mag_reftools::CJson::newString(path));
+        item.set("value", fiveg_mag_reftools::CJson::newString(value));
+        items.append(std::move(item));
+    };
+    if (notify_uri) replace("/notifyUri", *notify_uri);
+    if (expiry_time) replace("/expiryTime", *expiry_time);
+    if (items.arraySize() == 0) return std::string();
+    return items.serialise();
+}
+
+/** What the MBSTF answered to the update of a subscription. */
+struct UpdateAnswer {
+    /** The MBSTF updated the subscription. */
+    bool updated = false;
+    /** The MBSTF no longer holds the subscription, so the MBSF makes it again. */
+    bool gone = false;
+    /** The expiry time of the updated subscription, when the answer gives one. */
+    std::optional<std::string> expiryTime;
+    /** Why the answer is not an update. */
+    std::string problem;
+};
+
+/** Reads the answer to the update of a subscription: a 200 with the updated DistSessionSubscription.
+ *  Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.6.3. */
+inline UpdateAnswer readUpdateAnswer(int status, const std::string &content)
+{
+    UpdateAnswer answer;
+    if (status == 404) {
+        answer.gone = true;
+        answer.problem = "the MBSTF does not hold the subscription";
+        return answer;
+    }
+    if (status != 200) {
+        answer.problem = "the MBSTF answered the update of the subscription with status " + std::to_string(status);
+        return answer;
+    }
+    answer.updated = true;
+    if (content.empty()) return answer;
+    try {
+        const fiveg_mag_reftools::CJson subscription(fiveg_mag_reftools::CJson::parse(content));
+        if (!subscription.isObject()) return answer;
+        const fiveg_mag_reftools::CJson expiry(subscription.getObjectItemCaseSensitive("expiryTime"));
+        if (expiry.isString()) answer.expiryTime = std::string(expiry);
+    } catch (const std::exception &) {
+        /* The subscription is updated whether or not the content can be read. */
+    }
+    return answer;
+}
+
+/** The lifetime that the MBSTF granted to a subscription: the time from @p now to the expiry time it gave. Nothing when the expiry time cannot be read or is not
+ * ahead.
+ *  Basis: 3GPP TS 29.581 V19.3.0, Table 6.1.6.2.10-1. */
+inline std::optional<std::chrono::seconds> grantedLifetime(const std::string &expiry_time, const std::chrono::system_clock::time_point &now)
+{
+    /* to_time_point_iso8601() applies the offset of the DateTime and gives the epoch for one that it cannot read. */
+    const std::chrono::system_clock::time_point expiry(to_time_point_iso8601(expiry_time));
+    if (expiry == std::chrono::system_clock::time_point{} || expiry <= now) return std::nullopt;
+    return std::chrono::duration_cast<std::chrono::seconds>(expiry - now);
+}
+
+/** When a subscription with the given expiry is renewed: when a fifth of its lifetime is left, and at least a second before it expires. */
+inline std::chrono::system_clock::time_point renewalTime(const std::chrono::system_clock::time_point &expiry, const std::chrono::seconds &lifetime)
+{
+    const std::chrono::seconds lead(std::max<std::chrono::seconds::rep>(1, lifetime.count() / 5));
+    return expiry - lead;
+}
+
+/** The new expiration time that a renewal asks for: the lifetime that was granted, counted from @p now. */
+inline std::string renewedExpiryTime(const std::chrono::system_clock::time_point &now, const std::chrono::seconds &lifetime)
+{
+    return time_point_to_iso8601_utc_str(now + lifetime);
 }
 
 /** Whether the answer to the StatusUnsubscribe means that the subscription is gone: the 204, or a 404 because the MBSTF no longer holds it, as it does not once

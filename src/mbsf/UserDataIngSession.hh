@@ -161,6 +161,12 @@ public:
         // The subscription that the MBSF made at the MBSTF with a StatusSubscribe request of its own (mbsf.mbstfStatusSubscription "separate"), as the MBSTF
         // identified it, for the StatusUnsubscribe. Empty when there is none. Guarded by m_distSessInfosMutex.
         std::string mbstfSubscriptionId = std::string{};
+        // When the MBSTF gave the subscription an expiry time: the time after which the subscription becomes invalid, the lifetime that the MBSTF granted, when the
+        // MBSF renews it and whether a renewal is in flight. Guarded by m_distSessInfosMutex.
+        std::optional<std::chrono::system_clock::time_point> mbstfSubscriptionExpiry = std::nullopt;
+        std::chrono::seconds mbstfSubscriptionLifetime = std::chrono::seconds(0);
+        std::chrono::system_clock::time_point mbstfSubscriptionRenewAt = std::chrono::system_clock::time_point{};
+        bool mbstfSubscriptionRenewing = false;
         uint64_t tsi;
         reftools::mbsf::DistSessionState last_requested_state;
         reftools::mbsf::DistSessionState last_reported_state;
@@ -219,6 +225,7 @@ public:
      *  the log and nowhere else. */
     enum class AsideRequest {
         SUBSCRIBE,   ///< Nmbstf_MBSDistributionSession_StatusSubscribe, a POST to the subscriptions of the Distribution Session
+        UPDATE,      ///< Nmbstf_MBSDistributionSession_StatusSubscribe to update the subscription, a PATCH of it
         UNSUBSCRIBE, ///< Nmbstf_MBSDistributionSession_StatusUnsubscribe, a DELETE of the subscription
         RETRIEVE     ///< Nmbstf_MBSDistributionSession_Retrieve, a GET of the Distribution Session
     };
@@ -226,6 +233,10 @@ public:
      *  configured for it (mbsf.mbstfStatusSubscription "separate"), otherwise the subscription is in the creation of the Distribution Session.
      *  Basis: 3GPP TS 26.502 V19.6.0, clause 5.3 step 12; 3GPP TS 29.581 V19.3.0, clause 5.2.2.6.2. */
     bool subscribeToMbstfStatus(const std::shared_ptr<ContextData> &context_data);
+    /** Extend the subscriptions whose expiry time is near, before they become invalid, by the lifetime that the MBSTF granted to them: the timer of the Ingest
+     *  Session calls it. The subscription that the MBSTF no longer holds is made again.
+     *  Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.6.3. */
+    void renewMbstfSubscriptions();
     /** Remove the subscription that subscribeToMbstfStatus() made, as the Distribution Session is released.
      *  Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.7.1. */
     void unsubscribeFromMbstfStatus(const std::shared_ptr<ContextData> &context_data);
@@ -508,6 +519,7 @@ public:
     void requiresUserServiceAnnouncement();
 
     static void changeDistSessionState(void *data);
+    static void renewMbstfSubscriptionsTimer(void *data);
     static void currentDistSessionState(const UserDataIngDistSessId &ids);
 
     static void setMBSSessionFailureFlag(const UserDataIngDistSessId &ids, const std::optional<fiveg_mag_reftools::ProblemCause> &cause = std::nullopt, const std::optional<fiveg_mag_reftools::CJson> &problem_detail_json = std::nullopt);
@@ -591,7 +603,12 @@ private:
     void reestablishMbsSessionResult(const std::shared_ptr<ContextData> &context_data, bool created);
     void reestablishMbstfResult(const std::shared_ptr<ContextData> &context_data, bool created);
     UserDataIngSession &setUserServiceAnnBundler();
-    bool sendAside(const std::shared_ptr<ContextData> &context_data, AsideRequest kind, ogs_sbi_build_f build, const std::string &subscription_id);
+    bool sendAside(const std::shared_ptr<ContextData> &context_data, AsideRequest kind, ogs_sbi_build_f build, const std::string &subscription_id,
+                   const std::string &expiry_time = std::string());
+    /** Takes the expiry time that the MBSTF gave to the subscription of @p context_data (nothing when it gave none), and arms the renewal. */
+    void noteMbstfSubscriptionExpiry(const std::shared_ptr<ContextData> &context_data, const std::optional<std::string> &expiry_time);
+    /** Starts the timer of the renewals at the earliest of the times at which a subscription is renewed, and stops it when there is none. */
+    void armMbstfSubscriptionRenewal();
     void populateCarouselObject(const std::shared_ptr<Open5GSSBINFInstance> &nf_instance);
     void populateObjectCarousel(const std::string &object_locator);
 
@@ -613,6 +630,8 @@ private:
     std::string m_UserDataIngSessionId;
     std::shared_ptr<ActivePeriodsBase> m_activePeriods;
     std::unique_ptr<Open5GSTimer> m_activePeriodsTimer;
+    // The timer of the renewals of the subscriptions at the MBSTF. Guarded by the event loop, as the timer is.
+    std::unique_ptr<Open5GSTimer> m_subscriptionRenewalTimer;
     bool m_startTimer;
     // The timer is waiting to release the Ingest Session at the end of its schedule, not to move its Distribution Sessions to another state. Guarded by the event loop, as the timer is.
     bool m_expiryArmed = false;

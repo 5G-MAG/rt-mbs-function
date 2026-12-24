@@ -47,12 +47,17 @@ public:
         std::pair<std::string, std::string> ids;
         /** The identifier that the MBSF gave the Distribution Session at the MBSTF. */
         std::string distSessionId;
-        /** The identifier of the subscription, for its removal. */
+        /** The identifier of the subscription, for its removal or its update. */
         std::string subscriptionId;
+        /** The new expiration time that the update of the subscription asks for. */
+        std::string expiryTime;
     };
     /** Nmbstf_MBSDistributionSession_StatusSubscribe: a POST of the StatusSubscribeReqData to the subscriptions of the Distribution Session.
      *  Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.6.2. */
     static ogs_sbi_request_t *buildNmb2DistSessionStatusSubscribe(void *context, void *data);
+    /** Nmbstf_MBSDistributionSession_StatusSubscribe to update a subscription: a PATCH of the individual subscription, which asks for a new expiration time.
+     *  Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.6.3. */
+    static ogs_sbi_request_t *buildNmb2DistSessionStatusUpdate(void *context, void *data);
     /** Nmbstf_MBSDistributionSession_StatusUnsubscribe: a DELETE of the subscription.
      *  Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.7.1. */
     static ogs_sbi_request_t *buildNmb2DistSessionStatusUnsubscribe(void *context, void *data);
