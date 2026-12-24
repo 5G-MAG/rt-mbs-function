@@ -640,3 +640,11 @@ t_8d930adf25fd_baseline_profile_exe = executable('test_8d930adf25fd_fdc04e13fe06
     dependencies : [libmbsf_dep],
     install : false)
 test('test_8d930adf25fd_fdc04e13fe06_baseline_conformance_profile', t_8d930adf25fd_baseline_profile_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# MBSProblemCause::lookup(), the refusals of an MBS service area that the library of the MB-SMF consumer reports are relayed, see the test's own file comment.
+t_02adb1b52687_area_refusal_exe = executable('test_02adb1b52687_8916070b7dbe_service_area_refusal',
+    'test_02adb1b52687_8916070b7dbe_service_area_refusal.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_02adb1b52687_8916070b7dbe_service_area_refusal', t_02adb1b52687_area_refusal_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
