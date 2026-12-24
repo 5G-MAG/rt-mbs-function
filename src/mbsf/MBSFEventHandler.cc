@@ -28,6 +28,7 @@
 #include "common.hh"
 #include "App.hh"
 #include "MBSMFMBSSession.hh"
+#include "PcfClient.hh"
 #include "Nmb2Handler.hh"
 #include "Open5GSEvent.hh"
 #include "Open5GSFSM.hh"
@@ -114,6 +115,7 @@ void MBSFEventHandler::dispatch(Open5GSFSM &fsm, Open5GSEvent &event)
     if (UserDataIngStatSubsc::processEvent(event)) return;
     if (UserDataIngSession::processEvent(event)) return;
     if (Nmb2Handler::processEvent(event)) return;
+    if (PcfClient::processEvent(event)) return;
     if (MBSMFMBSSession::processEvent(event)) return;
     if (UserServiceAnnChannel::processEvent(event)) return;
     if (mb_smf_sc_process_event(event.ogsEvent())) return;
@@ -270,6 +272,9 @@ void MBSFEventHandler::dispatch(Open5GSFSM &fsm, Open5GSEvent &event)
                                 UserDataIngSession::failParkedMbstfRequest(sbi_xact,
                                         std::string("the NRF answered the MBSTF discovery with status ")
                                         + std::to_string(message.resStatus()));
+                            } else {
+                                /* A request for the MBS Application Session Context is told that there is no instance to send it to. */
+                                PcfClient::discoveryFailed(sbi_xact);
                             }
                         }
 
@@ -404,6 +409,9 @@ void MBSFEventHandler::dispatch(Open5GSFSM &fsm, Open5GSEvent &event)
                           break;
                     }
 
+                    /* A request for the MBS Application Session Context that the BSF or the PCF never answered is an answer of none to the context. */
+                    if (PcfClient::requestTimedOut(sbi_xact, sbi_xact_id)) break;
+
                     /* An Nmb2 create that never gets an answer is the MBSF failing to establish the
                        Distribution Session at the MBSTF just as much as a rejected one is. The call
                        filters on the transaction's own request, so transactions for anything else
@@ -495,6 +503,8 @@ static bool mbsf_nnrf_handle_nf_discover(ogs_sbi_xact_t *xact, ogs_sbi_message_t
         ogs_error("No SearchResult");
         if (service_type == OpenAPI_service_name_nmbstf_distsession) {
             UserDataIngSession::failParkedMbstfRequest(xact, "the NRF's discovery answer carries no search result");
+        } else {
+            PcfClient::discoveryFailed(xact);
         }
         return false;
     }
@@ -510,6 +520,8 @@ static bool mbsf_nnrf_handle_nf_discover(ogs_sbi_xact_t *xact, ogs_sbi_message_t
         //return;
     }
     bool xact_consumed = false;
+    /* A request for the MBS Application Session Context is sent to the instance of the BSF or the PCF that was found. */
+    if (PcfClient::handleDiscover(nf_instance, xact, xact_consumed)) return xact_consumed;
     ogs_expect(true == UserDataIngSession::handleMbstfDiscover(nf_instance, xact, xact_consumed));
     return xact_consumed;
 }
