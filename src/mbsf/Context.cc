@@ -803,8 +803,9 @@ void Context::parseRedirects(Open5GSYamlIter &iter) {
         }
     }
     if (!have_api_root) throw std::out_of_range("mbsf.redirects entries need an apiRoot");
-    if (nf_service_instance_id && !nf_instance_id) throw std::out_of_range("mbsf.redirects.nfServiceInstanceId needs the nfInstanceId");
-    if (nf_instance_id) entry.target = redirect::TargetNf{*nf_instance_id, nf_service_instance_id};
+    /* The redirection says which NF it goes to, in the 3gpp-Sbi-Target-Nf-Id header.
+       Basis: 3GPP TS 29.500 V19.7.1, clause 6.10.9.1. */
+    entry.target = redirect::requiredTarget(nf_instance_id, nf_service_instance_id);
     m_redirects.push_back(entry);
 }
 

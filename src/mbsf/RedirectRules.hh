@@ -21,6 +21,7 @@
 #include <cctype>
 #include <exception>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -123,6 +124,33 @@ inline bool sameMethod(const std::string &left, const std::string &right)
         if (std::toupper(static_cast<unsigned char>(left[idx])) != std::toupper(static_cast<unsigned char>(right[idx]))) return false;
     }
     return true;
+}
+
+/** Whether @p value is an NF instance ID or NF service instance ID: a UUID in its textual form, which is how TS 29.510 gives it. */
+inline bool validNfId(const std::string &value)
+{
+    if (value.size() != 36) return false;
+    for (size_t idx = 0; idx < value.size(); idx++) {
+        if (idx == 8 || idx == 13 || idx == 18 || idx == 23) {
+            if (value[idx] != '-') return false;
+        } else if (!std::isxdigit(static_cast<unsigned char>(value[idx]))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/** The target of an entry of mbsf.redirects, which has to name the instance that the request goes to: the redirection carries it in the 3gpp-Sbi-Target-Nf-Id header, so an
+ * entry without an nfInstanceId, or with an identifier that is not a UUID, is a configuration that stops the MBSF. The nfServiceInstanceId is the optional second part of it.
+ *  Basis: 3GPP TS 29.500 V19.7.1, clause 6.10.9.1. */
+inline TargetNf requiredTarget(const std::optional<std::string> &nf_instance_id, const std::optional<std::string> &nf_service_instance_id)
+{
+    if (!nf_instance_id) throw std::out_of_range("mbsf.redirects entries need an nfInstanceId, for the 3gpp-Sbi-Target-Nf-Id header of the redirection");
+    if (!validNfId(*nf_instance_id)) throw std::out_of_range("Bad configuration value at mbsf.redirects.nfInstanceId, it is an NF instance ID (a UUID)");
+    if (nf_service_instance_id && !validNfId(*nf_service_instance_id)) {
+        throw std::out_of_range("Bad configuration value at mbsf.redirects.nfServiceInstanceId, it is an NF service instance ID (a UUID)");
+    }
+    return TargetNf{*nf_instance_id, nf_service_instance_id};
 }
 
 /** The value of the 3gpp-Sbi-Target-Nf-Id header for @p target: nfinst=<NF instance ID> and, when there is one, nfservinst=<NF service instance ID>.

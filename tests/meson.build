@@ -825,3 +825,11 @@ t_area_groups_exe = executable('test_02adb1b52687_8916070b7dbe_area_groups',
     dependencies : [libmbsf_dep],
     install : false)
 test('test_02adb1b52687_8916070b7dbe_area_groups', t_area_groups_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# redirect::requiredTarget(), the NF instance that every redirection of mbsf.redirects names, see the test's own file comment.
+t_redirect_target_exe = executable('test_54b7da23c023_redirect_target_required',
+    'test_54b7da23c023_redirect_target_required.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_54b7da23c023_redirect_target_required', t_redirect_target_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
