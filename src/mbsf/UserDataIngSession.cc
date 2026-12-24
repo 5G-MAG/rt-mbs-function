@@ -4115,6 +4115,7 @@ bool UserDataIngSession::createMbsSession(const std::shared_ptr<UserDataIngSessi
         /* The NEF/MBSF decides, from its local configuration, whether to interact with the PCF; the context of the MBS Session is made at the PCF before
            the MBS Session is made at the MB-SMF, which is not given the MBS Service Information.
            Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.3. */
+        mb_smf_mbs_session->setContactPcfIndication(App::self().context()->mbsContactPcfIndication);
         if (App::self().context()->mbsPolicyAuthorization) {
             std::string provisioned_id;
             if (context_data->info && context_data->info->getMbsSessionId().has_value() && context_data->info->getMbsSessionId().value()) {

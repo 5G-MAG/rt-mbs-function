@@ -36,6 +36,8 @@
  *
  * TS 23.247 V19.3.0 clause 7.1.1.7: “If the NEF/MBSF decided to interact with the PCF, steps 4 to 6 are performed and in step 7 an indication that the PCF has to be contacted is provided, and MBS Service Information is not provided to the MB-SMF.”
  *
+ * TS 23.247 V19.3.0 clause 7.1.1.7: “If the NEF/MBSF has decided not to interact with the PCF, the NEF/MBSF send the indication that the PCF has to be contacted, in addition.”
+ *
  * TS 29.537 V19.4.0 clause 5.3.2.4.2: “In order to request the deletion of an existing MBS Application Session Context, the NF service consumer (e.g. AF, NEF, MBSF) shall send an HTTP DELETE request to the PCF targeting the URI of the corresponding "Individual MBS Application Session Context" resource.”
  *
  * TS 23.247 V19.3.0 clause 7.1.1.5: “If the NEF/MBSF decided to interact with the PCF, steps 4 to 5 are performed.”
@@ -186,6 +188,13 @@ int main()
     CHECK(pcfglue::areaSessionPolicyForMbsmf(true, 7) == std::optional<uint16_t>(7), "a location dependent session gives the MB-SMF the Area Session Policy ID");
     CHECK(!pcfglue::areaSessionPolicyForMbsmf(false, 7).has_value(), "a session that is not location dependent gives it none");
     CHECK(!pcfglue::areaSessionPolicyForMbsmf(true, std::nullopt).has_value(), "no ID assigned is none given, the MB-SMF uses its Area Session ID");
+
+    /* The indication that the PCF has to be contacted, which the update to the MB-SMF carries. */
+    CHECK(pcfglue::contactPcfIndication(true, true, false, true), "after the PCF the MB-SMF is told to contact it where the PCF said so");
+    CHECK(!pcfglue::contactPcfIndication(true, false, true, true), "and not where the PCF did not, whatever the MBSF's own configuration is");
+    CHECK(pcfglue::contactPcfIndication(false, false, true, true), "without the PCF the MBSF gives the indication with an update of the MBS Service Information");
+    CHECK(!pcfglue::contactPcfIndication(false, false, true, false), "not with an update that leaves the MBS Service Information as it was");
+    CHECK(!pcfglue::contactPcfIndication(false, false, false, true), "not where no dynamic PCC is deployed, which is how the MBSF has always behaved");
 
     /* The refusal of the PCF. */
     const auto refused = pcfglue::refusalDetails(403, std::string("MBS_SERVICE_INFO_NOT_AUTHORIZED"));

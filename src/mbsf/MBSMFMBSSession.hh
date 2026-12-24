@@ -165,6 +165,10 @@ public:
      * Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.3. */
     MBSMFMBSSession &expectPolicy(const std::shared_ptr<PcfClient> &client, const std::string &provisioned_mbs_session_id, bool lookup_binding);
     void startPolicy();
+    /** The MBSF tells the MB-SMF that the PCF has to be contacted with an update that changes the MBS Service Information, where it does not interact with the
+     * PCF (mbsf.mbsContactPcfIndication).
+     * Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.7. */
+    MBSMFMBSSession &setContactPcfIndication(bool configured) { m_contactPcfIndication = configured; return *this; }
     /** The MBSF interacts with the PCF for this MBS Session. */
     bool interactsWithPcf() const { return !!m_policy; }
     /** What is done with the refusal of the PCF to create the context of the MBS Session that @p ids is a member of. Set by MBSFEventHandler as the Ingest Session
@@ -250,6 +254,9 @@ private:
     std::string m_policyServInfo;
     std::string m_policySentServInfo;
     bool m_policyUpdateNeeded = false;
+    // Without the PCF: the MBS Service Information as the MB-SMF was last given it, and whether a change of it is given with the indication to contact the PCF.
+    std::string m_mbsmfServInfo;
+    bool m_contactPcfIndication = false;
     // The release of the context before the release of the MBS Session (deleteSession()): the session is kept alive until the PCF has answered.
     bool m_policyReleasing = false;
     bool m_policyReleaseIsOver = false;

@@ -236,6 +236,13 @@ MBSMFMBSSession &MBSMFMBSSession::setServiceInfo(std::shared_ptr< MbsServiceInfo
         return *this;
     }
     if (m_session) {
+        /* An update of the MBS Service Information that the MBSF did not give to the PCF is sent with the indication that the PCF has to be contacted.
+           Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.7. */
+        const std::string text(mbs_service_info ? mbs_service_info->toJSON(true).serialise() : std::string());
+        if (pcfglue::contactPcfIndication(false, false, m_contactPcfIndication, !m_mbsmfServInfo.empty() && text != m_mbsmfServInfo)) {
+            m_session->contact_pcf_ind = true;
+        }
+        m_mbsmfServInfo = text;
         ServiceInfo service_info(mbs_service_info);
         m_session->mbs_service_info = service_info.populateServiceInfo();
         ogs_assert(m_session->mbs_service_info);
@@ -872,7 +879,7 @@ void MBSMFMBSSession::policyModified(const pcfflow::UpdateResult &result, const 
     m_policySentServInfo = sent;
     /* The MB-SMF is told to contact the PCF when the PCF says that its policy has changed.
        Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.7. */
-    if (m_session) m_session->contact_pcf_ind = result.contactPcfInd;
+    if (m_session) m_session->contact_pcf_ind = pcfglue::contactPcfIndication(true, result.contactPcfInd, m_contactPcfIndication, true);
     policyStepDone(false);
 }
 

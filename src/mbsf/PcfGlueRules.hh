@@ -118,6 +118,18 @@ inline std::optional<uint16_t> areaSessionPolicyForMbsmf(bool location_dependent
     return assigned;
 }
 
+/** Whether the update that the MB-SMF is sent carries the indication that the PCF has to be contacted. Where the MBSF interacted with the PCF it is the
+ * indication that the PCF gave; where it did not, the MBSF gives it itself with an update of the MBS Service Information, for a deployment that has dynamic
+ * PCC (@p pcc_deployed, mbsf.mbsContactPcfIndication), so that the MB-SMF does not decide for itself.
+ *
+ * Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.7.
+ */
+inline bool contactPcfIndication(bool interacts, bool pcf_indicated, bool pcc_deployed, bool service_info_changed)
+{
+    if (interacts) return pcf_indicated;
+    return pcc_deployed && service_info_changed;
+}
+
 /** The ProblemDetails (as JSON text) that stands for the refusal of the PCF in the answer to the Application Provider, with the cause that the PCF gave
  * and the status that it answered with; nothing for a PCF that did not answer or that gave neither.
  */

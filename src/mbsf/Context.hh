@@ -285,6 +285,11 @@ public:
      * Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.3. */
     bool mbsPolicyAuthorization = false;
 
+    /** Whether the MBSF tells the MB-SMF that the PCF has to be contacted when it updates the MBS Service Information of an MBS Session and does not interact
+     * with the PCF itself (mbsf.mbsContactPcfIndication): false, the default, leaves the MB-SMF to decide, as for a deployment without dynamic PCC.
+     * Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.7. */
+    bool mbsContactPcfIndication = false;
+
     /** Whether the MBSF asks the BSF for the PCF that serves a location dependent MBS Session before it creates the context there
      * (mbsf.pcfBindingLookup): true, the default; false for a deployment with a single PCF, where the BSF is not needed.
      * Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.3. */

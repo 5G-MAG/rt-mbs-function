@@ -23,6 +23,8 @@
  *
  * TS 23.247 V19.3.0 clause 7.1.1.3: “The MBS Service Information is not present (as it was already provided to the PCF in step 14).”
  *
+ * TS 23.247 V19.3.0 clause 7.1.1.7: “If the NEF/MBSF has decided not to interact with the PCF, the NEF/MBSF send the indication that the PCF has to be contacted, in addition.”
+ *
  * The requests to the PCF are made by the SBI client of Open5GS, which needs a running stack; the order of the requests is the test of pcfflow::Context, and
  * what the MBSF takes from the MBS Session for them the test of pcfglue, so this file is the part between the two: what the session holds back. */
 
@@ -77,11 +79,11 @@ static MBSF_NAMESPACE::MBSMFMBSSession *make_session(mb_smf_sc_mbs_session_t **r
     return new MBSF_NAMESPACE::MBSMFMBSSession(*raw);
 }
 
-static std::shared_ptr<reftools::mbsf::MbsServiceInfo> service_info()
+static std::shared_ptr<reftools::mbsf::MbsServiceInfo> service_info(const char *ambr = "10 Mbps")
 {
     fiveg_mag_reftools::CJson json(fiveg_mag_reftools::CJson::parse(
         "{\"mbsMediaComps\":{\"1\":{\"mbsMedCompNum\":1,\"mbsMediaInfo\":{\"mbsMedType\":\"VIDEO\",\"maxReqMbsBwDl\":\"20 Mbps\","
-        "\"minReqMbsBwDl\":\"10 Mbps\"}}},\"mbsSessionAmbr\":\"10 Mbps\"}"));
+        "\"minReqMbsBwDl\":\"10 Mbps\"}}},\"mbsSessionAmbr\":\"" + std::string(ambr) + "\"}"));
     return std::make_shared<reftools::mbsf::MbsServiceInfo>(json, true);
 }
 
@@ -101,6 +103,28 @@ int main(int argc, char *argv[])
         check(!session->resultPending(), "and holds nothing for the PCF");
         session->setServiceInfo(service_info());
         check(raw->mbs_service_info != nullptr, "the MB-SMF is given the MBS Service Information where the MBSF does not interact with the PCF");
+    }
+
+    /* Without the PCF, and with dynamic PCC (mbsf.mbsContactPcfIndication), an update of the MBS Service Information is sent with the indication to contact it. */
+    {
+        mb_smf_sc_mbs_session_t *raw = nullptr;
+        auto *session = make_session(&raw);
+
+        session->setContactPcfIndication(true);
+        session->setServiceInfo(service_info());
+        check(!raw->contact_pcf_ind, "the creation of the MBS Session carries no indication, it has no update to be sent with");
+        session->setServiceInfo(service_info());
+        check(!raw->contact_pcf_ind, "an update that leaves the MBS Service Information as it was carries none");
+        session->setServiceInfo(service_info("20 Mbps"));
+        check(raw->contact_pcf_ind, "an update that changes the MBS Service Information tells the MB-SMF to contact the PCF");
+    }
+    {
+        mb_smf_sc_mbs_session_t *raw = nullptr;
+        auto *session = make_session(&raw);
+
+        session->setServiceInfo(service_info());
+        session->setServiceInfo(service_info("20 Mbps"));
+        check(!raw->contact_pcf_ind, "without the configuration the MB-SMF is left to decide, as it was");
     }
 
     /* With the PCF the MB-SMF is not given it, and what is pushed waits for the context. */
