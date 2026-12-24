@@ -682,6 +682,9 @@ static std::shared_ptr< DistSession > build_nmb2_create_dist_session(const std::
     mbstf_mb_upf_tunnel_addr = populate_mbstf_mb_upf_tunnel_addr(tunnel_addr);
 
     dist_session_state = populate_mbstf_dist_session_state(ing_session, context_data_ptr);
+    /* The create of the replica of a Distribution Session that an Application Provider provisioned is INACTIVE, and the MBSF moves it to the schedule once the MBSTF has answered.
+       Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+    if (create_request) dist_session_state.reset(new DistSessionState(ing_session->stateAtMbstfCreate(context_data_ptr)));
 
     /* The mbr of an Object Distribution Session has to cover the AL-FEC repair data, the in-band metadata and the headers as well as the objects.
        Basis: 3GPP TS 26.517 V19.3.0, clause 6.1.1. */

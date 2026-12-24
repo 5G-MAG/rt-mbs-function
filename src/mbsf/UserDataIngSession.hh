@@ -278,6 +278,12 @@ public:
      *  @p context_data may be null, for a Distribution Session with no context yet. */
     reftools::mbsf::DistSessionState wantedDistSessionState(const std::shared_ptr<ContextData> &context_data,
                                                             const std::optional<std::shared_ptr<reftools::mbsf::DistSessionState> > &user_state) const;
+    /** The state that the replica of a Distribution Session has in the body of its creation in the MBSTF: INACTIVE for one that an Application Provider provisioned,
+     *  which the MBSF moves to the state of the schedule once the MBSTF has answered (moveReplicasToSchedule()), and the state of the schedule for the Distribution
+     *  Session of the announcement channel (see ReplicaState.hh). */
+    reftools::mbsf::DistSessionState stateAtMbstfCreate(const std::shared_ptr<ContextData> &context_data);
+    /** The MBSF moves the replica of a Distribution Session to the state of the schedule, with an update to the MBSTF, when it was created in another state. */
+    void moveReplicasToSchedule();
     /** The MBSTF reported an error severe enough that the Distribution Session cannot continue: DEACTIVATING, stop advertising it, tell the MB-SMF and the
      *  MBSTF (steps 4a and 4b), release it in the MBSTF and at the MB-SMF (steps 4c and 4d), after which it is INACTIVE, still provisioned and established
      *  again at the next active period (see SessionRelease.hh). */

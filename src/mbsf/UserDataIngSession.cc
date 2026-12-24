@@ -99,6 +99,7 @@
 #include "ExtTgtServAreasRule.hh"
 #include "IngSessionBodyRules.hh"
 #include "MbsmfActivityStatus.hh"
+#include "ReplicaState.hh"
 #include "SevereErrorHold.hh"
 #include "ServiceLanguage.hh"
 #include "UserServiceAnnBundle.hh"
@@ -2113,6 +2114,32 @@ void UserDataIngSession::_changeDistSessionState()
     startTimer();
 }
 
+DistSessionState UserDataIngSession::stateAtMbstfCreate(const std::shared_ptr<ContextData> &context_data)
+{
+    const DistSessionState wanted = wantedDistSessionState(context_data, context_data->info->getMbsDistSessState());
+    DistSessionState created;
+    /* The replica of a Distribution Session that an Application Provider provisioned is created INACTIVE, and moved to the state of the schedule afterwards.
+     * Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+    created = replicastate::atCreate(wanted.getValue(), !isUserServiceAnnouncementChannel(context_data->distSessionInfoKey));
+    return created;
+}
+
+void UserDataIngSession::moveReplicasToSchedule()
+{
+    std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+    for (auto &[dist_sess_id, context_data] : m_distributionSessionInfos) {
+        /* A replica that was created INACTIVE is moved to the state of the schedule once the MBSTF has answered the creation, as a replica that is ESTABLISHED again is.
+           Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+        if (!context_data || !context_data->info || context_data->release.active() || context_data->mbstfCreateFailed || context_data->mbstfDistSessionId.empty()) continue;
+        const DistSessionState want = wantedDistSessionState(context_data, context_data->info->getMbsDistSessState());
+        if (!replicastate::needsMove(want.getValue(), context_data->last_requested_state.getValue())) continue;
+        std::shared_ptr<UserDataIngDistSessId> ids_ptr(new UserDataIngDistSessId{m_UserDataIngSessionId, dist_sess_id});
+        context_data->stateUpdate = true;
+        SessionIdContainer session_id{context_data->mbstfDistSessionId, ids_ptr};
+        nmbstfDiscoverAndSend(ids_ptr, Nmb2Build::buildNmb2DistSessionPatch, nullptr, &session_id);
+    }
+}
+
 void UserDataIngSession::deactivateOnSevereError(const std::shared_ptr<ContextData> &context_data)
 {
     /* The Distribution Session of the announcement channel is kept ACTIVE by the channel's own worker and is not one an Application Provider provisioned,
@@ -3467,6 +3494,7 @@ void UserDataIngSession::finishMbstfCreate(const std::shared_ptr<UserDataIngDist
 
     if (failed_keys.empty() || !succeeded_ids) {
         sendNmbsfMbsUserDataIngestResponse(ids);
+        moveReplicasToSchedule();
         return;
     }
 
@@ -3483,6 +3511,7 @@ void UserDataIngSession::finishMbstfCreate(const std::shared_ptr<UserDataIngDist
     ogs_info("%zu MBS Distribution Session(s) failed at the MBSTF and the rest were created; reporting the failures "
              "in failedDistSessions", failed_keys.size());
     sendNmbsfMbsUserDataIngestResponse(succeeded_ids);
+    moveReplicasToSchedule();
 }
 
 bool UserDataIngSession::handleMbstfCreateFailure(ogs_sbi_xact_t *xact, const std::string &reason)

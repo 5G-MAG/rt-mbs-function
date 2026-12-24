@@ -906,3 +906,11 @@ t_unavailable_daemon_exe = executable('test_b5cae9f9a40d_unavailable_at_nmbsf',
     dependencies : [dependency('libcurl')],
     install : false)
 test('test_b5cae9f9a40d_unavailable_at_nmbsf', t_unavailable_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
+# The state of the replica of a Distribution Session when it is created in the MBSTF, see the test's own file comment.
+t_replica_inactive_exe = executable('test_a869d7a1acf0_replica_inactive_at_create',
+    'test_a869d7a1acf0_replica_inactive_at_create.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_a869d7a1acf0_replica_inactive_at_create', t_replica_inactive_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
