@@ -19,6 +19,7 @@ MBSSF_NAMESPACE_START
 MbssfRuntime::MbssfRuntime(RuntimeConfig config, CredentialProvider &credentials)
     : m_config(std::move(config)), m_credentials(credentials), m_mikey(m_config.mikey, m_udp), m_mbssf(m_config.mbssf, m_credentials, m_authorizer, m_mikey)
 {
+    if (m_config.akmaCredentials) m_mbssf.setAkmaCredentials(m_config.akmaCredentials);
     if (m_config.allowAllUsers) m_authorizer.allowAll();
     for (const auto &[user, service] : m_config.allowedUsers) m_authorizer.allow(user, service);
 }

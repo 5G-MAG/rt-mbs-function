@@ -25,6 +25,7 @@
 
 #include "ogs-app.h"
 
+#include "Akma.hh"
 #include "DistributionSessionDesc.hh"
 #include "Gba.hh"
 #include "ServerIdentification.hh"
@@ -143,6 +144,23 @@ void MbssfService::start()
         m_configured_credentials = std::make_unique<NoCredentials>();
         provider = m_configured_credentials.get();
     }
+    if (m_settings->akma.enabled) {
+        /* The keys of the UEs that authenticate with AKMA come from the AAnF over Naanf_AKMA.
+           Basis: 3GPP TS 33.501 V19.7.0, clause W.4.1.3. */
+        mbssf::AkmaConfig akma;
+        akma.aanfUrl = m_settings->akma.aanfUrl;
+        akma.afFqdn = config.mbssf.nafFqdn;
+        akma.uaSecurityProtocolId = m_settings->akma.uaSecurityProtocolId;
+        akma.maxCacheAge = std::chrono::seconds(m_settings->akma.maxCacheAge);
+        mbssf::CurlPoster::Options poster;
+        poster.timeout = std::chrono::seconds(m_settings->akma.timeout);
+        poster.http2PriorKnowledge = m_settings->akma.http2PriorKnowledge;
+        poster.caFile = m_settings->akma.caFile;
+        auto akma_provider = std::make_unique<mbssf::AkmaCredentialProvider>(akma, std::make_unique<mbssf::CurlPoster>(poster));
+        akma_provider->logger = config.mbssf.log;
+        m_akma_credentials = std::move(akma_provider);
+        config.akmaCredentials = m_akma_credentials.get();
+    }
     auto runtime = std::make_unique<mbssf::MbssfRuntime>(config, *provider);
     if (!runtime->start()) throw std::runtime_error("the MBSSF key management server cannot start (the key and certificate, the HTTP port or the MIKEY port)");
     ogs_info("MBSSF key management server running (HTTP%s port %u, MIKEY port %u)", config.http.tlsKeyPem.empty() ? "" : "S", static_cast<unsigned>(runtime->httpPort()),
@@ -162,6 +180,7 @@ void MbssfService::stop()
     runtime.reset();
     std::lock_guard<std::mutex> lock(m_mutex);
     m_configured_credentials.reset();
+    m_akma_credentials.reset();
 }
 
 std::shared_ptr<reftools::mbsf::SecurityDescription> MbssfService::securityDescription(const std::string &session_key,

@@ -133,8 +133,9 @@ mbsf:
 # SecurityDescription (TS 26.517 clause 5.2.10) that each protected Distribution Session is announced with. This root key is this implementation's own
 # configuration, not a specified interface; without it the MBSF protects nothing and announces no SecurityDescription.
 # Whether the Distribution Sessions are protected is set here because the flag of the Application Provider has no attribute in the OpenAPI of
-# Nmbsf_MBSUserDataIngestSession: protection is all (the default) or none. The MBSSF answers 504 to the UEs that authenticate when no BSF (gba) or AAnF is
-# configured to ask for their credentials.
+# Nmbsf_MBSUserDataIngestSession: protection is all (the default) or none. The MBSSF answers 504 to the UEs that authenticate when no BSF (gba) or AAnF (akma)
+# is configured to ask for their credentials. A UE that says in its User-Agent that it supports AKMA (the product token 3gpp-akma) is asked to authenticate with
+# AKMA when akma is set, and with GBA otherwise.
 #mbssf:
 #  protection: all
 #  keyDomain:                       # the Key Domain ID of the MSKs is the MCC and the MNC of the operator
@@ -170,6 +171,13 @@ mbsf:
 #    timeout: 5                     # seconds to wait for the BSF
 #    http2PriorKnowledge: false     # HTTP/2 without an upgrade, for a BSF that is served over cleartext
 #    caFile: /etc/open5gs/tls/ca.pem   # the certificates trusted for an https BSF; the system ones when not given
+#  akma:                            # the AAnF that KAF comes from (the MBSSF is the AF); without it AKMA is not offered
+#    aanfUrl: http://aanf.example.org:7777   # the apiRoot of Naanf_AKMA (TS 29.535)
+#    uaSecurityProtocolId: "0100000001"      # the second part of the AfId, as for gba
+#    maxCacheAge: 30                # seconds that the key of an A-KID is kept at most (never past the expiry time of KAF)
+#    timeout: 5                     # seconds to wait for the AAnF
+#    http2PriorKnowledge: false
+#    caFile: /etc/open5gs/tls/ca.pem
 #  users:                           # who may register for which user service (the user identity is the IMPI of GBA or the GPSI of AKMA)
 #    allowAll: false
 #    list:

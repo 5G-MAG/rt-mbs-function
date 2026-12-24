@@ -122,9 +122,26 @@ std::optional<std::map<std::string, std::string>> parseAuthorization(std::string
 }
 
 Server::Server(std::string realm_prefix, std::string naf_fqdn, std::vector<Algorithm> offered, std::chrono::seconds nonce_lifetime)
-    : m_realm(std::move(realm_prefix) + "@" + std::move(naf_fqdn)), m_offered(std::move(offered)), m_lifetime(nonce_lifetime), m_secret(crypto::randomBytes(32))
+    : m_realm(realm_prefix + "@" + naf_fqdn), m_fqdn(naf_fqdn), m_offered(std::move(offered)), m_lifetime(nonce_lifetime), m_secret(crypto::randomBytes(32))
 {
     if (m_offered.empty()) m_offered = {Algorithm::SHA256, Algorithm::MD5};
+    m_realms.push_back(m_realm);
+}
+
+std::size_t Server::addRealmPrefix(const std::string &realm_prefix)
+{
+    m_realms.push_back(realm_prefix + "@" + m_fqdn);
+    return m_realms.size() - 1;
+}
+
+std::optional<std::size_t> Server::realmIndex(const std::map<std::string, std::string> &fields) const
+{
+    const auto it = fields.find("realm");
+    if (it == fields.end()) return std::nullopt;
+    for (std::size_t i = 0; i < m_realms.size(); i++) {
+        if (m_realms[i] == it->second) return i;
+    }
+    return std::nullopt;
 }
 
 std::string Server::makeNonce(TimePoint now) const
@@ -167,14 +184,15 @@ void Server::forgetExpired(TimePoint now)
     }
 }
 
-std::vector<std::string> Server::challenges(TimePoint now, bool stale)
+std::vector<std::string> Server::challenges(TimePoint now, bool stale, std::size_t realm_index)
 {
+    const std::string &realm = realm_index < m_realms.size() ? m_realms[realm_index] : m_realm;
     forgetExpired(now);
     const std::string nonce = makeNonce(now);
     const std::string opaque = crypto::toHex(crypto::randomBytes(16));
     std::vector<std::string> out;
     for (const Algorithm algorithm : m_offered) {
-        std::string c = "Digest realm=" + quote(m_realm) + ", nonce=" + quote(nonce) + ", algorithm=" + name(algorithm) + ", qop=\"auth,auth-int\", opaque=" + quote(opaque);
+        std::string c = "Digest realm=" + quote(realm) + ", nonce=" + quote(nonce) + ", algorithm=" + name(algorithm) + ", qop=\"auth,auth-int\", opaque=" + quote(opaque);
         if (stale) c += ", stale=true";
         out.push_back(c);
     }
@@ -200,7 +218,9 @@ Verdict Server::verify(const std::map<std::string, std::string> &fields, std::st
 
     /* Both the UE and the NAF check that the second part of the realm is the FQDN of the NAF.
        Basis: 3GPP TS 24.109 V19.0.0, clause 5.2.2.1. */
-    if (get("realm") != m_realm) return reject("another realm");
+    const auto realm_index = realmIndex(fields);
+    if (!realm_index) return reject("another realm");
+    const std::string &realm = m_realms[*realm_index];
     if (get("userhash") == "true") return reject("a hashed username");
     const auto algorithm = algorithmOf(get("algorithm"));
     if (!algorithm || std::find(m_offered.begin(), m_offered.end(), *algorithm) == m_offered.end()) return reject("an algorithm that is not offered");
@@ -219,7 +239,7 @@ Verdict Server::verify(const std::map<std::string, std::string> &fields, std::st
     if (!nonceValid(nonce, now, expired)) return reject("a nonce that this server did not issue");
     if (expired) { verdict.outcome = Verdict::Stale; verdict.why = "a nonce that has expired"; return verdict; }
 
-    const std::string ha1 = hashHex(*algorithm, std::string(get("username")) + ":" + m_realm + ":" + std::string(password));
+    const std::string ha1 = hashHex(*algorithm, std::string(get("username")) + ":" + realm + ":" + std::string(password));
     /* The uri is hashed as the client wrote it. */
     std::string a2 = std::string(method) + ":" + uri;
     if (qop == "auth-int") a2 += ":" + hashHex(*algorithm, request_body);
@@ -247,7 +267,8 @@ std::string Server::authenticationInfo(const std::map<std::string, std::string> 
     };
     const Algorithm algorithm = algorithmOf(get("algorithm")).value_or(Algorithm::MD5);
     const std::string qop = lower(get("qop"));
-    const std::string ha1 = hashHex(algorithm, get("username") + ":" + m_realm + ":" + std::string(password));
+    /* The realm is the one that the credentials were computed with, which verify() has found to be one of this server's. */
+    const std::string ha1 = hashHex(algorithm, get("username") + ":" + get("realm") + ":" + std::string(password));
     std::string a2 = ":" + get("uri");
     if (qop == "auth-int") a2 += ":" + hashHex(algorithm, response_body);
     const std::string rspauth = hashHex(algorithm, ha1 + ":" + get("nonce") + ":" + get("nc") + ":" + get("cnonce") + ":" + qop + ":" + hashHex(algorithm, a2));

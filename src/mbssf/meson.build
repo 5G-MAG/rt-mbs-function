@@ -15,6 +15,9 @@ gnutls_dep = dependency('gnutls', version: '>=3.0.0', required: true)
 curl_dep = dependency('libcurl', required: true)
 
 libmbssf_sources = files('''
+    Akma.cc
+    Akma.hh
+    CredentialCache.hh
     Crypto.cc
     Crypto.hh
     Digest.cc
@@ -37,6 +40,7 @@ libmbssf_sources = files('''
     MikeyDistributor.hh
     Runtime.cc
     Runtime.hh
+    TimeText.hh
     Xml.cc
     Xml.hh
     common.hh

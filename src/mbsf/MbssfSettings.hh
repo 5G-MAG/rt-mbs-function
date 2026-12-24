@@ -30,6 +30,7 @@
 #include "Open5GSYamlIter.hh"
 #include "SecurityDescriptionRules.hh"
 
+#include "Akma.hh"
 #include "Gba.hh"
 #include "Runtime.hh"
 
@@ -100,6 +101,17 @@ struct Settings {
         bool http2PriorKnowledge = false;
         std::string caFile;
     } gba;
+
+    /** The AAnF that AKMA gets KAF from (the AF role of the MBSSF, TS 33.535 clause 6.2). Without an AAnF address AKMA is not offered. */
+    struct Akma {
+        bool enabled = false;
+        std::string aanfUrl;
+        std::string uaSecurityProtocolId = mbssf::gba::kUaSecurityProtocolId;
+        unsigned maxCacheAge = 30;                   //!< seconds
+        unsigned timeout = 5;                        //!< seconds
+        bool http2PriorKnowledge = false;
+        std::string caFile;
+    } akma;
 };
 
 namespace detail {
@@ -159,7 +171,7 @@ inline std::optional<std::string> parse(const Node &mbssf, Settings &out)
         return std::nullopt;
     };
 
-    static const std::vector<std::string> known = {"protection", "nafFqdn", "keyDomain", "keyManagement", "server", "mikey", "keys", "users", "gba"};
+    static const std::vector<std::string> known = {"protection", "nafFqdn", "keyDomain", "keyManagement", "server", "mikey", "keys", "users", "gba", "akma"};
     for (const auto &[key, node] : mbssf.map) {
         bool ok = false;
         for (const auto &k : known) ok = ok || k == key;
@@ -289,6 +301,30 @@ inline std::optional<std::string> parse(const Node &mbssf, Settings &out)
         }
         if (auto e = boolean(*g, "http2PriorKnowledge", "mbssf.gba", s.gba.http2PriorKnowledge)) return e;
         if (auto e = text(*g, "caFile", "mbssf.gba", s.gba.caFile)) return e;
+    }
+
+    /* The AAnF. */
+    if (const Node *a = mbssf.find("akma")) {
+        if (a->kind != Node::Kind::Map) return "mbssf.akma: a mapping is expected";
+        const Node *url = a->find("aanfUrl");
+        if (!url || url->kind != Node::Kind::Scalar || (url->scalar.rfind("http://", 0) != 0 && url->scalar.rfind("https://", 0) != 0) || detail::hostOf(url->scalar).empty())
+            return "mbssf.akma.aanfUrl: the http or https URL of the AAnF is expected";
+        s.akma.enabled = true;
+        s.akma.aanfUrl = url->scalar;
+        while (s.akma.aanfUrl.size() > 1 && s.akma.aanfUrl.back() == '/') s.akma.aanfUrl.pop_back();
+        if (auto e = text(*a, "uaSecurityProtocolId", "mbssf.akma", s.akma.uaSecurityProtocolId)) return e;
+        if (s.akma.uaSecurityProtocolId.size() != 10) return "mbssf.akma.uaSecurityProtocolId: ten hexadecimal characters are expected";
+        for (char c : s.akma.uaSecurityProtocolId) if (!std::isxdigit(static_cast<unsigned char>(c))) return "mbssf.akma.uaSecurityProtocolId: ten hexadecimal characters are expected";
+        std::optional<unsigned long long> age, timeout;
+        if (auto e = number(*a, "maxCacheAge", 86400, "mbssf.akma", age)) return e;
+        if (auto e = number(*a, "timeout", 300, "mbssf.akma", timeout)) return e;
+        if (age) s.akma.maxCacheAge = static_cast<unsigned>(*age);
+        if (timeout) {
+            if (*timeout == 0) return "mbssf.akma.timeout: greater than zero is expected";
+            s.akma.timeout = static_cast<unsigned>(*timeout);
+        }
+        if (auto e = boolean(*a, "http2PriorKnowledge", "mbssf.akma", s.akma.http2PriorKnowledge)) return e;
+        if (auto e = text(*a, "caFile", "mbssf.akma", s.akma.caFile)) return e;
     }
 
     /* Which user may register for which user service. */

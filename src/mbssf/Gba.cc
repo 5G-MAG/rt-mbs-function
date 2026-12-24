@@ -19,6 +19,7 @@
 #include <curl/curl.h>
 
 #include "Json.hh"
+#include "TimeText.hh"
 
 MBSSF_NAMESPACE_START
 
@@ -48,38 +49,10 @@ Bytes mrkFromNafKey(crypto::ByteView naf_key)
 
 namespace {
 
-constexpr std::size_t kMaxCached = 4096;
-
 std::size_t appendTo(char *data, std::size_t size, std::size_t n, void *out)
 {
     static_cast<std::string *>(out)->append(data, size * n);
     return size * n;
-}
-
-/** An xs:dateTime or an RFC 3339 time in UTC or with an offset, as seconds since the epoch. */
-std::optional<std::chrono::system_clock::time_point> parseTime(const std::string &text)
-{
-    int year, month, day, hour, minute;
-    double second = 0;
-    int consumed = 0;
-    if (std::sscanf(text.c_str(), "%4d-%2d-%2dT%2d:%2d:%lf%n", &year, &month, &day, &hour, &minute, &second, &consumed) < 6) return std::nullopt;
-    std::string rest = text.substr(static_cast<std::size_t>(consumed));
-    long offset_seconds = 0;
-    if (!rest.empty() && rest != "Z") {
-        int oh = 0, om = 0;
-        if ((rest[0] != '+' && rest[0] != '-') || std::sscanf(rest.c_str() + 1, "%2d:%2d", &oh, &om) != 2) return std::nullopt;
-        offset_seconds = (oh * 3600L + om * 60L) * (rest[0] == '-' ? -1 : 1);
-    }
-    std::tm tm{};
-    tm.tm_year = year - 1900;
-    tm.tm_mon = month - 1;
-    tm.tm_mday = day;
-    tm.tm_hour = hour;
-    tm.tm_min = minute;
-    tm.tm_sec = static_cast<int>(second);
-    const std::time_t t = timegm(&tm);
-    if (t == static_cast<std::time_t>(-1)) return std::nullopt;
-    return std::chrono::system_clock::from_time_t(t - offset_seconds);
 }
 
 } // namespace
@@ -150,17 +123,13 @@ CredentialLookup GbaCredentialProvider::find(const std::string &btid)
     CredentialLookup lookup;
     lookup.status = CredentialLookup::Status::Unavailable;
     const TimePoint now = m_clock();
+    if (auto cached = m_cache.get(btid, now)) {
+        lookup.status = CredentialLookup::Status::Found;
+        lookup.credentials = std::move(*cached);
+        return lookup;
+    }
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        const auto it = m_cache.find(btid);
-        if (it != m_cache.end()) {
-            if (now < it->second.expires) {
-                lookup.status = CredentialLookup::Status::Found;
-                lookup.credentials = it->second.credentials;
-                return lookup;
-            }
-            m_cache.erase(it);
-        }
         m_requests++;
     }
 
@@ -225,7 +194,7 @@ CredentialLookup GbaCredentialProvider::find(const std::string &btid)
        Basis: 3GPP TS 24.109 V19.0.0, clause 5.2.5. */
     TimePoint expires = now + m_config.maxCacheAge;
     if (const auto expiry = json->stringAt("keyExpiryTime")) {
-        if (const auto t = parseTime(*expiry)) {
+        if (const auto t = parseTimeText(*expiry)) {
             if (*t <= now) {
                 lookup.status = CredentialLookup::Status::Unknown;
                 return lookup;
@@ -233,14 +202,7 @@ CredentialLookup GbaCredentialProvider::find(const std::string &btid)
             expires = std::min(expires, *t);
         }
     }
-    {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        /* The cache is kept small: what has expired goes first, and when it is still full the key is simply not kept. */
-        if (m_cache.size() >= kMaxCached) {
-            for (auto it = m_cache.begin(); it != m_cache.end();) it = it->second.expires <= now ? m_cache.erase(it) : std::next(it);
-        }
-        if (m_cache.size() < kMaxCached) m_cache[btid] = Cached{credentials, expires};
-    }
+    m_cache.put(btid, credentials, expires, now);
     lookup.status = CredentialLookup::Status::Found;
     lookup.credentials = std::move(credentials);
     return lookup;

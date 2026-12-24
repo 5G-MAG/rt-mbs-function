@@ -51,8 +51,14 @@ public:
 
     const std::string &realm() const { return m_realm; }
 
+    /** Another realm that the server challenges with and accepts, with the same FQDN of the NAF (the realm of AKMA has another prefix than that of GBA). The
+     *  realms are numbered from zero in the order they were added, the one of the constructor is zero. Not to be called while requests are handled. */
+    std::size_t addRealmPrefix(const std::string &realm_prefix);
+    /** The index of the realm of the \p fields (the realm attribute of the credentials), or nothing when it is none of those of this server. */
+    std::optional<std::size_t> realmIndex(const std::map<std::string, std::string> &fields) const;
+
     /** The WWW-Authenticate field values of a 401 response, one for each algorithm that is offered, the first the one that is preferred. */
-    std::vector<std::string> challenges(TimePoint now, bool stale = false);
+    std::vector<std::string> challenges(TimePoint now, bool stale = false, std::size_t realm_index = 0);
 
     /** The username of the credentials, to look up the key before verifying. */
     static std::optional<std::string> username(const std::map<std::string, std::string> &fields);
@@ -71,6 +77,8 @@ private:
     void forgetExpired(TimePoint now);
 
     std::string m_realm;
+    std::string m_fqdn;
+    std::vector<std::string> m_realms;               //!< all the realms, the first is m_realm
     std::vector<Algorithm> m_offered;
     std::chrono::seconds m_lifetime;
     Bytes m_secret;

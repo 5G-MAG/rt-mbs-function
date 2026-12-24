@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "common.hh"
+#include "CredentialCache.hh"
 #include "Crypto.hh"
 #include "KeyStore.hh"
 #include "Mbssf.hh"
@@ -99,18 +100,14 @@ public:
     std::size_t bsfRequests() const;
 
 private:
-    struct Cached {
-        UeCredentials credentials;
-        TimePoint expires;
-    };
     void log(int level, const std::string &text) const;
 
     GbaConfig m_config;
     std::unique_ptr<JsonPoster> m_owned;
     JsonPoster &m_poster;
     std::function<TimePoint()> m_clock;
-    mutable std::mutex m_mutex;
-    std::map<std::string, Cached> m_cache;
+    CredentialCache m_cache;
+    mutable std::mutex m_mutex;                      //!< guards m_requests
     std::size_t m_requests = 0;
 
 public:

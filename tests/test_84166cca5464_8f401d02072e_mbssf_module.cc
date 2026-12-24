@@ -17,7 +17,8 @@
  */
 
 /* Cases 84166cca5464, 038c663edb59, 58b08a7d4262, 8f401d02072e and 6ab7ab06af8e: the MBSF has the MBSSF protect a Distribution Session, advertises it with the SecurityDescription
- * that the MBSSF's key management gives, the key management server of MBS-10 names itself MBSSF, and it gets the keys of the UEs from the BSF that the configuration names.
+ * that the MBSSF's key management gives, the key management server of MBS-10 names itself MBSSF, and it gets the keys of the UEs from the BSF (GBA) and the AAnF (AKMA)
+ * that the configuration names.
  *
  * TS 26.502 V19.6.0 clause 4.5.2: “The MBSF is responsible for obtaining the Service protection description (if any) from the MBSSF in order to advertise this to the MBS Client in the MBS User Service Description.”
  *
@@ -30,6 +31,8 @@
  * TS 26.517 V19.3.0 clause 8.2.3.3.1: “The server type and host name shall be separated by a single hyphen ('-') character.”
  *
  * TS 33.246 V19.0.0 clause 6.1: “The BM-SC will act as a NAF (Network Application Function) according to TS 33.220 [6].”
+ *
+ * TS 33.535 V19.0.0 clause B.1.2.2: “At step 3, if the AF selects AKMA for deriving the key, then the AF shall include the "3GPP-bootstrapping-akma" within the WWW-Authenticate header field.”
  *
  * The flag that the Application Provider sets has no attribute in the Nmbsf_MBSUserDataIngestSession OpenAPI (TS 29.580 V19.6.0), so the operator says in the configuration (the
  * mbssf root key, this implementation's own) whether the Distribution Sessions are protected. The tree of the root key is read from YAML as the daemon reads it, here with libyaml. */
@@ -301,6 +304,22 @@ int main(int, char *[])
         mbssfconfig::Settings none;
         CHECK(node && !mbssfconfig::parse(*load(kMinimal), none) && !none.gba.enabled, "without the gba key GBA is not offered");
     }
+    {
+        const auto node = load(std::string(kMinimal) + "  akma:\n    aanfUrl: https://aanf.example.org:7777/\n    uaSecurityProtocolId: \"0100000003\"\n    maxCacheAge: 10\n    timeout: 2\n"
+                                                      "    http2PriorKnowledge: true\n    caFile: /etc/ca.pem\n");
+        mbssfconfig::Settings s;
+        const auto problem = node ? mbssfconfig::parse(*node, s) : std::optional<std::string>("none");
+        CHECK(!problem && s.akma.enabled && s.akma.aanfUrl == "https://aanf.example.org:7777" && s.akma.uaSecurityProtocolId == "0100000003" && s.akma.maxCacheAge == 10 && s.akma.timeout == 2 &&
+                  s.akma.http2PriorKnowledge && s.akma.caFile == "/etc/ca.pem" && !s.gba.enabled,
+              "the akma key: the AAnF, the Ua security protocol identifier, the cache age and the timeout");
+        mbssfconfig::Settings d;
+        const auto plain = load(std::string(kMinimal) + "  akma:\n    aanfUrl: http://aanf.example.org\n");
+        CHECK(plain && !mbssfconfig::parse(*plain, d) && d.akma.uaSecurityProtocolId == "0100000001" && d.akma.maxCacheAge == 30 && d.akma.timeout == 5, "the defaults of the akma key");
+    }
+    CHECK(problemOf(std::string(kMinimal) + "  akma: {}\n").has_value(), "the akma key needs the AAnF");
+    CHECK(problemOf(std::string(kMinimal) + "  akma:\n    aanfUrl: aanf.example.org\n").has_value(), "the address of the AAnF is an http or https URL");
+    CHECK(problemOf(std::string(kMinimal) + "  akma:\n    aanfUrl: http://aanf.example.org\n    uaSecurityProtocolId: \"0100\"\n").has_value(), "the Ua security protocol identifier of AKMA is ten characters");
+    CHECK(problemOf(std::string(kMinimal) + "  akma:\n    aanfUrl: http://aanf.example.org\n    timeout: 0\n").has_value(), "an AAnF timeout of zero");
     CHECK(problemOf(std::string(kMinimal) + "  gba: {}\n").has_value(), "the gba key needs the BSF");
     CHECK(problemOf(std::string(kMinimal) + "  gba:\n    bsfUrl: bsf.example.org\n").has_value(), "the address of the BSF is an http or https URL");
     CHECK(problemOf(std::string(kMinimal) + "  gba:\n    bsfUrl: http://bsf.example.org\n    uaSecurityProtocolId: \"0100\"\n").has_value(), "the Ua security protocol identifier is ten characters");
@@ -363,6 +382,79 @@ int main(int, char *[])
             bsf.answer(404, "{}");
             body.clear();
             CHECK(registerAs("bt-0002@bsf.example.org", base64(mrk), body) == 401, "a B-TID that the BSF does not know: 401");
+            service.stop();
+        }
+    }
+
+    /* AKMA next to GBA: the AAnF that the configuration names, for a UE that says that it supports AKMA. */
+    {
+        StandInJsonServer bsf, aanf;
+        CHECK(bsf.start() && aanf.start(), "a stand-in BSF and a stand-in AAnF listen");
+        /* KAF and the MRK that tests/data/akma_known_answers.py makes from it. */
+        const std::string kaf = "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f";
+        const std::string mrk = "7c3b5373aa0af6f11311a35052c58b641668e3f7429fac322e0f627bbb55c94b";
+        aanf.answer(200, "{\"kaf\":\"" + kaf + "\",\"expiry\":\"2099-01-01T00:00:00Z\",\"gpsi\":\"gpsi-1\"}");
+        bsf.answer(404, "{}");
+        const auto node = load(std::string(kMinimal) +
+                               "  server:\n    address: 127.0.0.1\n    port: 0\n"
+                               "  mikey:\n    bindAddress: 127.0.0.1\n    bindPort: 0\n"
+                               "  gba:\n    bsfUrl: " + bsf.url() + "\n"
+                               "  akma:\n    aanfUrl: " + aanf.url() + "\n"
+                               "  users:\n    allowAll: true\n");
+        if (node) service.configure(*node);
+        service.start();
+        CHECK(service.running(), "the module starts with the BSF and the AAnF configured");
+        if (service.running()) {
+            CHECK(service.securityDescription("ing-5", ids_of({"urn:s:5"}), true) != nullptr, "a Distribution Session is protected");
+            const std::string url = "http://127.0.0.1:" + std::to_string(service.runtime()->httpPort()) + "/keymanagement?requesttype=register";
+            const std::string xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><mbmsSecurityRegister xmlns=\"urn:3GPP:metadata:2005:MBMS:securityRegistration\"><serviceID>urn:s:5</serviceID></mbmsSecurityRegister>";
+            auto post = [&](const std::string &user, const std::string &password, const std::string &user_agent, std::string &headers, std::string &body) {
+                CURL *curl = curl_easy_init();
+                curl_slist *list = curl_slist_append(nullptr, "Content-Type: application/mbms-register+xml");
+                list = curl_slist_append(list, "Expect:");
+                curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+                curl_easy_setopt(curl, CURLOPT_POST, 1L);
+                curl_easy_setopt(curl, CURLOPT_POSTFIELDS, xml.c_str());
+                curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, static_cast<long>(xml.size()));
+                curl_easy_setopt(curl, CURLOPT_HTTPHEADER, list);
+                curl_easy_setopt(curl, CURLOPT_USERAGENT, user_agent.c_str());
+                if (!user.empty()) {
+                    curl_easy_setopt(curl, CURLOPT_HTTPAUTH, static_cast<long>(CURLAUTH_DIGEST));
+                    curl_easy_setopt(curl, CURLOPT_USERNAME, user.c_str());
+                    curl_easy_setopt(curl, CURLOPT_PASSWORD, password.c_str());
+                }
+                curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, appendTo);
+                curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
+                curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, appendTo);
+                curl_easy_setopt(curl, CURLOPT_HEADERDATA, &headers);
+                curl_easy_setopt(curl, CURLOPT_TIMEOUT, 20L);
+                curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+                curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_1_1));
+                long status = 0;
+                if (curl_easy_perform(curl) == CURLE_OK) curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+                curl_slist_free_all(list);
+                curl_easy_cleanup(curl);
+                return status;
+            };
+            auto base64 = [](const std::string &hex) {
+                std::vector<std::uint8_t> bytes;
+                for (std::size_t i = 0; i + 1 < hex.size(); i += 2) bytes.push_back(static_cast<std::uint8_t>(std::stoi(hex.substr(i, 2), nullptr, 16)));
+                return com::fiveg_mag::ref_tools::mbssf::crypto::base64Encode(bytes);
+            };
+            std::string headers, body;
+            CHECK(post("", "", "ue/1.0 3gpp-akma/1.0", headers, body) == 401 && headers.find("realm=\"3GPP-bootstrapping-akma@mbssf.example.org\"") != std::string::npos,
+                  "a UE that supports AKMA is challenged in the realm of AKMA");
+            headers.clear();
+            CHECK(post("", "", "ue/1.0", headers, body) == 401 && headers.find("realm=\"3GPP-bootstrapping@mbssf.example.org\"") != std::string::npos, "any other UE in the realm of GBA");
+            headers.clear();
+            body.clear();
+            const std::string akid = "rid012.atid019345346@5gc.mnc012.mcc345.3gppnetwork.org";
+            CHECK(post(akid, base64(mrk), "ue/1.0 3gpp-akma/1.0", headers, body) == 200 && body.find("200 OK") != std::string::npos, "the MRK that the module derives from KAF is the password: the UE is registered");
+            const auto seen = aanf.seen();
+            CHECK(!seen.empty() && seen[0].url == "/naanf-akma/v1/retrieve-applicationkey" && seen[0].body.find("\"afId\":\"mbssf.example.org.0100000001\"") != std::string::npos &&
+                      seen[0].body.find(akid) != std::string::npos,
+                  "the AAnF was asked with the AfId of the configuration and the A-KID");
+            CHECK(bsf.seen().empty(), "and the BSF was not");
             service.stop();
         }
     }

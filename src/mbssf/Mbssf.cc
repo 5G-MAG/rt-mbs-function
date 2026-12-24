@@ -28,6 +28,35 @@ std::string lower(std::string s)
     return s;
 }
 
+/** Whether the User-Agent field value has the product token \p token (the name before the slash of a product, compared without regard to case), leaving out
+ *  the comments (RFC 9110 clause 10.1.5). */
+bool hasProductToken(const std::string &user_agent, const std::string &token)
+{
+    int depth = 0;
+    std::string word;
+    auto matches = [&]() {
+        const std::string name = lower(word.substr(0, word.find('/')));
+        word.clear();
+        return name == token;
+    };
+    for (char c : user_agent) {
+        if (depth > 0) {
+            if (c == '(') depth++;
+            else if (c == ')') depth--;
+            continue;
+        }
+        if (c == '(') {
+            if (!word.empty() && matches()) return true;
+            depth = 1;
+        } else if (c == ' ' || c == '\t') {
+            if (!word.empty() && matches()) return true;
+        } else {
+            word += c;
+        }
+    }
+    return !word.empty() && matches();
+}
+
 /** The value of the query parameter \p name, or nothing. */
 std::optional<std::string> queryParameter(const std::string &query, const std::string &name)
 {
@@ -255,11 +284,18 @@ HttpResponse Mbssf::plain(int status) const
     return r;
 }
 
-HttpResponse Mbssf::challenge(TimePoint now, bool stale)
+HttpResponse Mbssf::challenge(TimePoint now, bool stale, bool akma)
 {
     HttpResponse r = plain(401);
-    for (const std::string &c : m_digest.challenges(now, stale)) r.set("WWW-Authenticate", c);
+    for (const std::string &c : m_digest.challenges(now, stale, akma && m_akma ? m_akmaRealm : 0)) r.set("WWW-Authenticate", c);
     return r;
+}
+
+void Mbssf::setAkmaCredentials(CredentialProvider *credentials)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (credentials && !m_akma) m_akmaRealm = m_digest.addRealmPrefix(m_config.akmaRealmPrefix);
+    m_akma = credentials;
 }
 
 std::vector<const ProtectedService *> Mbssf::servicesOfSession(const std::string &session_id) const
@@ -341,12 +377,32 @@ HttpResult Mbssf::handle(const HttpRequest &request, TimePoint now)
        which may be slow, so no lock is held while it is asked for.
        Basis: 3GPP TS 33.246 V19.0.0, clause 6.2.1.3. */
     const auto fields = digest::parseAuthorization(request.header("authorization"));
+    /* A UE that says it supports AKMA gets the realm of AKMA, which the AF selects over the other methods; the realm of the credentials then says where the key is
+       asked for.
+       Basis: 3GPP TS 33.535 V19.0.0, clause B.1.2.2. */
+    bool wants_akma = false, akma_realm = false;
+    CredentialProvider *provider = &m_credentials;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (m_akma) {
+            wants_akma = hasProductToken(request.header("user-agent"), "3gpp-akma");
+            if (fields) {
+                const auto index = m_digest.realmIndex(*fields);
+                akma_realm = index && *index == m_akmaRealm;
+            }
+            if (akma_realm) provider = m_akma;
+        }
+    }
     if (!fields || !digest::Server::username(*fields)) {
         std::lock_guard<std::mutex> lock(m_mutex);
-        return finish(challenge(now, false));
+        return finish(challenge(now, false, wants_akma));
+    }
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (!m_digest.realmIndex(*fields)) return finish(challenge(now, false, wants_akma));
     }
     const std::string username = *digest::Server::username(*fields);
-    const CredentialLookup found = m_credentials.find(username);
+    const CredentialLookup found = provider->find(username);
     if (found.status == CredentialLookup::Status::Unavailable) {
         log(1, "The BSF or the AAnF could not be asked for the key of a UE");
         return finish(plain(504));
@@ -359,13 +415,13 @@ HttpResult Mbssf::handle(const HttpRequest &request, TimePoint now)
     }
 
     std::lock_guard<std::mutex> lock(m_mutex);
-    if (found.status == CredentialLookup::Status::Unknown) return finish(challenge(now, false));
+    if (found.status == CredentialLookup::Status::Unknown) return finish(challenge(now, false, akma_realm));
     const std::string password = crypto::base64Encode(found.credentials.mrk);
     const digest::Verdict verdict = m_digest.verify(*fields, request.method, request.target, request.body, password, now);
-    if (verdict.outcome == digest::Verdict::Stale) return finish(challenge(now, true));
+    if (verdict.outcome == digest::Verdict::Stale) return finish(challenge(now, true, akma_realm));
     if (verdict.outcome != digest::Verdict::Accepted) {
         log(2, "A request failed the authentication: " + verdict.why);
-        return finish(challenge(now, false));
+        return finish(challenge(now, false, akma_realm));
     }
 
     const char *expected_type = kind == Kind::Register ? keyxml::kRegisterType : kind == Kind::Deregister ? keyxml::kDeregisterType : keyxml::kMskRequestType;

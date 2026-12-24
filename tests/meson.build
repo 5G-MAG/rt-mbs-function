@@ -714,6 +714,13 @@ t_6ab7ab06af8e_gba_exe = executable('test_6ab7ab06af8e_gba_credentials',
     install : false)
 test('test_6ab7ab06af8e_gba_credentials', t_6ab7ab06af8e_gba_exe, suite: 'unit', timeout: 120, protocol: 'exitcode')
 
+# MBSSF as the AF of AKMA: KAF from the AAnF (Naanf_AKMA, TS 29.535), MUK and MRK from it, the realm of AKMA next to that of GBA, against the MRK that tests/data/akma_known_answers.py makes, see the test's own file comment.
+t_6ab7ab06af8e_akma_exe = executable('test_6ab7ab06af8e_akma_credentials',
+    'test_6ab7ab06af8e_akma_credentials.cc',
+    dependencies : [libmbssf_dep, dependency('libcurl')],
+    install : false)
+test('test_6ab7ab06af8e_akma_credentials', t_6ab7ab06af8e_akma_exe, suite: 'unit', timeout: 120, protocol: 'exitcode')
+
 # MBSSF as one running unit: the endpoint, the MSK delivery to the UE, the rotation of the keys that are due and the MIKEY message of the MTK for the MBSTF, see the test's own file comment.
 t_0a6439b11b51_runtime_exe = executable('test_0a6439b11b51_mbssf_runtime',
     'test_0a6439b11b51_mbssf_runtime.cc',

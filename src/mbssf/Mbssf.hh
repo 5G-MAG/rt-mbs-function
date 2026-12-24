@@ -134,6 +134,7 @@ struct ProtectedService {
 struct MbssfConfig {
     std::string nafFqdn;                             //!< the FQDN of the key management server: the realm, and the IDi of the MIKEY messages
     std::string realmPrefix = "3GPP-bootstrapping";
+    std::string akmaRealmPrefix = "3GPP-bootstrapping-akma";   //!< the realm of a UE that authenticates with AKMA, see setAkmaCredentials()
     std::string basePath;                            //!< the key management resource is at basePath + "/keymanagement"
     std::string serverHeader = "MBSSF";              //!< the value of the Server header field of the responses
     std::vector<digest::Algorithm> digestAlgorithms = {digest::Algorithm::SHA256, digest::Algorithm::MD5};
@@ -154,6 +155,10 @@ public:
     Mbssf(MbssfConfig config, CredentialProvider &credentials, Authorizer &authorizer, KeyDistributor &distributor);
 
     const MbssfConfig &config() const { return m_config; }
+
+    /** Offer AKMA too: a UE whose User-Agent has the product token 3gpp-akma is challenged with the realm of AKMA, and the credentials of a request that is
+     *  answered in that realm come from \p credentials (the AAnF) and not from the BSF. Before the first request; \p credentials outlives this object. */
+    void setAkmaCredentials(CredentialProvider *credentials);
 
     /** Create the keys of an MBS session (an MSK and an MTK), see KeyStore::create(). */
     void protectSession(const std::string &session_id, const KeyDomainId &domain, const KeyPolicy &policy, TimePoint now);
@@ -205,7 +210,7 @@ private:
         std::set<std::string> services;
     };
 
-    HttpResponse challenge(TimePoint now, bool stale);
+    HttpResponse challenge(TimePoint now, bool stale, bool akma = false);
     HttpResponse plain(int status) const;
     void log(int level, const std::string &message) const;
     Delivery makeDelivery(const UeRecord &ue, const ProtectedService &service, const Msk &msk, Delivery::Reason reason, bool with_policy) const;
@@ -222,6 +227,8 @@ private:
     std::map<std::string, ProtectedService> m_services;
     std::map<std::string, UeRecord> m_ues;
     digest::Server m_digest;
+    CredentialProvider *m_akma = nullptr;
+    std::size_t m_akmaRealm = 0;                     //!< the index of the realm of AKMA in m_digest, when m_akma is set
     std::optional<std::chrono::seconds> m_retryAfter;
 };
 

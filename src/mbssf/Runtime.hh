@@ -41,6 +41,7 @@ struct RuntimeConfig {
     KeyPolicy keyPolicy;                             //!< lifetimes and MTK identifiers
     bool allowAllUsers = false;                      //!< every authenticated user may register for every protected service
     std::vector<std::pair<std::string, std::string>> allowedUsers;   //!< the user identity (IMPI or GPSI) and the service identifier
+    CredentialProvider *akmaCredentials = nullptr;   //!< where the keys of the UEs that authenticate with AKMA come from (the AAnF); AKMA is not offered when null, and the provider outlives the runtime
     std::chrono::milliseconds tickInterval{1000};    //!< how often keys that are due are rotated and the MIKEY retransmissions are looked at
 };
 

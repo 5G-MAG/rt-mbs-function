@@ -82,6 +82,7 @@ private:
     std::optional<mbssfconfig::Settings> m_settings;
     std::unique_ptr<mbssf::CredentialProvider> m_credentials;              //!< the one that setCredentialProvider() gave
     std::unique_ptr<mbssf::CredentialProvider> m_configured_credentials;   //!< the one that start() made from the configuration, while the module runs
+    std::unique_ptr<mbssf::CredentialProvider> m_akma_credentials;         //!< the AAnF client that start() made from the configuration (akma), while the module runs
     std::unique_ptr<mbssf::MbssfRuntime> m_runtime;
     std::set<std::string> m_sessions;
 };
