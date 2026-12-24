@@ -67,6 +67,7 @@ struct CreateInput {
     std::string dnn;                 /**< empty when there is none */
     std::string snssai;              /**< Snssai as JSON text, empty when there is none */
     bool locationDependent = false;  /**< the MBS session is an instance of a location dependent MBS service */
+    bool lookupBinding = true;       /**< the BSF is asked for the PCF of a location dependent MBS session; off for a deployment with a single PCF, where it is not needed */
 };
 
 /** The outcome of the creation of the context. */
@@ -99,6 +100,13 @@ public:
 
     /** The context exists at the PCF. */
     bool established() const { return !m_contextId.empty(); }
+
+    /** The identifier of the Individual MBS Application Session Context at the PCF, empty before it is created. */
+    const std::string &contextId() const { return m_contextId; }
+
+    /** The SBA binding indication that the BSF gave with the PCF of the session, which the requests to that PCF carry.
+     *  Basis: 3GPP TS 29.513 V19.7.0, clause 8.6.2.2. */
+    const std::optional<std::string> &routingBinding() const { return m_routingBinding; }
 
     /** Where the creation, the modification or the deletion of the context waits for an answer. */
     bool busy() const { return m_phase != Phase::IDLE; }
@@ -141,7 +149,10 @@ public:
     {
         if (m_phase != Phase::BSF) return;
         std::optional<std::string> pcf_id;
-        if (status == 200) pcf_id = pcfrules::bindingPcfId(body);
+        if (status == 200) {
+            pcf_id = pcfrules::bindingPcfId(body);
+            m_routingBinding = pcfrules::routingBinding(body);
+        }
         postContext(pcf_id);
     }
 
@@ -222,7 +233,7 @@ private:
     {
         /* The BSF is asked only for an MBS session of a location dependent MBS service (the sessions of one service are to be served by the same PCF),
            and it has an identifier to be asked for. */
-        if (m_input.locationDependent && !m_input.mbsSessionId.empty()) {
+        if (m_input.locationDependent && m_input.lookupBinding && !m_input.mbsSessionId.empty()) {
             m_phase = Phase::BSF;
             m_transport.bsfBinding(m_input.mbsSessionId);
         } else {
@@ -265,6 +276,7 @@ private:
     Phase m_phase = Phase::IDLE;
     CreateInput m_input;
     std::string m_contextId;
+    std::optional<std::string> m_routingBinding;
     CreateDone m_createDone;
     UpdateDone m_updateDone;
     DeleteDone m_deleteDone;

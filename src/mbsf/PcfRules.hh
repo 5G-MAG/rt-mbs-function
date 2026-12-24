@@ -18,9 +18,12 @@
  * under the License.
  */
 
+#include <cctype>
 #include <cstdint>
+#include <cstring>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "sbi/openapi/external/cJSON.h"
 
@@ -110,6 +113,129 @@ inline std::optional<std::string> bindingPcfId(const std::string &answer)
     }
     cJSON_Delete(doc);
     return pcf_id;
+}
+
+/** Whether @p s is a token of RFC 9110 clause 5.6.2, which is what an identifier in the value of the Routing Binding header is. */
+inline bool isToken(const char *s)
+{
+    if (!s || !*s) return false;
+    for (; *s; s++) {
+        if (!std::isalnum(static_cast<unsigned char>(*s)) && !std::strchr("!#$%&'*+-.^_`|~", *s)) return false;
+    }
+    return true;
+}
+
+/** The SBA binding indication of the requests to the PCF, from the answer of the BSF: the binding level that the binding names (bindLevel NF_INSTANCE or
+ * NF_SET) and the identifiers that level needs, written as the value of the 3gpp-Sbi-Routing-Binding header ("bl=nf-instance; nfinst=<id>", with
+ * "; nfset=<set>" where the binding names the set too, or "bl=nf-set; nfset=<set>"). Nothing when the binding names no level, or not the identifier that
+ * its level needs.
+ *
+ * Basis: 3GPP TS 29.513 V19.7.0, clause 8.6.2.2.
+ */
+inline std::optional<std::string> routingBinding(const std::string &answer)
+{
+    cJSON *doc = cJSON_Parse(answer.c_str());
+    std::optional<std::string> header;
+    if (cJSON_IsArray(doc)) {
+        const cJSON *binding = cJSON_GetArrayItem(doc, 0);
+        const cJSON *id = cJSON_GetObjectItemCaseSensitive(binding, "pcfId");
+        const cJSON *set = cJSON_GetObjectItemCaseSensitive(binding, "pcfSetId");
+        const cJSON *level = cJSON_GetObjectItemCaseSensitive(binding, "bindLevel");
+        const char *instance = (cJSON_IsString(id) && isToken(id->valuestring)) ? id->valuestring : nullptr;
+        const char *set_id = (cJSON_IsString(set) && isToken(set->valuestring)) ? set->valuestring : nullptr;
+        if (cJSON_IsString(level) && level->valuestring && !std::strcmp(level->valuestring, "NF_INSTANCE") && instance) {
+            header = std::string("bl=nf-instance; nfinst=") + instance;
+            if (set_id) *header += std::string("; nfset=") + set_id;
+        } else if (cJSON_IsString(level) && level->valuestring && !std::strcmp(level->valuestring, "NF_SET") && set_id) {
+            header = std::string("bl=nf-set; nfset=") + set_id;
+        }
+    }
+    cJSON_Delete(doc);
+    return header;
+}
+
+/** The NF that a request of the MBSF goes to. */
+enum class Target { BSF, PCF };
+
+/** A request of the MBSF to the BSF or the PCF, as what it names: the pieces that the transport puts in the HTTP request.
+ *
+ * The path is {apiRoot}/<service>/v1/ followed by the components. A PCF that the BSF named by its NF instance identifier is the one the request goes to;
+ * with none named, the PCF is one that the NRF gives.
+ */
+struct Request {
+    Target target = Target::PCF;
+    std::string method;
+    std::vector<std::string> components;
+    std::string mbsSessionIdParam;                    /**< the mbs-session-id query parameter, of the discovery at the BSF */
+    std::string contentType;                          /**< empty for a request with no content */
+    std::string body;
+    std::string routingBinding;                       /**< the value of the 3gpp-Sbi-Routing-Binding header, empty for none */
+    std::optional<std::string> targetNfInstanceId;    /**< the PCF that the BSF named */
+};
+
+/** The name of the service of a target in the path of the request and for the discovery at the NRF. */
+inline const char *serviceName(Target target)
+{
+    return target == Target::BSF ? "nbsf-management" : "npcf-mbspolicyauth";
+}
+
+/** The Nbsf_Management_Discovery of the PCF for an MBS Session: a GET of the PCF for an MBS Session Bindings with the identifier of the MBS Session (as JSON
+ * text) in the mbs-session-id query parameter.
+ *
+ * Basis: 3GPP TS 29.521 V19.7.0, clause 4.2.4.4.
+ */
+inline Request bsfDiscovery(const std::string &mbs_session_id)
+{
+    Request request;
+    request.target = Target::BSF;
+    request.method = "GET";
+    request.components = {"pcf-mbs-bindings"};
+    request.mbsSessionIdParam = mbs_session_id;
+    return request;
+}
+
+/** The Npcf_MBSPolicyAuthorization_Create: a POST of the MbsAppSessionCtxt to the MBS Application Session Contexts.
+ *
+ * Basis: 3GPP TS 29.537 V19.4.0, clause 6.2.3.2.3.1.
+ */
+inline Request createContext(const std::string &body, const std::string &routing_binding, const std::optional<std::string> &pcf_nf_instance_id)
+{
+    Request request;
+    request.method = "POST";
+    request.components = {"contexts"};
+    request.contentType = "application/json";
+    request.body = body;
+    request.routingBinding = routing_binding;
+    request.targetNfInstanceId = pcf_nf_instance_id;
+    return request;
+}
+
+/** The Npcf_MBSPolicyAuthorization_Update: a PATCH of the Individual MBS Application Session Context with the MbsAppSessionCtxtPatch as a JSON Merge Patch.
+ *
+ * Basis: 3GPP TS 29.537 V19.4.0, clause 6.2.2.2.2.
+ */
+inline Request patchContext(const std::string &context_id, const std::string &body, const std::string &routing_binding)
+{
+    Request request;
+    request.method = "PATCH";
+    request.components = {"contexts", context_id};
+    request.contentType = "application/merge-patch+json";
+    request.body = body;
+    request.routingBinding = routing_binding;
+    return request;
+}
+
+/** The Npcf_MBSPolicyAuthorization_Delete: a DELETE of the Individual MBS Application Session Context.
+ *
+ * Basis: 3GPP TS 29.537 V19.4.0, clause 6.2.3.3.3.3.
+ */
+inline Request deleteContext(const std::string &context_id, const std::string &routing_binding)
+{
+    Request request;
+    request.method = "DELETE";
+    request.components = {"contexts", context_id};
+    request.routingBinding = routing_binding;
+    return request;
 }
 
 /** The cause of a ProblemDetails body, none for a body that has none. */

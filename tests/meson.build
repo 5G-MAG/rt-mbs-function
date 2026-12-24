@@ -600,6 +600,14 @@ t_us02_mbstf_subscription_update_exe = executable('test_f474c983f7c9_3a39589deb8
     install : false)
 test('test_f474c983f7c9_3a39589deb8b_793f78ca25b1_mbstf_subscription_update', t_us02_mbstf_subscription_update_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# pcfrules::, the requests to the BSF and the PCF and the SBA binding indication of the BSF, see the test's own file comment.
+t_us03_pcf_requests_exe = executable('test_d957f8104333_pcf_requests_and_binding',
+    'test_d957f8104333_pcf_requests_and_binding.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_d957f8104333_pcf_requests_and_binding', t_us03_pcf_requests_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
 # patchenh::, the entry of a Distribution Session in a PATCH body where MBSPatchEnh is negotiated, see the test's own file comment.
 t_patch_enh_entries_exe = executable('test_patch_enh_entries_need_not_repeat_mandatory_attributes',
     'test_patch_enh_entries_need_not_repeat_mandatory_attributes.cc',
