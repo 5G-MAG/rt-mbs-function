@@ -45,6 +45,7 @@
 #include "Open5GSYamlDocument.hh"
 #include "Open5GSNetworkFunction.hh"
 #include "UserServiceDesc.hh"
+#include "ServiceNameDescRules.hh"
 #include "UserDataIngSession.hh"
 #include "openapi/model/MBSUserService.h"
 #include "openapi/model/MBSUserServicePatch.h"
@@ -285,12 +286,12 @@ std::list<std::shared_ptr<UserServiceDesc::serviceNameLanguageDescription>> User
     for (const auto &service_name_description : service_name_descriptions) {
         if (service_name_description.has_value()) {
             std::shared_ptr< ServiceNameDescription > service_name_desc = service_name_description.value();
-            // The guard tests getServDescrip(), the same field read below. TS 29.580's
-            // ServiceNameDescription is anyOf(servName, servDescrip), so an entry carrying only servName is a
-            // legitimate request and .value() on the empty servDescrip optional would end the process. The
-            // sibling UserServiceDescriptionNames() below guards and reads getServName() the same way.
-            if (!service_name_desc->getServDescrip().has_value()) continue;
-            std::shared_ptr<UserServiceDesc::serviceNameLanguageDescription> desc(new UserServiceDesc::serviceNameLanguageDescription(service_name_desc->getServDescrip().value(), service_name_desc->getLanguage()));
+            // An entry may give servName only or servDescrip only, so the one that is given stands for both in the announcement.
+            // Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.7.
+            const servicenamedesc::Entry entry{service_name_desc->getServName(), service_name_desc->getServDescrip()};
+            const auto announced = servicenamedesc::announcedDescription(entry);
+            if (!announced.has_value()) continue;
+            std::shared_ptr<UserServiceDesc::serviceNameLanguageDescription> desc(new UserServiceDesc::serviceNameLanguageDescription(announced.value(), service_name_desc->getLanguage()));
             user_service_description_descs.push_back(std::move(desc));
         }
     }
@@ -304,8 +305,10 @@ std::list<std::shared_ptr<UserServiceDesc::serviceNameLanguageDescription>> User
     for (const auto &service_name_description : service_name_descriptions) {
         if (service_name_description.has_value()) {
             std::shared_ptr< ServiceNameDescription > service_name_desc = service_name_description.value();
-            if (!service_name_desc->getServName().has_value()) continue;
-            std::shared_ptr<UserServiceDesc::serviceNameLanguageDescription> name(new UserServiceDesc::serviceNameLanguageDescription(service_name_desc->getServName().value(), service_name_desc->getLanguage()));
+            const servicenamedesc::Entry entry{service_name_desc->getServName(), service_name_desc->getServDescrip()};
+            const auto announced = servicenamedesc::announcedName(entry);
+            if (!announced.has_value()) continue;
+            std::shared_ptr<UserServiceDesc::serviceNameLanguageDescription> name(new UserServiceDesc::serviceNameLanguageDescription(announced.value(), service_name_desc->getLanguage()));
             user_service_description_names.push_back(std::move(name));
         }
     }

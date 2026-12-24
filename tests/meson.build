@@ -947,3 +947,11 @@ t_a67404ff1a6f_members_differ_exe = executable('test_a67404ff1a6f_multiplex_memb
     dependencies : [libmbsf_dep],
     install : false)
 test('test_a67404ff1a6f_multiplex_members_differ', t_a67404ff1a6f_members_differ_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# An entry of servNameDescs with a name only or a description only still gives a complete announcement, see the test's own file comment.
+t_8643b60e94e0_name_or_description_exe = executable('test_8643b60e94e0_02c052fc5d09_name_or_description_only',
+    'test_8643b60e94e0_02c052fc5d09_name_or_description_only.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_8643b60e94e0_02c052fc5d09_name_or_description_only', t_8643b60e94e0_name_or_description_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

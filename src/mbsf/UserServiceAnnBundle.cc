@@ -59,6 +59,7 @@
 #include "Nmb2Build.hh"
 #include "Open5GSEvent.hh"
 #include "QoSReq.hh"
+#include "ServiceNameDescRules.hh"
 #include "UserDataIngSession.hh"
 #include "UserService.hh"
 #include "UserServiceDesc.hh"
@@ -234,8 +235,10 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
     // std::optional<std::shared_ptr<...>>, and front() being present says nothing about whether
     // front()'s own optional is empty; hence the check below.
     const auto &serv_name_descs = user_data_ing_session->mbsUserService()->getMBSUserService()->getServNameDescs();
+    // The session name is the name of the first entry, or its description where the entry gives no name.
+    // Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.7.
     std::string session_name = (!serv_name_descs.empty() && serv_name_descs.front().has_value())
-        ? serv_name_descs.front().value()->getServName().value_or(std::string("-"))
+        ? servicenamedesc::announcedName(servicenamedesc::Entry{serv_name_descs.front().value()->getServName(), serv_name_descs.front().value()->getServDescrip()}).value_or(std::string("-"))
         : std::string("-");
 
     auto [start_time, end_time] = user_data_ing_session->activeTimeRange();
