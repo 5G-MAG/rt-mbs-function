@@ -146,6 +146,7 @@
 #include "TmgiAllocationRules.hh"
 #include "RequestedStateRules.hh"
 #include "MbssfService.hh"
+#include "EntityState.hh"
 #include "ExpiryRules.hh"
 
 using fiveg_mag_reftools::CJson;
@@ -1788,10 +1789,12 @@ static DistSessionState::Enum state_value(const std::optional<std::shared_ptr<Di
 DistSessionState UserDataIngSession::wantedDistSessionState(const std::shared_ptr<ContextData> &context_data,
                                                             const std::optional<std::shared_ptr<DistSessionState>> &user_state) const
 {
-    const DistSessionState &scheduled = getDistSessionState(user_state);
-    if (!context_data) return scheduled;
+    if (!context_data) return getDistSessionState(user_state);
 
     std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+    /* While the entity is held INACTIVE the schedule is asked with the state that the Application Provider gave, as the INACTIVE of the entity is the clause's and not an ask.
+       Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+    const DistSessionState &scheduled = getDistSessionState(entitystate::scheduleInput(context_data->entityHeld, context_data->askedState, user_state));
     /* The hold keeps a Distribution Session stopped by a severe error INACTIVE for the rest of the active period, and ends when the schedule leaves ACTIVE so
        that the next active period starts afresh.
        Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
@@ -1801,6 +1804,17 @@ DistSessionState UserDataIngSession::wantedDistSessionState(const std::shared_pt
     DistSessionState wanted;
     wanted = effective;
     return wanted;
+}
+
+DistSessionState UserDataIngSession::storedDistSessionState(const std::shared_ptr<ContextData> &context_data,
+                                                            const std::optional<std::shared_ptr<DistSessionState>> &user_state) const
+{
+    const DistSessionState wanted = wantedDistSessionState(context_data, user_state);
+    if (!context_data) return wanted;
+    std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+    DistSessionState stored;
+    stored = entitystate::stored(context_data->entityHeld, wanted.getValue());
+    return stored;
 }
 
 void UserDataIngSession::sendMbsmfActivityStatus(
@@ -1974,6 +1988,18 @@ void UserDataIngSession::addToDistributionSessionInfos(const std::string &key, c
     }
     m_distributionSessionInfos[key] = context;
 
+    /* A Distribution Session that an Application Provider provisioned is INACTIVE until the MBSTF has created its replica, whatever the schedule says: the entity is held
+       INACTIVE, with the state that was asked for kept for the schedule, and moves to the state of the schedule in moveReplicasToSchedule().
+       Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+    if (context && context->info && !isUserServiceAnnouncementChannel(key)) {
+        context->entityHeld = true;
+        const auto &asked = context->info->getMbsDistSessState();
+        if (asked.has_value() && asked.value()) context->askedState = std::shared_ptr<DistSessionState>(new DistSessionState(*asked.value()));
+        std::shared_ptr<DistSessionState> inactive(new DistSessionState());
+        *inactive = DistSessionState::VAL_INACTIVE;
+        context->info->setMbsDistSessState(inactive);
+        if (context->distributionSessionInfo) context->distributionSessionInfo->setDistSessionState(inactive);
+    }
 }
 
 std::shared_ptr<UserDataIngSession::ContextData> UserDataIngSession::getDistributionSessionInfoData(const std::string &key) const
@@ -2121,6 +2147,9 @@ void UserDataIngSession::_changeDistSessionState()
     const bool schedule_ended = m_activePeriods &&
                                 expiry::due(m_activePeriods->nextTransition().first.has_value(), m_activePeriods->expiryTime());
     for (auto &[dist_sess_id, context_data] : m_distributionSessionInfos) {
+        /* The entity that is held INACTIVE moves to the state of the schedule when the MBSTF has created its replica, and not before.
+           Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+        if (context_data->entityHeld) continue;
         /* A Distribution Session that was released after a severe error is established again once the schedule asks for it, which is the next active
            period, as the hold lasts until the schedule has left ACTIVE. While it is being released or established, the schedule has nothing to move.
            Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
@@ -2173,17 +2202,46 @@ DistSessionState UserDataIngSession::stateAtMbstfCreate(const std::shared_ptr<Co
 void UserDataIngSession::moveReplicasToSchedule()
 {
     std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+    bool moved_entities = false;
     for (auto &[dist_sess_id, context_data] : m_distributionSessionInfos) {
         /* A replica that was created INACTIVE is moved to the state of the schedule once the MBSTF has answered the creation, as a replica that is ESTABLISHED again is.
            Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
         if (!context_data || !context_data->info || context_data->release.active() || context_data->mbstfCreateFailed || context_data->mbstfDistSessionId.empty()) continue;
         const DistSessionState want = wantedDistSessionState(context_data, context_data->info->getMbsDistSessState());
-        if (!replicastate::needsMove(want.getValue(), context_data->last_requested_state.getValue())) continue;
         std::shared_ptr<UserDataIngDistSessId> ids_ptr(new UserDataIngDistSessId{m_UserDataIngSessionId, dist_sess_id});
+        if (context_data->entityHeld) {
+            /* The entity was held INACTIVE until now, so the MBSTF has created the replica: it takes the state of the schedule, the MB-SMF is given its activity
+               status and the subscribers are told, before the replica is moved to the same state.
+               Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+            class EntityPeers : public entitystate::Peers {
+            public:
+                EntityPeers(UserDataIngSession &ing_session, const std::shared_ptr<ContextData> &context, const std::shared_ptr<UserDataIngDistSessId> &ids)
+                    :m_ingSession(ing_session), m_context(context), m_ids(ids) {}
+                void store(entitystate::State state) override
+                {
+                    std::shared_ptr<DistSessionState> stored(new DistSessionState());
+                    *stored = state;
+                    m_context->info->setMbsDistSessState(stored);
+                    m_context->distributionSessionInfo->setDistSessionState(stored);
+                }
+                void activityAtMbsmf(entitystate::State) override { m_ingSession.sendMbsmfActivityStatus(m_ids); }
+                void notifySubscribers(entitystate::State) override { m_ingSession.sendNotificationsEvent(m_ids); }
+            private:
+                UserDataIngSession &m_ingSession;
+                std::shared_ptr<ContextData> m_context;
+                std::shared_ptr<UserDataIngDistSessId> m_ids;
+            } peers(*this, context_data, ids_ptr);
+            entitystate::State entity_state = state_value(context_data->info->getMbsDistSessState());
+            if (entitystate::moveToSchedule(context_data->entityHeld, entity_state, want.getValue(), true, false, false, peers)) moved_entities = true;
+        }
+        if (!replicastate::needsMove(want.getValue(), context_data->last_requested_state.getValue())) continue;
         context_data->stateUpdate = true;
         SessionIdContainer session_id{context_data->mbstfDistSessionId, ids_ptr};
         nmbstfDiscoverAndSend(ids_ptr, Nmb2Build::buildNmb2DistSessionPatch, nullptr, &session_id);
     }
+    /* An entity that is ESTABLISHED or ACTIVE now is advertised, which the announcement of the user service takes up.
+       Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+    if (moved_entities) configureUserServiceAnnouncementBundler();
 }
 
 void UserDataIngSession::deactivateOnSevereError(const std::shared_ptr<ContextData> &context_data)
@@ -2302,6 +2360,7 @@ std::unique_ptr<sessionrelease::Peers> UserDataIngSession::releasePeers(const st
             m_ctx->mbsmfProblemDetailJson = std::nullopt;
             /* The Distribution Session takes the state the schedule gives (ESTABLISHED shortly before the active period, as when it was provisioned), which
                is also what the MB-SMF is told of its activity and the MBSTF of its state. It is not announced until it is established. */
+            m_ctx->entityHeld = false;
             std::shared_ptr<DistSessionState> wanted(new DistSessionState(m_ingSession.wantedDistSessionState(m_ctx, m_ctx->info->getMbsDistSessState())));
             m_ctx->info->setMbsDistSessState(wanted);
             m_ctx->distributionSessionInfo->setDistSessionState(wanted);
@@ -3392,7 +3451,7 @@ void UserDataIngSession::processUserDataIngSessionUpdate(ogs_pool_id_t stream_id
     for(const auto &[key, sess_info] : current_dist_sess_infos) {
         if (!sess_info || !sess_info.value()) continue;
         const std::shared_ptr<MBSDistributionSessionInfo> &info = sess_info.value();
-        const DistSessionState new_dist_state = wantedDistSessionState(getDistributionSessionInfoData(key), info->getMbsDistSessState());
+        const DistSessionState new_dist_state = storedDistSessionState(getDistributionSessionInfoData(key), info->getMbsDistSessState());
         std::shared_ptr<DistSessionState> dist_state(new DistSessionState(new_dist_state));
         info->setMbsDistSessState(dist_state);
     }
@@ -3430,7 +3489,7 @@ void UserDataIngSession::processDistributionSessionInfo(ogs_pool_id_t stream_id,
     const MBSUserDataIngSession::MbsDisSessInfosType &dist_sess_infos = m_MBSUserDataIngSession->getMbsDisSessInfos();
     for (const auto &[key, sess_info]: dist_sess_infos) {
         if (!sess_info || !sess_info.value()) continue;
-        const DistSessionState new_dist_state = wantedDistSessionState(getDistributionSessionInfoData(key), sess_info.value()->getMbsDistSessState());
+        const DistSessionState new_dist_state = storedDistSessionState(getDistributionSessionInfoData(key), sess_info.value()->getMbsDistSessState());
         std::shared_ptr<DistSessionState> dist_state(new DistSessionState(new_dist_state));
         sess_info.value()->setMbsDistSessState(dist_state);
     }
@@ -6261,6 +6320,7 @@ void UserDataIngSession::setDistSessionState(const std::shared_ptr<DistSessionSt
 {
     std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
     for (auto &[dist_sess_id, context_data] : m_distributionSessionInfos) {
+        if (context_data->entityHeld) continue;
         const auto &dist_sess_state = context_data->info->getMbsDistSessState();
         if (dist_sess_state.has_value()) {
             if (dist_sess_state.value()->getValue() == state->getValue()) {

@@ -143,6 +143,13 @@ public:
          * The caller holds m_distSessInfosMutex. */
         bool describedInAnnouncement();
         bool markForDeletion = false;
+        /** The entity of the Distribution Session is held INACTIVE: it was provisioned by the Application Provider and the MBSTF has not created its replica yet, so
+         * the answer to the provisioning says INACTIVE, and the entity moves to the state of the schedule when the replica is created (see EntityState.hh).
+         * Guarded by m_distSessInfosMutex. */
+        bool entityHeld = false;
+        /** The state that the Application Provider gave with the Distribution Session when it provisioned it, where the MBSF takes one (mbsf.requestedDistSessState), which
+         * the schedule is asked with while the entity is held. Guarded by m_distSessInfosMutex. */
+        std::optional<std::shared_ptr<reftools::mbsf::DistSessionState>> askedState;
         std::string distSessionId = std::string{};
         bool MBSTFDistSessionDeleted = false;
         std::string mbstfNFInstanceId = std::string{};
@@ -288,8 +295,13 @@ public:
      *  which the MBSF moves to the state of the schedule once the MBSTF has answered (moveReplicasToSchedule()), and the state of the schedule for the Distribution
      *  Session of the announcement channel (see ReplicaState.hh). */
     reftools::mbsf::DistSessionState stateAtMbstfCreate(const std::shared_ptr<ContextData> &context_data);
-    /** The MBSF moves the replica of a Distribution Session to the state of the schedule, with an update to the MBSTF, when it was created in another state. */
+    /** The entity of a Distribution Session that was held INACTIVE moves to the state of the schedule when the MBSTF has created its replica (the MB-SMF is given its activity
+     *  status and the subscribers are told), and the MBSF moves the replica of a Distribution Session to the state of the schedule, with an update to the MBSTF, when it was
+     *  created in another state. See EntityState.hh. */
     void moveReplicasToSchedule();
+    /** The state that the entity of the Distribution Session is to hold when the schedule wants @p user_state: INACTIVE while the entity is held (see EntityState.hh). */
+    reftools::mbsf::DistSessionState storedDistSessionState(const std::shared_ptr<ContextData> &context_data,
+                                                            const std::optional<std::shared_ptr<reftools::mbsf::DistSessionState> > &user_state) const;
     /** The MBSTF reported an error severe enough that the Distribution Session cannot continue: DEACTIVATING, stop advertising it, tell the MB-SMF and the
      *  MBSTF (steps 4a and 4b), release it in the MBSTF and at the MB-SMF (steps 4c and 4d), after which it is INACTIVE, still provisioned and established
      *  again at the next active period (see SessionRelease.hh). */

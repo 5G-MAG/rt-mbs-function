@@ -972,3 +972,11 @@ test_684141351170_mbs_security_context_exe = executable('test_684141351170_mbs_s
     install : false)
 test('test_684141351170_mbs_security_context_to_mbsmf', test_684141351170_mbs_security_context_exe, suite: 'unit',
      args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# The entity of a provisioned Distribution Session is INACTIVE until the MBSTF has created its replica, and then moves to the state of the schedule, see the test's own file comment.
+t_a869d7a1acf0_entity_state_exe = executable('test_a869d7a1acf0_entity_inactive_until_replica_created',
+    'test_a869d7a1acf0_entity_inactive_until_replica_created.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_a869d7a1acf0_entity_inactive_until_replica_created', t_a869d7a1acf0_entity_state_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
