@@ -142,6 +142,7 @@
 #include "MbsSessionStatusRules.hh"
 #include "TmgiAllocationRules.hh"
 #include "RequestedStateRules.hh"
+#include "MbssfService.hh"
 #include "ExpiryRules.hh"
 
 using fiveg_mag_reftools::CJson;
@@ -328,6 +329,7 @@ UserDataIngSession::UserDataIngSession(const std::string &user_data_ing_session_
 
 UserDataIngSession::~UserDataIngSession()
 {
+    MbssfService::self().release(m_UserDataIngSessionId);
     clearDistributionSessionInfos();
     {
         /* Transactions still in flight for this session will never be answered to it: drop their registry entries so
@@ -5541,6 +5543,12 @@ std::list<std::shared_ptr<DistributionSessionDesc>> UserDataIngSession::distribu
            Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
         if (dist_sess_info.second->advertisementWithheld()) continue;
         std::shared_ptr< DistributionSessionDesc > distribution_session_desc = dist_sess_info.second->distributionSessionInfo->populateDistributionSessionDesc( m_UserDataIngSessionId, dist_sess_info.first, broadcast_service);
+        /* A Distribution Session that the MBSSF protects is announced with the security description that its key management gives.
+           Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.2. */
+        if (distribution_session_desc) {
+            const reftools::mbsf::MBSUserService::ExtServiceIdsType no_ids;
+            MbssfService::self().announce(m_UserDataIngSessionId, mbsUserService() ? mbsUserService()->serviceIds() : no_ids, distribution_session_desc.get());
+        }
         distribution_session_descs.push_back(std::move(distribution_session_desc));
     }
     return distribution_session_descs;

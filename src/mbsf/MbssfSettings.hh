@@ -1,0 +1,288 @@
+#ifndef _MBS_F_MBSSF_SETTINGS_HH_
+#define _MBS_F_MBSSF_SETTINGS_HH_
+/******************************************************************************
+ * 5G-MAG Reference Tools: MBS Function (MBSF): the configuration of the MBSSF module (the mbssf root key)
+ ******************************************************************************
+ * Copyright: (C)2026 British Broadcasting Corporation
+ * License: 5G-MAG Public License v1
+ *
+ * Licensed under the License terms and conditions for use, reproduction, and
+ * distribution of 5G-MAG software (the “License”).  You may not use this file
+ * except in compliance with the License.  You may obtain a copy of the License at
+ * https://www.5g-mag.com/reference-tools.  Unless required by applicable law or
+ * agreed to in writing, software distributed under the License is distributed on
+ * an “AS IS” BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express
+ * or implied.
+ *
+ * See the License for the specific language governing permissions and limitations
+ * under the License.
+ */
+
+#include <chrono>
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "common.hh"
+#include "Open5GSYamlIter.hh"
+#include "SecurityDescriptionRules.hh"
+
+#include "Runtime.hh"
+
+MBSF_NAMESPACE_START
+
+/** The configuration of the MBS Security Function that runs as a module of the MBSF (TS 26.502 clause 4.3.4A). The root key mbssf of the configuration file is
+ * this implementation's own configuration and not a specified interface: where the key management server listens and is announced, which Distribution Sessions
+ * are protected, the Key Domain of the operator, how often keys are renewed, and which users may register for which user services. */
+namespace mbssfconfig {
+
+/** A node of the configuration: a scalar, a mapping or a sequence. The YAML of the configuration file is read into it once, so that the rules on its content
+ * are plain functions of the tree. */
+struct Node {
+    enum class Kind { None, Scalar, Map, Seq } kind = Kind::None;
+    std::string scalar;
+    std::map<std::string, Node> map;
+    std::vector<Node> seq;
+
+    const Node *find(const std::string &key) const
+    {
+        const auto it = map.find(key);
+        return it == map.end() ? nullptr : &it->second;
+    }
+};
+
+/** Read the value at the current entry of @p parent (after its next()) into a tree. */
+inline Node readNode(Open5GSYamlIter &parent)
+{
+    Node node;
+    Open5GSYamlIter child(parent);
+    switch (child.type()) {
+    case YAML_SCALAR_NODE:
+        node.kind = Node::Kind::Scalar;
+        node.scalar = parent.value() ? parent.value() : "";
+        break;
+    case YAML_MAPPING_NODE:
+        node.kind = Node::Kind::Map;
+        while (child.next()) {
+            const std::string key(child.key() ? child.key() : "");
+            node.map[key] = readNode(child);
+        }
+        break;
+    case YAML_SEQUENCE_NODE:
+        node.kind = Node::Kind::Seq;
+        while (child.next()) node.seq.push_back(readNode(child));
+        break;
+    default:
+        break;
+    }
+    return node;
+}
+
+/** What the configuration says. */
+struct Settings {
+    bool protectAll = true;                          //!< every Distribution Session is protected (the alternative is none)
+    securitydesc::Settings description;              //!< what the SecurityDescription announces
+    mbssf::RuntimeConfig runtime;                    //!< the server, the delivery of keys, the keys
+    std::string tlsPrivateKeyFile;
+    std::string tlsCertificateFile;
+};
+
+namespace detail {
+
+inline bool parseUnsigned(const std::string &text, unsigned long long max, unsigned long long &out)
+{
+    if (text.empty() || text.size() > 10) return false;
+    for (char c : text) if (c < '0' || c > '9') return false;
+    out = std::stoull(text);
+    return out <= max;
+}
+
+inline std::string hostOf(const std::string &url)
+{
+    const auto start = url.find("://");
+    if (start == std::string::npos) return std::string();
+    auto host = url.substr(start + 3);
+    host = host.substr(0, host.find_first_of("/?#"));
+    if (!host.empty() && host.front() == '[') {
+        const auto end = host.find(']');
+        return end == std::string::npos ? std::string() : host.substr(1, end - 1);
+    }
+    return host.substr(0, host.find(':'));
+}
+
+} // namespace detail
+
+/** The settings of the root key @p mbssf, or what is wrong with it (the key path in the text). The caller treats a problem as one of the configuration
+ * file: the MBSF does not start on it.
+ *
+ * Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.10. */
+inline std::optional<std::string> parse(const Node &mbssf, Settings &out)
+{
+    Settings s;
+    if (mbssf.kind != Node::Kind::Map) return "mbssf: a mapping is expected";
+
+    auto number = [&](const Node &parent, const char *name, unsigned long long max, const std::string &path, std::optional<unsigned long long> &value) -> std::optional<std::string> {
+        const Node *n = parent.find(name);
+        if (!n) return std::nullopt;
+        unsigned long long v = 0;
+        if (n->kind != Node::Kind::Scalar || !detail::parseUnsigned(n->scalar, max, v)) return path + "." + name + ": a whole number up to " + std::to_string(max) + " is expected";
+        value = v;
+        return std::nullopt;
+    };
+    auto boolean = [&](const Node &parent, const char *name, const std::string &path, bool &value) -> std::optional<std::string> {
+        const Node *n = parent.find(name);
+        if (!n) return std::nullopt;
+        if (n->kind != Node::Kind::Scalar || (n->scalar != "true" && n->scalar != "false")) return path + "." + name + ": true or false is expected";
+        value = n->scalar == "true";
+        return std::nullopt;
+    };
+    auto text = [&](const Node &parent, const char *name, const std::string &path, std::string &value) -> std::optional<std::string> {
+        const Node *n = parent.find(name);
+        if (!n) return std::nullopt;
+        if (n->kind != Node::Kind::Scalar || n->scalar.empty()) return path + "." + name + ": a string is expected";
+        value = n->scalar;
+        return std::nullopt;
+    };
+
+    static const std::vector<std::string> known = {"protection", "nafFqdn", "keyDomain", "keyManagement", "server", "mikey", "keys", "users"};
+    for (const auto &[key, node] : mbssf.map) {
+        bool ok = false;
+        for (const auto &k : known) ok = ok || k == key;
+        if (!ok) return "mbssf." + key + ": unknown key";
+    }
+
+    if (const Node *n = mbssf.find("protection")) {
+        if (n->kind != Node::Kind::Scalar || (n->scalar != "all" && n->scalar != "none")) return "mbssf.protection: all or none is expected";
+        s.protectAll = n->scalar == "all";
+    }
+
+    /* The Key Domain is the operator's MCC and MNC. */
+    {
+        const Node *kd = mbssf.find("keyDomain");
+        if (!kd || kd->kind != Node::Kind::Map) return "mbssf.keyDomain: a mapping of mcc and mnc is expected";
+        std::string mcc, mnc;
+        if (auto e = text(*kd, "mcc", "mbssf.keyDomain", mcc)) return e;
+        if (auto e = text(*kd, "mnc", "mbssf.keyDomain", mnc)) return e;
+        const auto domain = mbssf::KeyDomainId::fromPlmn(mcc, mnc);
+        if (!domain) return "mbssf.keyDomain: mcc is three digits and mnc two or three";
+        s.runtime.keyDomain = *domain;
+    }
+
+    /* What is announced. */
+    {
+        const Node *km = mbssf.find("keyManagement");
+        if (!km || km->kind != Node::Kind::Map) return "mbssf.keyManagement: a mapping with the addresses is expected";
+        const Node *addresses = km->find("addresses");
+        if (!addresses || addresses->kind != Node::Kind::Seq) return "mbssf.keyManagement.addresses: a list of URLs is expected";
+        for (const Node &a : addresses->seq) {
+            if (a.kind != Node::Kind::Scalar) return "mbssf.keyManagement.addresses: a list of URLs is expected";
+            s.description.mbssfAddresses.push_back(a.scalar);
+        }
+        if (auto e = boolean(*km, "uiccKeyManagement", "mbssf.keyManagement", s.description.uiccKeyManagement)) return e;
+        if (auto e = boolean(*km, "gba2gAllowed", "mbssf.keyManagement", s.description.gba2gAllowed)) return e;
+        if (const Node *b = km->find("backOff")) {
+            if (b->kind != Node::Kind::Map) return "mbssf.keyManagement.backOff: a mapping is expected";
+            std::optional<unsigned long long> offset, random;
+            if (auto e = number(*b, "offsetTime", 86400, "mbssf.keyManagement.backOff", offset)) return e;
+            if (auto e = number(*b, "randomTimePeriod", 86400, "mbssf.keyManagement.backOff", random)) return e;
+            if (!offset && !random) return "mbssf.keyManagement.backOff: offsetTime or randomTimePeriod is needed";
+            if (offset) s.description.backOffOffsetTime = static_cast<int>(*offset);
+            if (random) s.description.backOffRandomTimePeriod = static_cast<int>(*random);
+        }
+        if (auto problem = securitydesc::violation(s.description)) return "mbssf.keyManagement: " + *problem;
+    }
+
+    s.runtime.mbssf.nafFqdn = detail::hostOf(s.description.mbssfAddresses.front());
+    if (auto e = text(mbssf, "nafFqdn", "mbssf", s.runtime.mbssf.nafFqdn)) return e;
+    if (s.runtime.mbssf.nafFqdn.empty()) return "mbssf.nafFqdn: the host of the first address is empty";
+
+    /* Where the key management endpoint listens. */
+    if (const Node *srv = mbssf.find("server")) {
+        if (srv->kind != Node::Kind::Map) return "mbssf.server: a mapping is expected";
+        std::optional<unsigned long long> port;
+        if (auto e = text(*srv, "address", "mbssf.server", s.runtime.http.address)) return e;
+        if (auto e = number(*srv, "port", 65535, "mbssf.server", port)) return e;
+        if (port) s.runtime.http.port = static_cast<std::uint16_t>(*port);
+        std::optional<unsigned long long> max_body, threads;
+        if (auto e = number(*srv, "maxBody", 1048576, "mbssf.server", max_body)) return e;
+        if (auto e = number(*srv, "threads", 64, "mbssf.server", threads)) return e;
+        if (max_body) s.runtime.http.maxBody = static_cast<std::size_t>(*max_body);
+        if (threads && *threads > 0) s.runtime.http.threads = static_cast<unsigned>(*threads);
+        if (const Node *tls = srv->find("tls")) {
+            if (tls->kind != Node::Kind::Map) return "mbssf.server.tls: a mapping is expected";
+            if (auto e = text(*tls, "privateKey", "mbssf.server.tls", s.tlsPrivateKeyFile)) return e;
+            if (auto e = text(*tls, "certificate", "mbssf.server.tls", s.tlsCertificateFile)) return e;
+            if (s.tlsPrivateKeyFile.empty() != s.tlsCertificateFile.empty()) return "mbssf.server.tls: privateKey and certificate go together";
+        }
+    }
+
+    /* The delivery of the MSK to the UE. */
+    if (const Node *mk = mbssf.find("mikey")) {
+        if (mk->kind != Node::Kind::Map) return "mbssf.mikey: a mapping is expected";
+        std::optional<unsigned long long> bind_port, ue_port, interval, attempts;
+        if (auto e = text(*mk, "bindAddress", "mbssf.mikey", s.runtime.mikeyBindAddress)) return e;
+        if (auto e = number(*mk, "bindPort", 65535, "mbssf.mikey", bind_port)) return e;
+        if (auto e = number(*mk, "uePort", 65535, "mbssf.mikey", ue_port)) return e;
+        if (auto e = number(*mk, "retransmitInterval", 3600, "mbssf.mikey", interval)) return e;
+        if (auto e = number(*mk, "maxAttempts", 100, "mbssf.mikey", attempts)) return e;
+        if (auto e = boolean(*mk, "requestAck", "mbssf.mikey", s.runtime.mikey.requestAck)) return e;
+        if (bind_port) s.runtime.mikeyBindPort = static_cast<std::uint16_t>(*bind_port);
+        if (ue_port && *ue_port > 0) s.runtime.mikey.uePort = static_cast<std::uint16_t>(*ue_port);
+        if (interval && *interval > 0) s.runtime.mikey.retransmitInterval = std::chrono::seconds(*interval);
+        if (attempts && *attempts > 0) s.runtime.mikey.maxAttempts = static_cast<unsigned>(*attempts);
+    }
+
+    /* The lifetimes of the keys. */
+    if (const Node *ks = mbssf.find("keys")) {
+        if (ks->kind != Node::Kind::Map) return "mbssf.keys: a mapping is expected";
+        std::optional<unsigned long long> msk, mtk, first, step;
+        if (auto e = number(*ks, "mskLifetime", 31536000, "mbssf.keys", msk)) return e;
+        if (auto e = number(*ks, "mtkLifetime", 31536000, "mbssf.keys", mtk)) return e;
+        if (auto e = number(*ks, "firstMtkId", 0xFFFE, "mbssf.keys", first)) return e;
+        if (auto e = number(*ks, "mtkIdIncrement", 0xFFFE, "mbssf.keys", step)) return e;
+        if (msk && *msk > 0) s.runtime.keyPolicy.mskLifetime = std::chrono::seconds(*msk);
+        if (mtk && *mtk > 0) s.runtime.keyPolicy.mtkLifetime = std::chrono::seconds(*mtk);
+        if (first) {
+            if (*first == 0) return "mbssf.keys.firstMtkId: greater than zero is expected";
+            s.runtime.keyPolicy.firstMtkId = static_cast<mbssf::MtkId>(*first);
+        }
+        if (step) {
+            if (*step == 0) return "mbssf.keys.mtkIdIncrement: greater than zero is expected";
+            s.runtime.keyPolicy.mtkIdIncrement = static_cast<mbssf::MtkId>(*step);
+        }
+    }
+
+    /* Which user may register for which user service. */
+    if (const Node *users = mbssf.find("users")) {
+        if (users->kind == Node::Kind::Map) {
+            if (auto e = boolean(*users, "allowAll", "mbssf.users", s.runtime.allowAllUsers)) return e;
+            if (const Node *list = users->find("list")) {
+                if (list->kind != Node::Kind::Seq) return "mbssf.users.list: a list is expected";
+                for (const Node &entry : list->seq) {
+                    const Node *user = entry.kind == Node::Kind::Map ? entry.find("user") : nullptr;
+                    const Node *services = entry.kind == Node::Kind::Map ? entry.find("services") : nullptr;
+                    if (!user || user->kind != Node::Kind::Scalar || !services || services->kind != Node::Kind::Seq) return "mbssf.users.list: user and services are expected";
+                    for (const Node &svc : services->seq) {
+                        if (svc.kind != Node::Kind::Scalar) return "mbssf.users.list: a service identifier is expected";
+                        s.runtime.allowedUsers.push_back({user->scalar, svc.scalar});
+                    }
+                }
+            }
+        } else {
+            return "mbssf.users: a mapping is expected";
+        }
+    }
+
+    out = std::move(s);
+    return std::nullopt;
+}
+
+} // namespace mbssfconfig
+
+MBSF_NAMESPACE_STOP
+
+/* vim:ts=8:sts=4:sw=4:expandtab:
+ */
+#endif /* _MBS_F_MBSSF_SETTINGS_HH_ */

@@ -115,6 +115,9 @@ libmbsf_dist_sources = files('''
     ExpiryRules.hh
     TimeSyncParameters.hh
     SecurityDescriptionRules.hh
+    MbssfService.cc
+    MbssfService.hh
+    MbssfSettings.hh
     StatusNotifyContent.hh
     NotificationOutcome.hh
     EventNotificationRules.hh

@@ -128,6 +128,47 @@ mbsf:
   activeUserServicesSoftLimit: 50
   actPeriodGoToEstablishedState: 60
 
+# The MBS Security Function (MBSSF, TS 26.502 clause 4.3.4A) as a module of the MBSF: the key management server of reference point MBS-10 (TS 33.246 Annex G,
+# HTTP Digest with the keys of GBA or AKMA), the delivery of the MSK in MIKEY messages over UDP, the rotation of the MSK and the MTK, and the
+# SecurityDescription (TS 26.517 clause 5.2.10) that each protected Distribution Session is announced with. This root key is this implementation's own
+# configuration, not a specified interface; without it the MBSF protects nothing and announces no SecurityDescription.
+# Whether the Distribution Sessions are protected is set here because the flag of the Application Provider has no attribute in the OpenAPI of
+# Nmbsf_MBSUserDataIngestSession: protection is all (the default) or none. The MBSSF answers 504 to the UEs that authenticate until a BSF or an AAnF can be
+# asked for their credentials.
+#mbssf:
+#  protection: all
+#  keyDomain:                       # the Key Domain ID of the MSKs is the MCC and the MNC of the operator
+#    mcc: "001"
+#    mnc: "01"
+#  keyManagement:                   # what the SecurityDescription announces
+#    addresses:                     # the key management servers, absolute URLs; the host of the first is the FQDN of the NAF (nafFqdn can set another)
+#      - https://mbssf.example.org:8443
+#    uiccKeyManagement: false       # UICC based key management is required
+#    gba2gAllowed: false            # 2G GBA is permitted
+#    backOff:                       # the back-off of the MBSF Client before its first MSK request, in seconds (at least one of the two)
+#      offsetTime: 10
+#      randomTimePeriod: 30
+#  server:                          # where the key management endpoint listens
+#    address: 0.0.0.0
+#    port: 8443
+#    tls:                           # PEM files; without them the endpoint is served over cleartext HTTP (TS 26.517 clause 8.2.1.1)
+#      privateKey: /etc/open5gs/tls/mbssf-key.pem
+#      certificate: /etc/open5gs/tls/mbssf-cert.pem
+#  mikey:                           # the delivery of the MSK to the UE
+#    bindPort: 2269                 # the UDP port that the verification messages of the UEs come to
+#    uePort: 2269                   # the UDP port of the UEs (TS 33.246 clause 6.4.1)
+#    requestAck: true
+#    retransmitInterval: 5          # seconds
+#    maxAttempts: 4
+#  keys:
+#    mskLifetime: 86400             # seconds; none given: the MSK does not expire
+#    mtkLifetime: 600               # seconds; none given: the MTK is not renewed with time
+#  users:                           # who may register for which user service (the user identity is the IMPI of GBA or the GPSI of AKMA)
+#    allowAll: false
+#    list:
+#      - user: impi-1@ims.example.org
+#        services: [urn:3gpp:mbms:example:service:1]
+
 mbsaf:
   server:
     - addr: 127.0.0.67  # MBS-11 (to MBSTF)

@@ -71,6 +71,7 @@
 
 #include "Context.hh"
 #include "UserServiceDiscoveryHttp.hh"
+#include "MbssfService.hh"
 
 using reftools::mbsf::ExternalMbsServiceArea;
 using reftools::mbsf::MbsServiceArea;
@@ -420,6 +421,8 @@ bool Context::parseConfig()
         } else if (root_key == "mbsaf") {
             Open5GSYamlIter mbsaf_iter(root_iter);
             configureMBSAF("mbsaf", mbsaf_iter);
+        } else if (root_key == "mbssf") {
+            MbssfService::self().configure(mbssfconfig::readNode(root_iter));
         }
     }
 
@@ -437,6 +440,9 @@ bool Context::parseConfig()
             throw std::out_of_range("Failed to start any co-located MBS AF servers");
         }
     }
+
+    /* The MBSSF module runs as part of the MBSF when the configuration has the mbssf root key. */
+    if (MbssfService::self().configured()) MbssfService::self().start();
 
     return true;
 }
