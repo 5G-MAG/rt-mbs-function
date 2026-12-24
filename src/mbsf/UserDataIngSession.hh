@@ -136,6 +136,12 @@ public:
         sessionrelease::ReleaseCycle release;
         /** Whether the Distribution Session is left out of the announcement: it was stopped by a severe error, or it is being released or established. */
         bool advertisementWithheld() const { return severeErrorHold || release.active(); }
+        /** The Distribution Session has been ESTABLISHED or ACTIVE and not withheld at some time, so the announcement describes it from then on (SessionAnnouncementRules.hh).
+         * Guarded by m_distSessInfosMutex. */
+        bool announcedBefore = false;
+        /** Whether the announcement describes the Distribution Session now; it records that the Distribution Session is announced once it is advertised.
+         * The caller holds m_distSessInfosMutex. */
+        bool describedInAnnouncement();
         bool markForDeletion = false;
         std::string distSessionId = std::string{};
         bool MBSTFDistSessionDeleted = false;
@@ -501,6 +507,8 @@ public:
     void pushNotificationsEvent() const;
 
     bool checkIfAllMBSDistributionSessionsEstablishedOrActive();
+    /** Whether at least one Distribution Session is ESTABLISHED or ACTIVE and not withheld, so that the announcement is made or made again. */
+    bool checkIfAnyMBSDistributionSessionAdvertised();
     const std::shared_ptr<UserService> &mbsUserService();
 
     bool distributionSessionInfoHasMbstfandMbsSession(const std::string &key);

@@ -151,9 +151,10 @@ void UserServiceAnnBundle::worker()
         }
 
         user_data_ing_session->forEachDistributionSessionInfo([this](const auto &id, const auto &ctx) -> bool {
-            /* A Distribution Session the MBSF stopped after a severe error is no longer advertised, so its Session Description is not part of the bundle.
-               Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
-            if (ctx->advertisementWithheld()) return true;
+            /* Only the Distribution Sessions that the announcement describes have a Session Description in the bundle: not one that has yet to be ESTABLISHED,
+               nor one that the MBSF stopped after a severe error.
+               Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.6. */
+            if (!ctx->describedInAnnouncement()) return true;
             if (!writeServiceDescriptionProtocolDoc(ctx)) {
                 ogs_error("Unable to write SDP file");
             }

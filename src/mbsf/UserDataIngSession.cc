@@ -101,6 +101,7 @@
 #include "MbsmfActivityStatus.hh"
 #include "ReplicaState.hh"
 #include "SevereErrorHold.hh"
+#include "SessionAnnouncementRules.hh"
 #include "ServiceLanguage.hh"
 #include "UserServiceAnnBundle.hh"
 #include "UserServiceAnnChannel.hh"
@@ -3691,6 +3692,26 @@ bool UserDataIngSession::checkIfAllMBSDistributionSessionsEstablishedOrActive()
     return (number_of_established_or_active_sessions == dist_sessions);
 }
 
+bool UserDataIngSession::checkIfAnyMBSDistributionSessionAdvertised()
+{
+    std::vector<sessionannouncement::Member> members;
+    for (const auto &dist_sess_info : m_distributionSessionInfos) {
+        const std::shared_ptr<ContextData> &ctx = dist_sess_info.second;
+        if (!ctx || !ctx->distributionSessionInfo) continue;
+        members.push_back({state_value(ctx->distributionSessionInfo->distSessionState()), ctx->advertisementWithheld(), ctx->announcedBefore});
+    }
+    return sessionannouncement::anyAdvertised(members);
+}
+
+bool UserDataIngSession::ContextData::describedInAnnouncement()
+{
+    if (!distributionSessionInfo) return false;
+    const severeerror::State state = state_value(distributionSessionInfo->distSessionState());
+    const bool withheld = advertisementWithheld();
+    announcedBefore = sessionannouncement::announcedBefore(announcedBefore, state, withheld);
+    return sessionannouncement::described({state, withheld, announcedBefore});
+}
+
 UserDataIngSession &UserDataIngSession::userServiceAnnouncementUrl(const std::optional<std::string> &url)
 {
     m_MBSUserDataIngSession->setMbsUserServiceAnmtUrl(url);
@@ -3785,8 +3806,11 @@ bool UserDataIngSession::sendNmbsfMbsUserDataIngestResponse(const std::shared_pt
         // see UserDataIngSession::requiresUserServiceAnnouncement() for the reasoning. Gating on that
         // function alone would stop configureUserServiceAnnouncementBundler() being reached at all for
         // such a service.
+        /* The bundle is made when a Distribution Session is advertised, not only when all of them are: the condition that all are is the one of the attribute of
+           the answer above.
+           Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.6. */
         if (ing_sess->mbsUserService() && ing_sess->mbsUserService()->requiresUserServiceAnnouncementBundle() &&
-                        ing_sess->checkIfAllMBSDistributionSessionsEstablishedOrActive() )
+                        ing_sess->checkIfAnyMBSDistributionSessionAdvertised() )
         {
             ing_sess->configureUserServiceAnnouncementBundler();
 
@@ -5647,7 +5671,9 @@ void UserDataIngSession::configureUserServiceAnnouncementBundler()
     const std::string &user_service_id = mbs_user_data_ing_session->getMbsUserServId();
     try {
         const std::shared_ptr<UserService> user_service = UserService::find(user_service_id);
-        if (!user_service || !checkIfAllMBSDistributionSessionsEstablishedOrActive()) return;
+        /* The announcement is made as soon as a Distribution Session is advertised and describes the ones that are.
+           Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.6. */
+        if (!user_service || !checkIfAnyMBSDistributionSessionAdvertised()) return;
 
         // Uses the broader announcement predicate for the same reason as
         // requiresUserServiceAnnouncement() above; see its comment.
@@ -5814,9 +5840,10 @@ std::list<std::shared_ptr<DistributionSessionDesc>> UserDataIngSession::distribu
     std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
     for (const auto &dist_sess_info : m_distributionSessionInfos) {
         if (!dist_sess_info.second->distributionSessionInfo) continue;
-        /* A Distribution Session the MBSF stopped after a severe error is left out of the announcement.
-           Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
-        if (dist_sess_info.second->advertisementWithheld()) continue;
+        /* The announcement describes the Distribution Sessions that are ESTABLISHED or ACTIVE, and keeps the ones that were; one that the MBSF stopped after a
+           severe error is left out.
+           Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.6. */
+        if (!dist_sess_info.second->describedInAnnouncement()) continue;
         std::shared_ptr< DistributionSessionDesc > distribution_session_desc = dist_sess_info.second->distributionSessionInfo->populateDistributionSessionDesc( m_UserDataIngSessionId, dist_sess_info.first, broadcast_service);
         /* A Distribution Session that the MBSSF protects is announced with the security description that its key management gives.
            Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.2. */

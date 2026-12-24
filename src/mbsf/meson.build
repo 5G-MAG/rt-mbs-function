@@ -109,6 +109,7 @@ libmbsf_dist_sources = files('''
     MbsmfActivityStatus.hh
     SessionRelease.hh
     SevereErrorHold.hh
+    SessionAnnouncementRules.hh
     ExtTgtServAreasRule.hh
     IngSessionBodyRules.hh
     IngestAddrUpdateRules.hh

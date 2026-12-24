@@ -931,3 +931,11 @@ t_multiplex_session_service_info_exe = executable('test_a67404ff1a6f_multiplex_s
     install : false)
 test('test_a67404ff1a6f_multiplex_session_service_info', t_multiplex_session_service_info_exe, suite: 'unit',
      args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# Which Distribution Sessions the announcement of an Ingest Session describes, see the test's own file comment.
+t_session_announced_exe = executable('test_74efeee59d3d_session_announced_when_established',
+    'test_74efeee59d3d_session_announced_when_established.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_74efeee59d3d_session_announced_when_established', t_session_announced_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
