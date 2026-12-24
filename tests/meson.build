@@ -685,3 +685,10 @@ t_58b08a7d4262_mbs10_exe = executable('test_58b08a7d4262_mbs10_key_management',
     install : false)
 test('test_58b08a7d4262_mbs10_key_management', t_58b08a7d4262_mbs10_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# MBSSF delivery of the MSK to the UE in MIKEY messages over UDP, with the verification message and the retransmission, see the test's own file comment.
+t_1d458929b4da_mikey_delivery_exe = executable('test_1d458929b4da_mikey_delivery_to_ue',
+    'test_1d458929b4da_mikey_delivery_to_ue.cc',
+    dependencies : [libmbssf_dep],
+    install : false)
+test('test_1d458929b4da_mikey_delivery_to_ue', t_1d458929b4da_mikey_delivery_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
