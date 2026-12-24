@@ -40,6 +40,7 @@
 #include "ContentCodingRules.hh"
 #include "NfServer.hh"
 #include "NfServerHeaderRules.hh"
+#include "PeerInfoRules.hh"
 #include "RedirectRules.hh"
 #include "RequestLimitRules.hh"
 
@@ -590,6 +591,11 @@ static Open5GSSBIResponse new_response(const NfServer::AppMetadata &app,
     std::optional<std::string> nf_instance_id;
     if (ogs_sbi_self() && ogs_sbi_self()->nf_instance && ogs_sbi_self()->nf_instance->id) nf_instance_id = std::string(ogs_sbi_self()->nf_instance->id);
     ogs_sbi_header_set(response->http.headers, "Server", nfserverheader::value(nfserverheader::mode(), nf_instance_id, server.str()).c_str());
+
+    /* The response names the MBSF as its source. There is no request at hand here to name the destination from.
+       Basis: 3GPP TS 29.500 V19.7.1, clause 5.2.3.2.21. */
+    const std::optional<std::string> peer_info = peerinfo::value(nf_instance_id);
+    if (peer_info) ogs_sbi_header_set(response->http.headers, peerinfo::HEADER, peer_info->c_str());
 
     return Open5GSSBIResponse(response);
 }

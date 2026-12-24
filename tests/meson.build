@@ -867,3 +867,12 @@ t_repair_ingest_base_url_exe = executable('test_f03a40022abb_repair_ingest_base_
     dependencies : [libmbsf_dep],
     install : false)
 test('test_f03a40022abb_repair_ingest_base_url', t_repair_ingest_base_url_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The 3gpp-Sbi-NF-Peer-Info header of the responses of the MBSF, see the test's own file comment.
+t_nf_peer_info_response_exe = executable('test_dd7eba51b822_nf_peer_info_response',
+    'test_dd7eba51b822_nf_peer_info_response.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_dd7eba51b822_nf_peer_info_response', t_nf_peer_info_response_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
