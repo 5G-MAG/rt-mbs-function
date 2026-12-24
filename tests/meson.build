@@ -833,3 +833,11 @@ t_redirect_target_exe = executable('test_54b7da23c023_redirect_target_required',
     dependencies : [libmbsf_dep],
     install : false)
 test('test_54b7da23c023_redirect_target_required', t_redirect_target_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# mbstfstatussubscription::suggestedExpiryTime() and the expiryTime of the DistSessionSubscription of the StatusSubscribe, see the test's own file comment.
+t_status_subscribe_expiry_exe = executable('test_04e4b002ceaf_status_subscribe_expiry_time',
+    'test_04e4b002ceaf_status_subscribe_expiry_time.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_04e4b002ceaf_status_subscribe_expiry_time', t_status_subscribe_expiry_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

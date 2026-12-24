@@ -221,6 +221,15 @@ inline UpdateAnswer readUpdateAnswer(int status, const std::string &content)
     return answer;
 }
 
+/** The expiry time that the MBSF suggests for a subscription: the end of the schedule of its Ingest Session, the time up to which the notifications of the Distribution
+ * Session are wanted. Nothing when the schedule has no end or the end has passed, and then the MBSTF is not told a time.
+ *  Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.6.2. */
+inline std::optional<std::string> suggestedExpiryTime(const std::optional<std::chrono::system_clock::time_point> &end_of_schedule, const std::chrono::system_clock::time_point &now)
+{
+    if (!end_of_schedule || *end_of_schedule <= now) return std::nullopt;
+    return time_point_to_iso8601_utc_str(*end_of_schedule);
+}
+
 /** The lifetime that the MBSTF granted to a subscription: the time from @p now to the expiry time it gave. Nothing when the expiry time cannot be read or is not
  * ahead.
  *  Basis: 3GPP TS 29.581 V19.3.0, Table 6.1.6.2.10-1. */

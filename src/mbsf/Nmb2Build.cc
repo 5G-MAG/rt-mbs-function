@@ -582,9 +582,18 @@ static std::shared_ptr<DistSessionSubscription> make_mbstf_dist_session_subscrip
     }
     if (!context_data_ptr->mbstfNotificationUrl.empty()) {
         const ogs_sbi_nf_instance_t *own_nf_instance = ogs_sbi_self()->nf_instance;
+        /* The MBSTF is told the time up to which the subscription is wanted, the end of the schedule of the Ingest Session.
+           Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.6.2. */
+        std::optional<std::chrono::system_clock::time_point> end_of_schedule;
+        try {
+            end_of_schedule = UserDataIngSession::locate(user_data_ing_session_id)->activeTimeRange().second;
+        } catch (const std::out_of_range &) {
+            /* the Ingest Session is not registered (yet): its schedule is not known here */
+        }
         subscription = distsessionsubscription::make(context_data_ptr->mbstfNotificationUrl,
                 make_mbstf_dist_session_subscription_notify_correlation_id(user_data_ing_session_id, context_data_ptr->distSessionInfoKey),
-                own_nf_instance ? own_nf_instance->id : nullptr);
+                own_nf_instance ? own_nf_instance->id : nullptr,
+                mbstfstatussubscription::suggestedExpiryTime(end_of_schedule, std::chrono::system_clock::now()));
     }
 
     //context_data_ptr->distributionSessionInfo->addSubscription(subscription);

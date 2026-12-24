@@ -19,6 +19,7 @@
  */
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -39,9 +40,11 @@ namespace distsessionsubscription {
  * \param notify_uri  where the MBSTF sends the notifications.
  * \param notify_correlation_id  the correlation id the notifications carry back, nothing when empty.
  * \param own_nf_instance_id  the NF Instance ID of the MBSF, which is the NF service consumer, or nullptr or empty when it has none.
+ * \param suggested_expiry_time  the time up to which the subscription is desired to be kept active, the MBSTF is not told one when it is absent.
  */
 inline std::shared_ptr<reftools::mbsf::DistSessionSubscription> make(const std::string &notify_uri, const std::string &notify_correlation_id,
-                                                                     const char *own_nf_instance_id)
+                                                                     const char *own_nf_instance_id,
+                                                                     const std::optional<std::string> &suggested_expiry_time = std::nullopt)
 {
     using reftools::mbsf::DistSessionEventType;
 
@@ -68,6 +71,9 @@ inline std::shared_ptr<reftools::mbsf::DistSessionSubscription> make(const std::
     /* The MBSF is the NF service consumer, and the MBSTF is told which instance it is whenever the MBSF has an NF Instance ID.
        Basis: 3GPP TS 29.581 V19.3.0, clause 6.1.6.2.10. */
     if (own_nf_instance_id && *own_nf_instance_id) subscription->setNfcInstanceId(std::string(own_nf_instance_id));
+    /* The expiry time that the MBSF suggests is in the subscription creation request.
+       Basis: 3GPP TS 29.581 V19.3.0, clause 6.1.6.2.10. */
+    if (suggested_expiry_time && !suggested_expiry_time->empty()) subscription->setExpiryTime(*suggested_expiry_time);
     return subscription;
 }
 
