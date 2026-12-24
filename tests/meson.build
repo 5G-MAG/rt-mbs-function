@@ -616,3 +616,12 @@ t_tmgi_allocate_exe = executable('test_1dc2e205383c_tmgi_allocate_before_session
     install : false)
 test('test_1dc2e205383c_tmgi_allocate_before_session', t_tmgi_allocate_exe, suite: 'unit',
      args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# announcementtmgi::tmgiDecimal(), attributeRequired() and attributeValue(), the TMGI in the mbs-servicetype attribute of the Session Description, see the test's own
+# file comment.
+t_announcement_tmgi_exe = executable('test_03c38e7e1863_be0fbaf01ee0_1e5da92c7a8c_498e58fea442_announcement_tmgi',
+    'test_03c38e7e1863_be0fbaf01ee0_1e5da92c7a8c_498e58fea442_announcement_tmgi.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_03c38e7e1863_be0fbaf01ee0_1e5da92c7a8c_498e58fea442_announcement_tmgi', t_announcement_tmgi_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

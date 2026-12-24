@@ -70,6 +70,9 @@
 #include "openapi/model/ObjAcquisitionMethod.h"
 
 #include "utilities.hh"
+#include "AnnouncementTmgiRules.hh"
+#include "openapi/model/Tmgi.h"
+#include "openapi/model/PlmnId.h"
 
 #include "UserServiceAnnBundle.hh"
 
@@ -239,7 +242,6 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
                                                             end_time.value_or(TimingInformation::NO_TIMESTAMP));
 
     int family = AF_UNSPEC;
-    std::string svc_str;
     std::string ssm_source;
     std::string ssm_dest;
     std::string ssm_proto;
@@ -311,36 +313,49 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
        service's own type is already carried per Distribution Session for exactly this kind of
        decision (see UserDataIngSession.cc's own BROADCAST test), so use it, and fall back to the
        address-shape guess only where the type is unknown. */
+    announcementtmgi::ServiceType service_type = dist_session_ctx->ssm ? announcementtmgi::ServiceType::MULTICAST
+                                                                       : announcementtmgi::ServiceType::BROADCAST;
     if (!dist_session_ctx->userServType.empty()) {
-        svc_str = (ogs_strcasecmp(dist_session_ctx->userServType.c_str(), "BROADCAST") == 0)
-                      ? "broadcast" : "multicast";
-    } else if (svc_str.empty()) {
-        svc_str = dist_session_ctx->ssm ? "multicast" : "broadcast";
+        service_type = (ogs_strcasecmp(dist_session_ctx->userServType.c_str(), "BROADCAST") == 0)
+                           ? announcementtmgi::ServiceType::BROADCAST : announcementtmgi::ServiceType::MULTICAST;
     }
-    /* A TMGI object can exist before the MB-SMF has assigned an MBS Service ID to it: the library
-       documents mb_smf_sc_tmgi_new() as creating a TMGI that "has no mbs_service_id", and the
-       field is a char* that is then NULL. std::stoll() on that constructs a std::string from a
-       null pointer, and on an empty or non-hex string throws std::invalid_argument; either way the
-       exception leaves this bundler, leaves the SBI request handler that called it, and ends the
-       process through std::terminate(), losing every other session over one request that arrived
-       while a TMGI was still being assigned. The announcement simply omits the TMGI until there is
-       one to announce. */
-    if (dist_session_ctx->tmgi && dist_session_ctx->tmgi->mbs_service_id &&
-            *dist_session_ctx->tmgi->mbs_service_id) {
-        uint64_t tmgi_val = 0;
-        bool tmgi_parsed = true;
-        try {
-            tmgi_val = std::stoull(dist_session_ctx->tmgi->mbs_service_id, nullptr, 16);
-        } catch (const std::exception &err) {
-            ogs_error("MBS Service ID [%s] is not a hexadecimal value, omitting the TMGI from the announcement: %s",
-                      dist_session_ctx->tmgi->mbs_service_id, err.what());
-            tmgi_parsed = false;
+
+    /* The TMGI is the one of the MBS Session where the MB-SMF has allocated it, and the one in the mbsSessionId of the Distribution Session where the
+       Application Provider nominated it, or the MBSF allocated it before the MBS Session. A TMGI object can exist before the MB-SMF has assigned an MBS
+       Service ID to it (the library documents mb_smf_sc_tmgi_new() as creating a TMGI that "has no mbs_service_id", and the field is then NULL), which is no
+       TMGI to announce yet.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 6.2.2.2. */
+    std::optional<uint64_t> tmgi_number;
+    if (dist_session_ctx->tmgi && dist_session_ctx->tmgi->mbs_service_id && *dist_session_ctx->tmgi->mbs_service_id) {
+        char *mcc = ogs_plmn_id_mcc_string(&dist_session_ctx->tmgi->plmn);
+        char *mnc = ogs_plmn_id_mnc_string(&dist_session_ctx->tmgi->plmn);
+        tmgi_number = announcementtmgi::tmgiDecimal(dist_session_ctx->tmgi->mbs_service_id, mcc ? mcc : "", mnc ? mnc : "");
+        if (mcc) ogs_free(mcc);
+        if (mnc) ogs_free(mnc);
+    } else if (dist_session_ctx->info) {
+        const std::optional<std::shared_ptr<MbsSessionId> > &session_id = dist_session_ctx->info->getMbsSessionId();
+        if (session_id.has_value() && session_id.value() && session_id.value()->getTmgi().has_value() && session_id.value()->getTmgi().value() &&
+                session_id.value()->getTmgi().value()->getPlmnId()) {
+            const auto &tmgi = session_id.value()->getTmgi().value();
+            tmgi_number = announcementtmgi::tmgiDecimal(tmgi->getMbsServiceId(), tmgi->getPlmnId()->getMcc(), tmgi->getPlmnId()->getMnc());
         }
-        if (tmgi_parsed) {
-            tmgi_val = (tmgi_val << 24) + (dist_session_ctx->tmgi->plmn.mcc2 << 20) + (dist_session_ctx->tmgi->plmn.mcc1 << 16) +
-                        (dist_session_ctx->tmgi->plmn.mnc3 << 12) + (dist_session_ctx->tmgi->plmn.mcc3 << 8) +
-                        (dist_session_ctx->tmgi->plmn.mnc2 << 4) + dist_session_ctx->tmgi->plmn.mnc1;
-            svc_str += std::format(" {}", tmgi_val);
+    }
+    if (!tmgi_number) {
+        const bool tmgi_known = (dist_session_ctx->tmgi && dist_session_ctx->tmgi->mbs_service_id) ||
+                                (dist_session_ctx->info && dist_session_ctx->info->getMbsSessionId().has_value() &&
+                                 dist_session_ctx->info->getMbsSessionId().value() && dist_session_ctx->info->getMbsSessionId().value()->getTmgi().has_value());
+        if (tmgi_known) ogs_error("The TMGI of %s is not an MBS Service ID and a PLMN, omitting the MBS service type from the announcement",
+                                  dist_session_ctx->distSessionInfoKey.c_str());
+    }
+
+    /* A Multicast MBS Session that is identified by an SSM address has no TMGI and no attribute, as the attribute has no form without a TMGI.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 6.2.2.1. */
+    std::optional<std::string> service_type_value;
+    if (announcementtmgi::attributeRequired(service_type, tmgi_number.has_value())) {
+        service_type_value = announcementtmgi::attributeValue(service_type, tmgi_number);
+        if (!service_type_value) {
+            ogs_warn("The Broadcast MBS Session of %s has no TMGI yet, the MBS service type is not in the announcement until it has",
+                     dist_session_ctx->distSessionInfoKey.c_str());
         }
     }
 
@@ -540,7 +555,7 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
     }
 
 
-    dist_session_ctx->sdp->sessionAttributeAdd("mbs-servicetype", svc_str);
+    if (service_type_value) dist_session_ctx->sdp->sessionAttributeAdd("mbs-servicetype", *service_type_value);
 
     // TS 26.346 V18.2.0 clause 7.3.2.8 gives the shape of this attribute, and an example of it:
     /* Declared only for a session that has FEC. TS 26.346 V18.2.0 clause 7.3.2.8: "This attribute
