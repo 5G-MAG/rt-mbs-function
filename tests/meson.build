@@ -678,3 +678,10 @@ t_12c76a2b22c6_mikey_exe = executable('test_12c76a2b22c6_1d458929b4da_mikey_mess
     install : false)
 test('test_12c76a2b22c6_1d458929b4da_mikey_messages', t_12c76a2b22c6_mikey_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# MBSSF endpoint of the MBS-10 reference point: registration, MSK request and deregistration with HTTP Digest, see the test's own file comment.
+t_58b08a7d4262_mbs10_exe = executable('test_58b08a7d4262_mbs10_key_management',
+    'test_58b08a7d4262_mbs10_key_management.cc',
+    dependencies : [libmbssf_dep],
+    install : false)
+test('test_58b08a7d4262_mbs10_key_management', t_58b08a7d4262_mbs10_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+

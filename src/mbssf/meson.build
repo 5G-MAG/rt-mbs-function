@@ -14,10 +14,18 @@ threads_dep = dependency('threads', required: true)
 libmbssf_sources = files('''
     Crypto.cc
     Crypto.hh
+    Digest.cc
+    Digest.hh
+    KeyManagementXml.cc
+    KeyManagementXml.hh
     KeyStore.cc
     KeyStore.hh
+    Mbssf.cc
+    Mbssf.hh
     Mikey.cc
     Mikey.hh
+    Xml.cc
+    Xml.hh
     common.hh
 '''.split())
 
