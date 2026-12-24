@@ -6,10 +6,10 @@
  ******************************************************************************/
 
 /* Covers multiplexed() and multiplex_signature(). The members of a multiplex (TS 29.580 V18.8.0 table 6.2.6.2.4-1,
- * multiplexedServFlag) are put on one MB-SMF MBS Session, which is created with one set of target service areas and one
- * MBS Service Information, so they are compared on what the MB-SMF is told: members that say the same share the session,
- * members that say something else do not. The MBS Service Information is combined (case a67404ff1a6f, see
- * ServiceInfoCombination.hh) unless mbsf.multiplexedServiceInfo says identical: then only the application identifier of it is compared, and in the other mode all of it.
+ * multiplexedServFlag) are put on one MB-SMF MBS Session, which is created with one set of target service areas, so they are compared on what makes a multiplex: members
+ * that have the same target service areas and the same Location-dependent service flag share the session, members that say something else do not. The MBS Service Information
+ * is combined (case a67404ff1a6f, see ServiceInfoCombination.hh) unless mbsf.multiplexedServiceInfo says identical: then all of it is compared. What else a member gives
+ * (the FSA identifier, the restricted membership flag, the application identifier) is not compared, see test_a67404ff1a6f_multiplex_members_differ.cc.
  */
 
 #include "MultiplexSignature.hh"
@@ -95,17 +95,18 @@ int main()
             auto c = base(); auto d = base();
             auto with_app = [](const char *app) { auto info = qos("10 Mbps"); info->setAfAppId(std::string(app)); return info; };
             c->setMbsServInfo(with_app("app-1")); d->setMbsServInfo(with_app("app-2"));
-            check(multiplex_signature(c) != multiplex_signature(d), "another application identifier differs, it cannot be added to the other");
+            check(multiplex_signature(c) == multiplex_signature(d), "another application identifier is the same multiplex, the MBS Session takes the first");
             d->setMbsServInfo(with_app("app-1"));
             check(multiplex_signature(c) == multiplex_signature(d), "the same application identifier is the same");
         }
-        check(std::string(multiplex_must_share()).find("afAppId") != std::string::npos, "combine mode: the refusal names the application identifier and not the whole QoS");
+        check(std::string(multiplex_must_share()).find("locationDependent") != std::string::npos && std::string(multiplex_must_share()).find("mbsServInfo") == std::string::npos,
+              "combine mode: the refusal names the areas and the location dependence and not the QoS");
         sic::mode() = sic::Mode::IDENTICAL;
-        check(std::string(multiplex_must_share()).find("service areas, mbsServInfo,") != std::string::npos, "identical mode: the refusal names the whole QoS");
+        check(std::string(multiplex_must_share()).find("service areas, mbsServInfo") != std::string::npos, "identical mode: the refusal names the whole QoS");
         sic::mode() = sic::Mode::COMBINE;
-        { auto b = base(); b->setMbsFSAId(std::string("00B002")); check(multiplex_signature(a) != multiplex_signature(b), "another FSA id differs"); }
+        { auto b = base(); b->setMbsFSAId(std::string("00B002")); check(multiplex_signature(a) == multiplex_signature(b), "another FSA id is the same multiplex"); }
         { auto b = base(); b->setLocationDependent(true); check(multiplex_signature(a) != multiplex_signature(b), "location dependence differs"); }
-        { auto b = base(); b->setRestrictedFlag(true); check(multiplex_signature(a) != multiplex_signature(b), "restriction differs"); }
+        { auto b = base(); b->setRestrictedFlag(true); check(multiplex_signature(a) == multiplex_signature(b), "restriction is the same multiplex"); }
         { auto b = base(); b->setLocationDependent(false); check(multiplex_signature(a) == multiplex_signature(b), "location dependence false is the same as absent"); }
     }
 

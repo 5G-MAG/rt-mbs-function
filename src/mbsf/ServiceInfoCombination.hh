@@ -42,7 +42,7 @@
  *    precedence over the one of the parent, so no member's priority is lost; a priority that all members give alike stays as it is;
  *  - the MBS Session-AMBR is the sum of the AMBRs that the different members require, as their flows are carried together, and is left out when a member requires none
  *    (then nothing is required of the whole that a member did not ask for);
- *  - the application identifier is the first one given (members of a multiplex have to give the same one, see MultiplexSignature.hh).
+ *  - the application identifier is the first one given (members of a multiplex are not compared on it, see MultiplexSignature.hh).
  * The other choice, mbsf.multiplexedServiceInfo "identical", is that only members with the same MBS Service Information share an MBS Session.
  */
 MBSF_NAMESPACE_START

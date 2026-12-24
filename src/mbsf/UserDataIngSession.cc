@@ -6689,7 +6689,23 @@ static std::shared_ptr<MBSMFMBSSession> populate_mb_smf_mbs_session(
            Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.6. */
         mb_smf_mbs_session->setServiceInfoFor(UserDataIngSession::UserDataIngDistSessId(context_data->ingSessionId, context_data->distSessionInfoKey), mbs_service_info.value());
     }
-    const std::optional<std::string > &mbs_fsa_id = context_data->info->getMbsFSAId();
+    /* The MBS Session of a multiplex has one FSA identifier and one restricted membership flag, which the members that join it do not decide one by one: the sentences of a
+       multiplex name the target service areas only, so the members of the multiplex that exist now give them to the MBS Session together.
+       Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.6. */
+    std::vector<std::shared_ptr<MBSDistributionSessionInfo>> multiplex_members{context_data->info};
+    if (multiplexed(context_data->info)) {
+        std::shared_ptr<UserDataIngSession> members_ing_sess = UserDataIngSession::locate(context_data->ingSessionId);
+        if (members_ing_sess) {
+            const std::string members_signature = multiplex_signature(context_data->info);
+            members_ing_sess->forEachDistributionSessionInfo([&](const std::string &, const std::shared_ptr<UserDataIngSession::ContextData> &other) -> bool {
+                if (other && other != context_data && other->info && multiplexed(other->info) && multiplex_signature(other->info) == members_signature) {
+                    multiplex_members.push_back(other->info);
+                }
+                return true;
+            });
+        }
+    }
+    const std::optional<std::string> mbs_fsa_id = multiplex_shared_fsa_id(multiplex_members);
     if (mbs_fsa_id.has_value()) {
         mb_smf_mbs_session->setFsaId(mbs_fsa_id.value());
 
@@ -6726,7 +6742,7 @@ static std::shared_ptr<MBSMFMBSSession> populate_mb_smf_mbs_session(
 
     /* An omitted restrictedFlag is false, so a Multicast session without it is open to any UE and is given to the MB-SMF as such.
        Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.3. */
-    anyueind::give(*mb_smf_mbs_session, context_data->userServType, context_data->info->getRestrictedFlag());
+    anyueind::give(*mb_smf_mbs_session, context_data->userServType, multiplex_shared_restricted_flag(multiplex_members));
 
     /* An absent nrRedCapUeInfo is given as none, since context_data->info is the whole Distribution Session and an update may have removed it.
        Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.9. */

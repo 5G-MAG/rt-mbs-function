@@ -939,3 +939,11 @@ t_session_announced_exe = executable('test_74efeee59d3d_session_announced_when_e
     dependencies : [libmbsf_dep],
     install : false)
 test('test_74efeee59d3d_session_announced_when_established', t_session_announced_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# What the members of a multiplex are compared on, and the FSA identifier and the restricted membership flag that their MBS Session takes, see the test's own file comment.
+t_a67404ff1a6f_members_differ_exe = executable('test_a67404ff1a6f_multiplex_members_differ',
+    'test_a67404ff1a6f_multiplex_members_differ.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_a67404ff1a6f_multiplex_members_differ', t_a67404ff1a6f_members_differ_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
