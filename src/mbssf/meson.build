@@ -16,6 +16,8 @@ libmbssf_sources = files('''
     Crypto.hh
     KeyStore.cc
     KeyStore.hh
+    Mikey.cc
+    Mikey.hh
     common.hh
 '''.split())
 

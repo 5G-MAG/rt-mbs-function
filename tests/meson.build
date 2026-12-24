@@ -671,3 +671,10 @@ t_3303a6f542ba_msk_and_mtk_exe = executable('test_3303a6f542ba_msk_and_mtk_gener
     install : false)
 test('test_3303a6f542ba_msk_and_mtk_generation', t_3303a6f542ba_msk_and_mtk_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# MBSSF MIKEY messages of the MSK and the MTK, against vectors that tests/data/mikey_known_answers.py builds independently, see the test's own file comment.
+t_12c76a2b22c6_mikey_exe = executable('test_12c76a2b22c6_1d458929b4da_mikey_messages',
+    'test_12c76a2b22c6_1d458929b4da_mikey_messages.cc',
+    dependencies : [libmbssf_dep],
+    install : false)
+test('test_12c76a2b22c6_1d458929b4da_mikey_messages', t_12c76a2b22c6_mikey_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
