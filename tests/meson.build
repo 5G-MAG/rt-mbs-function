@@ -841,3 +841,12 @@ t_status_subscribe_expiry_exe = executable('test_04e4b002ceaf_status_subscribe_e
     dependencies : [libmbsf_dep],
     install : false)
 test('test_04e4b002ceaf_status_subscribe_expiry_time', t_status_subscribe_expiry_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The User-Agent header of the requests that the MBSF makes to the MBSTF at Nmb2, see the test's own file comment.
+t_nmb2_user_agent_exe = executable('test_9ac1a99d79f7_nmb2_user_agent',
+    'test_9ac1a99d79f7_nmb2_user_agent.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_9ac1a99d79f7_nmb2_user_agent', t_nmb2_user_agent_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
