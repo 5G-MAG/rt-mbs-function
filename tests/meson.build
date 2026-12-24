@@ -792,3 +792,11 @@ t_b5cae9f9a40d_admission_exe = executable('test_b5cae9f9a40d_admission_control_a
     dependencies : [libmbsf_dep],
     install : false)
 test('test_b5cae9f9a40d_admission_control_and_request_checks', t_b5cae9f9a40d_admission_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# nfserverheader::value(), the Server header of a response of the Nmbsf APIs, see the test's own file comment.
+t_4769851e02b2_server_header_exe = executable('test_4769851e02b2_nf_server_header',
+    'test_4769851e02b2_nf_server_header.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_4769851e02b2_nf_server_header', t_4769851e02b2_server_header_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

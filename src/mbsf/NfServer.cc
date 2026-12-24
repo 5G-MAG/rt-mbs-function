@@ -39,6 +39,7 @@
 #include "CaseInsensitiveTraits.hh"
 #include "ContentCodingRules.hh"
 #include "NfServer.hh"
+#include "NfServerHeaderRules.hh"
 #include "RedirectRules.hh"
 #include "RequestLimitRules.hh"
 
@@ -582,7 +583,11 @@ static Open5GSSBIResponse new_response(const NfServer::AppMetadata &app,
     }
     server << app.appName() << "/" << app.appVersion();
 
-    ogs_sbi_header_set(response->http.headers, "Server", server.str().c_str());
+    /* The header of an NF is its type and its NF Instance ID, as the configuration asks.
+       Basis: 3GPP TS 29.500 V19.7.1, clause 5.2.2. */
+    std::optional<std::string> nf_instance_id;
+    if (ogs_sbi_self() && ogs_sbi_self()->nf_instance && ogs_sbi_self()->nf_instance->id) nf_instance_id = std::string(ogs_sbi_self()->nf_instance->id);
+    ogs_sbi_header_set(response->http.headers, "Server", nfserverheader::value(nfserverheader::mode(), nf_instance_id, server.str()).c_str());
 
     return Open5GSSBIResponse(response);
 }

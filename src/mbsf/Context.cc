@@ -70,6 +70,7 @@
 #include "openapi/model/MbsSessionId.h"
 
 #include "AdmissionRules.hh"
+#include "NfServerHeaderRules.hh"
 #include "Context.hh"
 #include "UserServiceDiscoveryHttp.hh"
 #include "MbssfService.hh"
@@ -375,6 +376,10 @@ bool Context::parseConfig()
                         throw std::out_of_range("Bad configuration node at mbsf.overloadControl");
                     }
                     parse_overload_control(oc_iter);
+                } else if (mbsf_key == "serverHeader") {
+                    const std::optional<nfserverheader::Mode> header_mode(nfserverheader::parseMode(std::string(mbsf_iter.value())));
+                    if (!header_mode) throw std::out_of_range("Bad configuration value at mbsf.serverHeader, it is nfInstanceId or extended");
+                    nfserverheader::mode(*header_mode);
                 } else if (mbsf_key == "unsupportedQueryParameters") {
                     const std::optional<bool> reject(admission::parseQueryParameterMode(std::string(mbsf_iter.value())));
                     if (!reject) throw std::out_of_range("Bad configuration value at mbsf.unsupportedQueryParameters, it is ignore or reject");
