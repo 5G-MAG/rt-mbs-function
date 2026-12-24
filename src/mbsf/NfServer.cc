@@ -162,6 +162,8 @@ bool NfServer::__sendError(Open5GSSBIStream &stream, int status, const std::opti
         problem_details = OpenAPI_problem_details_parseFromJSON(copy_impl);
         problem->invalid_params = problem_details->invalid_params;
         problem_details->invalid_params = NULL;
+        problem->supported_features = problem_details->supported_features;
+        problem_details->supported_features = NULL;
         OpenAPI_problem_details_free(problem_details);
         cJSON_Delete(copy_impl);
     }

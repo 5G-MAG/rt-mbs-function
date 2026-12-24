@@ -43,7 +43,10 @@ MBSF_NAMESPACE_START
  *  - maxResources: the MBS User Services, Ingest Sessions and Status Subscriptions held together, at which a POST that creates one is answered with 503 NF_CONGESTION;
  *  - maxUserServices, maxIngestSessions, maxStatusSubscriptions: the number held of the kind, at which a POST that creates one is answered with 503 NF_SERVICE_CONGESTION;
  *  - retryAfter: the seconds of the Retry-After header field.
- * mbsf.unsupportedQueryParameters is ignore (the default) or reject, which answers a request that has a query parameter with 400 INVALID_QUERY_PARAM.
+ * A request with a query parameter, which the two APIs do not support, is rejected with 400 INVALID_QUERY_PARAM when its method is not safe (POST, PUT, PATCH, DELETE),
+ * and for a safe method (GET and the like) mbsf.unsupportedQueryParameters says whether it is ignored (the default) or rejected, as the specification lets the producer
+ * choose.
+ *  Basis: 3GPP TS 29.500 V19.7.1, clause 5.2.9.
  */
 namespace admission {
 
@@ -161,7 +164,8 @@ public:
     }
     const Limits &limits() const { return m_limits; }
 
-    /** Whether a request with a query parameter is refused: the Nmbsf APIs define none, so every one is unsupported (mbsf.unsupportedQueryParameters). */
+    /** Whether a request with a query parameter is refused when its method is safe: the Nmbsf APIs define none, so every one is unsupported (mbsf.unsupportedQueryParameters).
+     * A request with a method that is not safe is refused whatever this says, see rejectsQueryParameters(). */
     void rejectUnsupportedQueryParameters(bool reject) { m_rejectQueryParameters = reject; }
     bool rejectUnsupportedQueryParameters() const { return m_rejectQueryParameters; }
 
@@ -226,6 +230,33 @@ inline std::optional<bool> parseQueryParameterMode(const std::string &value)
 {
     if (value == "ignore") return false;
     if (value == "reject") return true;
+    return std::nullopt;
+}
+
+/** Whether the method is a safe one (RFC 9110 clause 9.2.1: GET, HEAD, OPTIONS and TRACE). */
+inline bool safeMethod(const std::string &method)
+{
+    return method == "GET" || method == "HEAD" || method == "OPTIONS" || method == "TRACE";
+}
+
+/** Whether a request with an unsupported query parameter is rejected: always for a method that is not safe, and for a safe method as @p reject_for_safe_methods says,
+ * the producer being free to ignore the parameter then.
+ *  Basis: 3GPP TS 29.500 V19.7.1, clause 5.2.9. */
+inline bool rejectsQueryParameters(const std::string &method, bool reject_for_safe_methods)
+{
+    return !safeMethod(method) || reject_for_safe_methods;
+}
+
+/** The supportedFeatures attribute of the ProblemDetails of the rejection: the features the service supports (a hexadecimal string, TS 29.571 SupportedFeatures), nothing
+ * when it supports none ("if any").
+ *  Basis: 3GPP TS 29.500 V19.7.1, clause 5.2.9. */
+inline std::optional<std::string> listedFeatures(const char *supported_features)
+{
+    if (!supported_features) return std::nullopt;
+    const std::string features(supported_features);
+    for (const char ch : features) {
+        if (ch != '0') return features;
+    }
     return std::nullopt;
 }
 

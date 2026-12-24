@@ -166,7 +166,9 @@ static bool admit_request(Open5GSEvent &event)
         return true;
     }
 
-    if (controller.rejectUnsupportedQueryParameters() && request.ogsSBIRequest()->http.params) {
+    /* An unsupported query parameter is rejected for a method that is not safe, and for a safe one as the configuration says.
+       Basis: 3GPP TS 29.500 V19.7.1, clause 5.2.9. */
+    if (admission::rejectsQueryParameters(method, controller.rejectUnsupportedQueryParameters()) && request.ogsSBIRequest()->http.params) {
         std::vector<std::string> names;
         for (auto hi = ogs_hash_first(request.ogsSBIRequest()->http.params); hi; hi = ogs_hash_next(hi)) {
             names.emplace_back(reinterpret_cast<const char*>(ogs_hash_this_key(hi)));
@@ -177,8 +179,17 @@ static bool admit_request(Open5GSEvent &event)
             std::map<std::string, std::string> invalid_params;
             for (const std::string &name : unsupported) invalid_params.emplace(name, "Unsupported query parameter");
             ogs_error("Unsupported query parameter [%s]", unsupported.front().c_str());
+            /* the features that the service supports, as it announced them to the NRF, are listed with the rejection */
+            std::optional<fiveg_mag_reftools::CJson> problem_json;
+            const ogs_sbi_nf_service_t *nf_service = (ogs_sbi_self() && ogs_sbi_self()->nf_instance)
+                    ? ogs_sbi_nf_service_find_by_name(ogs_sbi_self()->nf_instance, OpenAPI_service_name_FromString(const_cast<char*>(message.serviceName()))) : nullptr;
+            const std::optional<std::string> features(admission::listedFeatures(nf_service ? nf_service->supported_features : nullptr));
+            if (features) {
+                problem_json = fiveg_mag_reftools::CJson::newObject();
+                problem_json->set("supportedFeatures", fiveg_mag_reftools::CJson::newString(*features));
+            }
             ogs_assert(true == NfServer::sendError(stream, ProblemCause::INVALID_QUERY_PARAM, components, message, app, std::nullopt, std::nullopt,
-                                                   "The request has a query parameter, and this API has none", std::nullopt, invalid_params));
+                                                   "The request has a query parameter, and this API has none", problem_json, invalid_params));
             return true;
         }
     }

@@ -40,12 +40,21 @@
  *
  * TS 29.580 V19.6.0 clause 6.1.3.2.3.1: “This method shall support the URI query parameters specified in table 6.1.3.2.3.1-1.”
  *
+ * TS 29.500 V19.7.1 clause 5.2.9: “Unless specified otherwise for an API, a NF Service Producer that receives an HTTP request with one or more unsupported (i.e. not comprehended) query parameters shall:”
+ *
+ * TS 29.500 V19.7.1 clause 5.2.9: “ignore the unsupported query parameters and respond to the request based on the rest of the request (e.g. other supported query parameters); or”
+ *
+ * TS 29.500 V19.7.1 clause 5.2.9: “reject the request with a 400 Bad Request including a ProblemDetails IE with:”
+ *
+ * TS 29.500 V19.7.1 clause 5.2.9: “the supportedFeatures attribute listing the features supported by the NF Service Producer, if any, set as specified for HTTP responses in clause 6.6.2.”
+ *
  * Reading, recorded as an assumption. Table 5.2.7.1-1 of TS 29.500 marks 429 and 503 as M for every method, 411 as M for PATCH, POST and PUT, and 400 as M for every
  * method, and clause 5.2.7.1 reads M as the processing of the status code when it is received in a response. TS 29.580 says the errors shall be supported for a method
  * whose status codes are M, which this reads as supported by the MBSF acting as the server as well, that is to say it can generate them. How full an NF is before it
  * is overloaded is for the NF to say (TS 29.500 clause 6.4.2), so the limits are the operator's, none is set by default, and the rates are counted in windows of a
  * second as the MBSTF does (AdmissionControl.hh). The causes NF_FAILOVER and NF_SERVICE_FAILOVER are not produced, as the MBSF has no failover. The
- * unsupported query parameter is refused only when mbsf.unsupportedQueryParameters is reject, as the default (ignore) is what a consumer that sends one has relied on.
+ * unsupported query parameter is rejected for a method that is not safe, as the specification says, and for a safe method as mbsf.unsupportedQueryParameters says
+ * (ignore by default), as the specification lets the producer choose.
  * The 411 is given when a Content-Length header field is there and its value is not the length of the content; the HTTP/2 library refuses most such requests before the
  * MBSF is called, so this is the check at the MBSF for the ones it hands over. */
 
@@ -101,7 +110,7 @@ int main()
         huge.userServices = huge.ingestSessions = huge.statusSubscriptions = 100000;
         check(!rejected && !none.admitCreation(ad::Creation::USER_SERVICE, huge) && !none.admitCreation(ad::Creation::INGEST_SESSION, huge) &&
               !none.admitCreation(ad::Creation::STATUS_SUBSCRIPTION, huge) && !none.limits().hasCountLimit() && !none.rejectUnsupportedQueryParameters(),
-              "with no limit set, no request is turned away, and a query parameter is not refused");
+              "with no limit set, no request is turned away, and a query parameter of a safe method is not refused");
     }
 
     /* The rate of the requests to the NF instance. */
@@ -212,6 +221,19 @@ int main()
     {
         const std::vector<std::string> names{"filter", "page"};
         check(ad::unsupportedQueryParameters(names) == names && ad::unsupportedQueryParameters({}).empty(), "every query parameter of a request is unsupported, as the tables name none");
+    }
+
+    /* The method decides: a request that is not safe is rejected for an unsupported query parameter, and a safe one as the configuration says. */
+    {
+        check(ad::rejectsQueryParameters("POST", false) && ad::rejectsQueryParameters("PUT", false) && ad::rejectsQueryParameters("PATCH", false) &&
+              ad::rejectsQueryParameters("DELETE", false), "a request with a method that is not safe is rejected for an unsupported query parameter, whatever the configuration says");
+        check(!ad::rejectsQueryParameters("GET", false) && !ad::rejectsQueryParameters("HEAD", false) && !ad::rejectsQueryParameters("OPTIONS", false),
+              "a request with a safe method has it ignored by default");
+        check(ad::rejectsQueryParameters("GET", true) && ad::rejectsQueryParameters("HEAD", true), "and rejected when the configuration says reject");
+        check(ad::safeMethod("GET") && !ad::safeMethod("POST") && !ad::safeMethod("get"), "the safe methods are GET, HEAD, OPTIONS and TRACE");
+        check(ad::listedFeatures("1") && *ad::listedFeatures("1") == "1" && ad::listedFeatures("1F") && *ad::listedFeatures("1F") == "1F",
+              "the rejection lists the features that the service supports");
+        check(!ad::listedFeatures("0") && !ad::listedFeatures("00") && !ad::listedFeatures("") && !ad::listedFeatures(nullptr), "and none when it supports none");
     }
 
     /* The Content-Length. */
