@@ -591,3 +591,11 @@ t_patch_enh_entries_exe = executable('test_patch_enh_entries_need_not_repeat_man
     dependencies : [libmbsf_dep],
     install : false)
 test('test_patch_enh_entries_need_not_repeat_mandatory_attributes', t_patch_enh_entries_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# updateresponse::, the 200 or 204 answer to a PUT or PATCH that succeeded, see the test's own file comment.
+t_update_response_exe = executable('test_562e46dfb98a_b294c1fea13b_1ca53eb7ea98_d193e0d16db6_update_response_204',
+    'test_562e46dfb98a_b294c1fea13b_1ca53eb7ea98_d193e0d16db6_update_response_204.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_562e46dfb98a_b294c1fea13b_1ca53eb7ea98_d193e0d16db6_update_response_204', t_update_response_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

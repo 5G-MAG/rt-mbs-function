@@ -415,6 +415,14 @@ std::shared_ptr<Open5GSSBIResponse> NfServer::populateResponse(std::shared_ptr<O
     return response;
 }
 
+void NfServer::populateUpdateResponse(std::shared_ptr<Open5GSSBIResponse> &response, const std::string &body, const updateresponse::Answer &answer)
+{
+    if (answer.preferenceApplied) {
+        ogs_sbi_header_set(response->ogsSBIResponse()->http.headers, "Preference-Applied", answer.preferenceApplied->c_str());
+    }
+    populateResponse(response, answer.withContent ? body : std::string(), answer.status);
+}
+
 std::map<std::string, std::string> NfServer::makeInvalidParams(const std::string &param, const std::string &reason)
 {
     std::map<std::string, std::string> retval;

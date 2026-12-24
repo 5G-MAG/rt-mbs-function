@@ -59,6 +59,7 @@
 
 // Header include for this class
 #include "UserService.hh"
+#include "UpdateResponseRules.hh"
 #include "UserServiceFeatures.hh"
 #include "RequestLimitRules.hh"
 
@@ -756,14 +757,17 @@ bool UserService::processEvent(Open5GSEvent &event)
                             ogs_debug("Parsed JSON: %s", body.c_str());
                             std::ostringstream location;
                             location << request.uri() << "/" << user_service->userServiceId();
+                            /* The update succeeded, and is answered with the representation or with no content, as configured or asked for. */
+                            const updateresponse::Answer answer(updateresponse::answer(App::self().context()->updateResponseStyle, request.headerValue("Prefer", std::string()),
+                                                                                       response_code, false));
                             std::shared_ptr<Open5GSSBIResponse> response(NfServer::newResponse(std::string(request.uri())/*location.str()*/,
-                                                    body.empty()?nullptr:"application/json",
+                                                    (body.empty() || !answer.withContent)?nullptr:"application/json",
                                                     user_service->generated(),
                                                     user_service->hash().c_str(),
                                                     App::self().context()->cacheControl.MBSUserServiceMaxAge,
                                                     std::nullopt/*nullptr*/, api, app_meta));
                             ogs_assert(response);
-                            NfServer::populateResponse(response, body, response_code);
+                            NfServer::populateUpdateResponse(response, body, answer);
                             ogs_assert(true == Open5GSSBIServer::sendResponse(stream, *response));
                         } catch (const std::out_of_range &e) {
                             std::ostringstream err;
@@ -837,13 +841,15 @@ bool UserService::processEvent(Open5GSEvent &event)
 
                             CJson user_service_json(user_service->json(false));
                             std::string body(user_service_json.serialise());
+                            const updateresponse::Answer answer(updateresponse::answer(App::self().context()->updateResponseStyle, request.headerValue("Prefer", std::string()),
+                                                                                       OGS_SBI_HTTP_STATUS_OK, false));
                             std::shared_ptr<Open5GSSBIResponse> response(NfServer::newResponse(std::string(request.uri()),
-                                                    body.empty()?nullptr:"application/json",
+                                                    (body.empty() || !answer.withContent)?nullptr:"application/json",
                                                     user_service->generated(), user_service->hash().c_str(),
                                                     App::self().context()->cacheControl.MBSUserServiceMaxAge,
                                                     std::nullopt, api, app_meta));
                             ogs_assert(response);
-                            NfServer::populateResponse(response, body, 200);
+                            NfServer::populateUpdateResponse(response, body, answer);
                             ogs_assert(true == Open5GSSBIServer::sendResponse(stream, *response));
                         } catch (const std::out_of_range &e) {
                             std::ostringstream err;

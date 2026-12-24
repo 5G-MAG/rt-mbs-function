@@ -69,6 +69,7 @@
 #include "ObjRepairUriRules.hh"
 #include "AnyUeIndRules.hh"
 #include "PatchEnhRules.hh"
+#include "UpdateResponseRules.hh"
 #include "MBSProblemCause.hh"
 #include "ConditionalRequest.hh"
 #include "NfServer.hh"
@@ -830,14 +831,17 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                             CJson user_data_ing_session_json(user_data_ing_sess->json(false));
                             std::string body(user_data_ing_session_json.serialise());
                             ogs_debug("Generated JSON: %s", body.c_str());
+                            /* The update succeeded, and is answered with the representation or with no content, as configured or asked for. */
+                            const updateresponse::Answer answer(updateresponse::answer(App::self().context()->updateResponseStyle, request.headerValue("Prefer", std::string()),
+                                                                                       response_code, false));
                             std::shared_ptr<Open5GSSBIResponse> response(NfServer::newResponse(std::string(request.uri()),
-                                                    body.empty()?nullptr:"application/json",
+                                                    (body.empty() || !answer.withContent)?nullptr:"application/json",
                                                     user_data_ing_sess->generated(),
                                                     user_data_ing_sess->hash().c_str(),
                                                     App::self().context()->cacheControl.MBSUserServiceMaxAge,
                                                     std::nullopt/*nullptr*/, api, app_meta));
                             ogs_assert(response);
-                            NfServer::populateResponse(response, body, response_code);
+                            NfServer::populateUpdateResponse(response, body, answer);
                             ogs_assert(true == Open5GSSBIServer::sendResponse(stream, *response));
                         } catch (const std::out_of_range &e) {
                             send_invalid_user_data_ing_session_err(e, stream, 3, message, app_meta, api, user_data_ing_session_id);
@@ -1054,14 +1058,16 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                             if (user_data_ing_sess->awaitsUpdateOutcome(request_ctx)) return true;
                             CJson user_data_ing_session_json(user_data_ing_sess->json(false));
                             std::string body(user_data_ing_session_json.serialise());
+                            const updateresponse::Answer answer(updateresponse::answer(App::self().context()->updateResponseStyle, request.headerValue("Prefer", std::string()),
+                                                                                       OGS_SBI_HTTP_STATUS_OK, false));
                             std::shared_ptr<Open5GSSBIResponse> response(NfServer::newResponse(std::string(request.uri()),
-                                                    body.empty()?nullptr:"application/json",
+                                                    (body.empty() || !answer.withContent)?nullptr:"application/json",
                                                     user_data_ing_sess->generated(),
                                                     user_data_ing_sess->hash().c_str(),
                                                     App::self().context()->cacheControl.MBSUserServiceMaxAge,
                                                     std::nullopt, api, app_meta));
                             ogs_assert(response);
-                            NfServer::populateResponse(response, body, OGS_SBI_HTTP_STATUS_OK);
+                            NfServer::populateUpdateResponse(response, body, answer);
                             ogs_assert(true == Open5GSSBIServer::sendResponse(stream, *response));
                         } catch (const std::out_of_range &e) {
                             send_invalid_user_data_ing_session_err(e, stream, 3, message, app_meta, api, user_data_ing_session_id);
@@ -3627,14 +3633,21 @@ bool UserDataIngSession::sendNmbsfMbsUserDataIngestResponse(const std::shared_pt
             ogs_warn("Could not determine this server's own URI; the Location header carries a path "
                      "with no apiRoot");
         }
+        /* An update is answered as the PUT and PATCH handlers answer one, with the representation or with no content, unless what it reports (the Distribution
+           Sessions that failed, the narrowed service area) is in the representation; a create is answered with its representation. */
+        const bool reports = !user_data_ing_sess_json.getObjectItemCaseSensitive("failedDistSessions").isNull() ||
+                             !user_data_ing_sess_json.getObjectItemCaseSensitive("redMbsServAreaInfo").isNull();
+        const updateresponse::Answer answer(is_update ? updateresponse::answer(App::self().context()->updateResponseStyle, request->headerValue("Prefer", std::string()),
+                                                                               OGS_SBI_HTTP_STATUS_OK, reports)
+                                                      : updateresponse::answer(updateresponse::Style::REPRESENTATION, std::string(), OGS_SBI_HTTP_STATUS_CREATED, true));
         std::shared_ptr<Open5GSSBIResponse> response(NfServer::newResponse(location,
-                            body.empty()?nullptr:"application/json",
+                            (body.empty() || !answer.withContent)?nullptr:"application/json",
                             ing_sess->generated(),
                             ing_sess->hash().c_str(),
                             App::self().context()->cacheControl.MBSUserServiceMaxAge,
                             std::nullopt/*nullptr*/, api,  App::self().mbsfAppMetadata()));
         ogs_assert(response);
-        NfServer::populateResponse(response, body, is_update ? OGS_SBI_HTTP_STATUS_OK : OGS_SBI_HTTP_STATUS_CREATED);
+        NfServer::populateUpdateResponse(response, body, answer);
         ogs_assert(true == Open5GSSBIServer::sendResponse(stream, *response));
         ing_sess->m_createAnswered = true;
 
@@ -4676,12 +4689,16 @@ void UserDataIngSession::finishPendingUpdate()
         }
         std::string body(body_json.serialise());
         std::optional<NfServer::InterfaceMetadata> api(g_nmbsf_userdataingsession_api_metadata);
+        /* The update that was waiting for the MB-SMF and the MBSTF is answered as one that did not, unless it reports the Distribution Sessions that failed. */
+        const updateresponse::Answer answer(updateresponse::answer(App::self().context()->updateResponseStyle,
+                                                                   pending.request ? pending.request->headerValue("Prefer", std::string()) : std::string(),
+                                                                   OGS_SBI_HTTP_STATUS_OK, partial));
         std::shared_ptr<Open5GSSBIResponse> response(NfServer::newResponse(
                 pending.request && pending.request->uri() ? std::optional<std::string>(pending.request->uri()) : std::nullopt,
-                "application/json", generated(), hash().c_str(),
+                answer.withContent ? std::optional<std::string>("application/json") : std::nullopt, generated(), hash().c_str(),
                 App::self().context()->cacheControl.MBSUserServiceMaxAge, std::nullopt, api, App::self().mbsfAppMetadata()));
         ogs_assert(response);
-        NfServer::populateResponse(response, body, OGS_SBI_HTTP_STATUS_OK);
+        NfServer::populateUpdateResponse(response, body, answer);
         ogs_assert(true == Open5GSSBIServer::sendResponse(stream, *response));
         return;
     }

@@ -330,6 +330,10 @@ bool Context::parseConfig()
                             throw std::out_of_range("Bad configuration node at mbsf.intendedServiceAreas");
                         }
                     } while (isa_array.type() == YAML_SEQUENCE_NODE);
+                } else if (mbsf_key == "updateResponse") {
+                    const std::optional<updateresponse::Style> style(updateresponse::parseConfiguration(std::string(mbsf_iter.value())));
+                    if (!style) throw std::out_of_range("Bad configuration value at mbsf.updateResponse, it is 200 or 204");
+                    updateResponseStyle = *style;
                 } else if (mbsf_key == "redirects") {
                     Open5GSYamlIter redirect_array(mbsf_iter);
                     do {

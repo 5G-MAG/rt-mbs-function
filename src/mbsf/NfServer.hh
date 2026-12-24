@@ -27,6 +27,7 @@
 #include "common.hh"
 #include "openapi/model/CJson.hh"
 #include "openapi/model/ProblemCause.hh"
+#include "UpdateResponseRules.hh"
 
 MBSF_NAMESPACE_START
 
@@ -193,6 +194,13 @@ public:
      */
     static bool sendRedirect(Open5GSSBIStream &stream, int status, const std::string &location, const std::optional<std::string> &target_nf_id_header,
                              const std::optional<InterfaceMetadata> &interface, const AppMetadata &app);
+
+    /** Fill in the response to an update (PUT or PATCH) that succeeded, as the answer says: the representation with its status code, or no content with 204, and
+     * the Preference-Applied header field when the request's Prefer header field was applied, see UpdateResponseRules.hh.
+     * \param response The response, made with a content type only where @p answer has the content.
+     * \param body     The representation.
+     * \param answer   From updateresponse::answer(). */
+    static void populateUpdateResponse(std::shared_ptr<Open5GSSBIResponse> &response, const std::string &body, const updateresponse::Answer &answer);
 
     static std::map<std::string, std::string> makeInvalidParams(const std::string &param, const std::string &reason);
 
