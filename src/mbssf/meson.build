@@ -10,6 +10,8 @@
 
 openssl_dep = dependency('openssl', required: true)
 threads_dep = dependency('threads', required: true)
+microhttpd_dep = dependency('libmicrohttpd', version: '>=1.0.0', required: true)
+gnutls_dep = dependency('gnutls', version: '>=3.0.0', required: true)
 
 libmbssf_sources = files('''
     Crypto.cc
@@ -20,6 +22,8 @@ libmbssf_sources = files('''
     KeyManagementXml.hh
     KeyStore.cc
     KeyStore.hh
+    HttpServer.cc
+    HttpServer.hh
     Mbssf.cc
     Mbssf.hh
     Mikey.cc
@@ -36,10 +40,10 @@ libmbssf_inc = include_directories('.')
 libmbssf = static_library('mbssf',
     sources : libmbssf_sources,
     include_directories : [libmbssf_inc],
-    dependencies : [openssl_dep, threads_dep],
+    dependencies : [openssl_dep, threads_dep, microhttpd_dep, gnutls_dep],
     install : false)
 
 libmbssf_dep = declare_dependency(
     link_with : libmbssf,
     include_directories : [libmbssf_inc],
-    dependencies : [openssl_dep, threads_dep])
+    dependencies : [openssl_dep, threads_dep, microhttpd_dep, gnutls_dep])

@@ -692,3 +692,9 @@ t_1d458929b4da_mikey_delivery_exe = executable('test_1d458929b4da_mikey_delivery
     install : false)
 test('test_1d458929b4da_mikey_delivery_to_ue', t_1d458929b4da_mikey_delivery_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# MBSSF HTTP server of the MBS-10 reference point: libcurl as the Digest client, the Server header, the order of the response and the deliveries, TLS and the address of the peer, see the test's own file comment.
+t_58b08a7d4262_8f401d02072e_http_exe = executable('test_58b08a7d4262_8f401d02072e_mbs10_http_server',
+    'test_58b08a7d4262_8f401d02072e_mbs10_http_server.cc',
+    dependencies : [libmbssf_dep, dependency('libcurl'), dependency('openssl')],
+    install : false)
+test('test_58b08a7d4262_8f401d02072e_mbs10_http_server', t_58b08a7d4262_8f401d02072e_http_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
