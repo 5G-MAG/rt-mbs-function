@@ -366,6 +366,16 @@ bool Context::parseConfig()
                             throw std::out_of_range("Bad configuration node at mbsf.redirects");
                         }
                     } while (redirect_array.type() == YAML_SEQUENCE_NODE);
+                } else if (mbsf_key == "mbsSessionDnn") {
+                    const std::optional<std::string> dnn(mbssessionnetwork::parseDnn(std::string(mbsf_iter.value())));
+                    if (!dnn) throw std::out_of_range("Bad configuration value at mbsf.mbsSessionDnn, it is a Data Network Name");
+                    mbsSessionDnn = dnn;
+                } else if (mbsf_key == "mbsSessionSnssai") {
+                    Open5GSYamlIter nssai_iter(mbsf_iter);
+                    if (nssai_iter.type() != YAML_MAPPING_NODE) {
+                        throw std::out_of_range("Bad configuration node at mbsf.mbsSessionSnssai, it has sst and optionally sd");
+                    }
+                    parseMbsSessionSnssai(nssai_iter);
                 } else if (mbsf_key == "timeSynchronization") {
                     Open5GSYamlIter ts_iter(mbsf_iter);
                     if (ts_iter.type() != YAML_MAPPING_NODE) {
@@ -778,6 +788,23 @@ void Context::parseRedirects(Open5GSYamlIter &iter) {
     if (nf_service_instance_id && !nf_instance_id) throw std::out_of_range("mbsf.redirects.nfServiceInstanceId needs the nfInstanceId");
     if (nf_instance_id) entry.target = redirect::TargetNf{*nf_instance_id, nf_service_instance_id};
     m_redirects.push_back(entry);
+}
+
+void Context::parseMbsSessionSnssai(Open5GSYamlIter &iter) {
+    std::string sst, sd;
+    while (iter.next()) {
+        const std::string key(iter.key());
+        if (key == "sst") {
+            sst = iter.value();
+        } else if (key == "sd") {
+            sd = iter.value();
+        } else {
+            ogs_warn("Unknown key `mbsf.mbsSessionSnssai.%s` in configuration", key.c_str());
+        }
+    }
+    const std::optional<mbssessionnetwork::Snssai> snssai(mbssessionnetwork::parseSnssai(sst, sd));
+    if (!snssai) throw std::out_of_range("Bad configuration value at mbsf.mbsSessionSnssai, sst is 0 to 255 and sd six hexadecimal digits");
+    mbsSessionSnssai = snssai;
 }
 
 void Context::parseTimeSynchronization(Open5GSYamlIter &iter) {

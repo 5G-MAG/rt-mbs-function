@@ -299,6 +299,25 @@ MBSMFMBSSession &MBSMFMBSSession::setAssociatedSessionIdString(const std::string
     return *this;
 }
 
+MBSMFMBSSession &MBSMFMBSSession::setNetwork(const std::optional<std::string> &dnn, const std::optional<mbssessionnetwork::Snssai> &snssai)
+{
+    m_policyDnn = dnn ? *dnn : std::string();
+    m_policySnssai = snssai ? mbssessionnetwork::snssaiJson(*snssai) : std::string();
+    if (!m_session) return *this;
+
+    if (m_session->dnn) ogs_free(m_session->dnn);
+    m_session->dnn = dnn ? ogs_strdup(dnn->c_str()) : nullptr;
+    if (snssai) {
+        if (!m_session->snssai) m_session->snssai = static_cast<ogs_s_nssai_t*>(ogs_calloc(1, sizeof(*m_session->snssai)));
+        m_session->snssai->sst = snssai->sst;
+        m_session->snssai->sd = snssai->sd ? ogs_s_nssai_sd_from_string(snssai->sd->c_str()) : ogs_uint24_t{OGS_S_NSSAI_NO_SD_VALUE};
+    } else if (m_session->snssai) {
+        ogs_free(m_session->snssai);
+        m_session->snssai = nullptr;
+    }
+    return *this;
+}
+
 MBSMFMBSSession &MBSMFMBSSession::setLocationDependent(bool location_dependent)
 {
     if (m_session) {
@@ -768,7 +787,8 @@ void MBSMFMBSSession::startPolicy()
         if (mnc) ogs_free(mnc);
     }
     m_policySentServInfo = m_policyServInfo;
-    const pcfflow::CreateInput input(pcfglue::createInput(m_policyProvisionedId, allocated, m_policyServInfo, getLocationDependent(), m_policyLookupBinding));
+    const pcfflow::CreateInput input(pcfglue::createInput(m_policyProvisionedId, allocated, m_policyServInfo, getLocationDependent(), m_policyLookupBinding,
+                                                                  m_policyDnn, m_policySnssai));
 
     std::weak_ptr<int> alive(m_alive);
     m_policy->flow().create(input, [this, alive](const pcfflow::CreateResult &result) {

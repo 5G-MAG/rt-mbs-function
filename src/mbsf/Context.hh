@@ -41,6 +41,7 @@
 #include "TimeSyncParameters.hh"
 #include "IntendedServiceAreaRules.hh"
 #include "RedirectRules.hh"
+#include "MbsSessionNetworkRules.hh"
 #include "UpdateResponseRules.hh"
 #include "TmgiAllocationRules.hh"
 #include "RequestedStateRules.hh"
@@ -285,6 +286,13 @@ public:
      * Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.3. */
     bool mbsPolicyAuthorization = false;
 
+    /** The Data Network Name and the S-NSSAI that the MBSF selects for the MBS Sessions it creates at the MB-SMF (mbsf.mbsSessionDnn, mbsf.mbsSessionSnssai). The
+     * Application Provider gives neither at Nmb10, and both are "Selected by MBSF based on MBS Application Provider authorisation"; the authorisation is a matter of
+     * the MBSF's configuration here, one value for all Application Providers. Neither is set by default, and the MB-SMF then selects them.
+     * Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.9. */
+    std::optional<std::string> mbsSessionDnn;
+    std::optional<mbssessionnetwork::Snssai> mbsSessionSnssai;
+
     /** Whether the MBSF tells the MB-SMF that the PCF has to be contacted when it updates the MBS Service Information of an MBS Session and does not interact
      * with the PCF itself (mbsf.mbsContactPcfIndication): false, the default, leaves the MB-SMF to decide, as for a deployment without dynamic PCC.
      * Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.7. */
@@ -349,6 +357,7 @@ private:
     void parseNrParameters(Open5GSYamlIter &iter);
     void parseIntendedServiceAreas(Open5GSYamlIter &iter);
     void parseRedirects(Open5GSYamlIter &iter);
+    void parseMbsSessionSnssai(Open5GSYamlIter &iter);
     void parseTimeSynchronization(Open5GSYamlIter &iter);
     void checkTimeSynchronization() const;
     std::optional<timesync::Endpoint> mbsAsTimeService() const;

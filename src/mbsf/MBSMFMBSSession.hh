@@ -36,6 +36,7 @@
 
 #include "common.hh"
 #include "PcfClient.hh"
+#include "MbsSessionNetworkRules.hh"
 #include "PcfGlueRules.hh"
 #include "UserDataIngSession.hh"
 
@@ -138,6 +139,10 @@ public:
     MBSMFMBSSession &setServiceArea(std::shared_ptr<reftools::mbsf::MbsServiceArea> mbs_service_area);
     MBSMFMBSSession &setFsaId(const std::string &mbs_fsa_id);
     MBSMFMBSSession &setLocationDependent(bool location_dependent);
+    /** The Data Network Name and the S-NSSAI of the MBS Session, which the MBSF selects (mbsf.mbsSessionDnn, mbsf.mbsSessionSnssai). The library sends them in the Create
+     * request only, and the context at the PCF has them where there is one.
+     * Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.9. */
+    MBSMFMBSSession &setNetwork(const std::optional<std::string> &dnn, const std::optional<mbssessionnetwork::Snssai> &snssai);
 
     void deleteSession(bool session_is_over = false);
 
@@ -246,6 +251,8 @@ private:
     // The MBS Application Session Context of this session at the PCF, where the MBSF interacts with the PCF (expectPolicy()).
     std::shared_ptr<PcfClient> m_policy;
     std::string m_policyProvisionedId;
+    std::string m_policyDnn;
+    std::string m_policySnssai;
     bool m_policyLookupBinding = true;
     // Set from expectPolicy() until the context is created, and while it is modified: what is pushed meanwhile waits for it.
     bool m_policyHold = false;

@@ -77,9 +77,12 @@ inline std::string mbsSessionIdText(const std::string &provisioned, const std::o
  * Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.3.
  */
 inline pcfflow::CreateInput createInput(const std::string &provisioned_mbs_session_id, const std::optional<Tmgi> &allocated_tmgi,
-                                        const std::string &mbs_serv_info, bool location_dependent, bool lookup_binding)
+                                        const std::string &mbs_serv_info, bool location_dependent, bool lookup_binding,
+                                        const std::string &dnn = std::string(), const std::string &snssai_json = std::string())
 {
     pcfflow::CreateInput input;
+    input.dnn = dnn;
+    input.snssai = snssai_json;
     input.mbsSessionId = mbsSessionIdText(provisioned_mbs_session_id, allocated_tmgi);
     input.mbsServInfo = mbs_serv_info;
     input.locationDependent = location_dependent;
