@@ -49,7 +49,28 @@ struct Settings {
     bool gba2gAllowed = false;                         //!< 2G GBA is permitted
     std::optional<int> backOffOffsetTime;              //!< seconds
     std::optional<int> backOffRandomTimePeriod;        //!< seconds
+    /** Which of GBA and AKMA the key management server authenticates a UE with: what the configuration of the BSF (gba) and of the AAnF (akma) offers. It is the indication that
+     * the description of the service protection is to include with the user-plane procedure, which no property of the SecurityDescription carries (see authenticationIndication()). */
+    struct Authentication {
+        bool gba = false;
+        bool akma = false;
+    } authentication;
 };
+
+/** The indication of the authentication methods of the user-plane procedure as text: GBA, AKMA, GBA and AKMA, or nothing where neither is offered.
+ *
+ * TS 33.501 clause W.4.2 has the description of the service protection include an indication of whether GBA or AKMA is supported, where the user-plane procedure is indicated.
+ * Neither Table 5.2.10-1 of TS 26.517 (SecurityDescription: mBSSFAddresses, mBSServiceKeyInfo, uICCKeyManagement, 2GGBAallowed, backOffParameters) nor Table 4.5.8-1 of TS 26.502
+ * has an attribute for it, so the MBSF holds it as a parameter of its own and cannot announce it: a spec defect candidate.
+ * Basis: 3GPP TS 33.501 V19.7.0, clause W.4.2.
+ */
+inline std::string authenticationIndication(const Settings &settings)
+{
+    if (settings.authentication.gba && settings.authentication.akma) return "GBA and AKMA";
+    if (settings.authentication.gba) return "GBA";
+    if (settings.authentication.akma) return "AKMA";
+    return std::string();
+}
 
 namespace detail {
 

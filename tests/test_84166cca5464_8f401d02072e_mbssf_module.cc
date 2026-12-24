@@ -24,6 +24,8 @@
  *
  * TS 26.502 V19.6.0 clause 4.5.2: “When the flag is set, the MBSSF chooses between the control plane or user plane security procedure and populates a Service protection description accordingly.”
  *
+ * TS 33.501 V19.7.0 clause W.4.2: “If the support for user-plane procedure is indicated then the description should include also an indication of whether GBA or/and AKMA is supported.”
+ *
  * TS 26.517 V19.3.0 clause 8.2.3.3.6: “The MBSSF shall identify itself to the MBSF Client at reference point MBS 10 using a Server response header field that complies with the general provisions specified in clause 8.2.3.3.1.”
  *
  * TS 26.517 V19.3.0 clause 8.2.3.3.6: “The product identifier token shall be set to the value MBSSF.”
@@ -63,6 +65,7 @@
 
 using fiveg_mag_reftools::CJson;
 namespace mbssfconfig = com::fiveg_mag::ref_tools::mbsf::mbssfconfig;
+namespace securitydesc = com::fiveg_mag::ref_tools::mbsf::securitydesc;
 using com::fiveg_mag::ref_tools::mbsf::DistributionSessionDesc;
 using com::fiveg_mag::ref_tools::mbsf::MbssfService;
 using com::fiveg_mag::ref_tools::mbsf::Open5GSYamlDocument;
@@ -315,6 +318,18 @@ int main(int, char *[])
         mbssfconfig::Settings d;
         const auto plain = load(std::string(kMinimal) + "  akma:\n    aanfUrl: http://aanf.example.org\n");
         CHECK(plain && !mbssfconfig::parse(*plain, d) && d.akma.uaSecurityProtocolId == "0100000001" && d.akma.maxCacheAge == 30 && d.akma.timeout == 5, "the defaults of the akma key");
+    }
+    /* The indication of the authentication methods that the description of the service protection is to include (see the top of this file): the methods that are offered. The
+       SecurityDescription has no property for it, so it is held as a parameter and logged, and not announced. */
+    {
+        mbssfconfig::Settings gba_only, akma_only, both, neither;
+        CHECK(!mbssfconfig::parse(*load(std::string(kMinimal) + "  gba:\n    bsfUrl: https://bsf.example.org\n"), gba_only) && gba_only.description.authentication.gba && !gba_only.description.authentication.akma &&
+                  securitydesc::authenticationIndication(gba_only.description) == "GBA", "with the gba key the indication is GBA");
+        CHECK(!mbssfconfig::parse(*load(std::string(kMinimal) + "  akma:\n    aanfUrl: https://aanf.example.org\n"), akma_only) && !akma_only.description.authentication.gba && akma_only.description.authentication.akma &&
+                  securitydesc::authenticationIndication(akma_only.description) == "AKMA", "with the akma key it is AKMA");
+        CHECK(!mbssfconfig::parse(*load(std::string(kMinimal) + "  gba:\n    bsfUrl: https://bsf.example.org\n  akma:\n    aanfUrl: https://aanf.example.org\n"), both) &&
+                  securitydesc::authenticationIndication(both.description) == "GBA and AKMA", "with both it is GBA and AKMA");
+        CHECK(!mbssfconfig::parse(*load(kMinimal), neither) && securitydesc::authenticationIndication(neither.description).empty(), "with neither there is none");
     }
     CHECK(problemOf(std::string(kMinimal) + "  akma: {}\n").has_value(), "the akma key needs the AAnF");
     CHECK(problemOf(std::string(kMinimal) + "  akma:\n    aanfUrl: aanf.example.org\n").has_value(), "the address of the AAnF is an http or https URL");

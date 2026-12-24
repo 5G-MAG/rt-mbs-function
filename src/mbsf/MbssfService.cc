@@ -166,6 +166,14 @@ void MbssfService::start()
     ogs_info("MBSSF key management server running (HTTP%s port %u, MIKEY port %u)", config.http.tlsKeyPem.empty() ? "" : "S", static_cast<unsigned>(runtime->httpPort()),
              static_cast<unsigned>(runtime->mikeyPort()));
     m_runtime = std::move(runtime);
+    /* The description of the service protection is to say which of GBA and AKMA is supported, and the SecurityDescription has no property for it.
+       Basis: 3GPP TS 33.501 V19.7.0, clause W.4.2. */
+    const std::string indication = securitydesc::authenticationIndication(m_settings->description);
+    if (indication.empty()) {
+        ogs_warn("MBSSF: neither GBA nor AKMA is offered, so no UE can authenticate to the key management server; the SecurityDescription has no property to say so");
+    } else {
+        ogs_info("MBSSF: the user-plane procedure authenticates a UE with %s; the SecurityDescription has no property to announce it", indication.c_str());
+    }
 }
 
 void MbssfService::stop()

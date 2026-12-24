@@ -327,6 +327,10 @@ inline std::optional<std::string> parse(const Node &mbssf, Settings &out)
         if (auto e = text(*a, "caFile", "mbssf.akma", s.akma.caFile)) return e;
     }
 
+    /* The indication of the authentication methods that the description of the service protection is to include with the user-plane procedure: the methods that are offered. */
+    s.description.authentication.gba = s.gba.enabled;
+    s.description.authentication.akma = s.akma.enabled;
+
     /* Which user may register for which user service. */
     if (const Node *users = mbssf.find("users")) {
         if (users->kind == Node::Kind::Map) {
