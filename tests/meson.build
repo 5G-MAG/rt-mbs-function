@@ -955,3 +955,11 @@ t_8643b60e94e0_name_or_description_exe = executable('test_8643b60e94e0_02c052fc5
     dependencies : [libmbsf_dep],
     install : false)
 test('test_8643b60e94e0_02c052fc5d09_name_or_description_only', t_8643b60e94e0_name_or_description_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The term identifiers of the conformance profiles that the MBSF lists are URNs or URLs and writable as an encodedv, see the test's own file comment.
+t_9180cb58f712_term_identifiers_exe = executable('test_9180cb58f712_a13f3bde3451_profile_term_identifiers',
+    'test_9180cb58f712_a13f3bde3451_profile_term_identifiers.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_9180cb58f712_a13f3bde3451_profile_term_identifiers', t_9180cb58f712_term_identifiers_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

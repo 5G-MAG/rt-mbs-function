@@ -306,6 +306,12 @@ public:
      * Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.3. */
     bool pcfBindingLookup = true;
 
+    /** The conformance profiles that every Distribution Session Description of the MBSF lists (mbsf.conformanceProfiles), as term identifiers: URNs or URLs that are
+     * valid encodedv values, see ConformanceProfileRules.hh. Empty by default, and the Distribution Session Descriptions then state none, which makes them conform to the Baseline
+     * profile. The Application Provider cannot give them per Distribution Session: Table 6.2.6.2.3-1 of TS 29.580 has no attribute for the Conformance profiles of Table 4.5.6-1 of TS 26.502.
+     * Basis: 3GPP TS 26.517 V19.3.0, clause 12.2. */
+    std::vector<std::string> conformanceProfiles;
+
     /** What the MBSF does with the mbsDistSessState of the Distribution Sessions in the body of a POST, a PUT or a PATCH (mbsf.requestedDistSessState): accept, the
      * default, takes it as it always did, ignore leaves it out, as the specification gives the attribute to the response only. See RequestedStateRules.hh.
      * Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.3. */

@@ -18,8 +18,14 @@
  * under the License.
  */
 
+#include <algorithm>
+#include <cctype>
+#include <cstring>
 #include <optional>
 #include <string>
+#include <vector>
+
+#include <strings.h>
 
 #include "common.hh"
 
@@ -56,6 +62,255 @@ inline bool conforms(const Profiles &profiles, const std::string &wanted)
         if (profile.has_value() && profile.value() == wanted) return true;
     }
     return false;
+}
+
+/** The term identifiers of conformance profiles (TS 26.517 clause 12.2) as the MBSF accepts and gives them: a URN (RFC 8141) or a URL (RFC 3986), written in the productions of
+ * clause 4.5 of RFC 6381. The productions are the ones of the profiles parameter without its name and without the enclosing double quotes, that is unencodedv (one or more
+ * id-simple, whose characters are the token characters of RFC 2045: a colon, a slash or an equals sign are none) or encodedv (the extended form of RFC 2231: a charset and a
+ * language, both optional, between two apostrophes, then one or more id-encoded, whose characters are the attribute characters or a percent-encoded octet, and whose
+ * dot-separated elements are not empty).
+ *
+ * A URN has colons and a URL has colons and slashes, so neither is an unencodedv as it stands: it is carried in its encodedv form, the identifier with the characters that
+ * are not attribute characters percent-encoded (percentEncode()), as the query parameter of the discovery of User Service Descriptions carries it (TS 26.517 table 9.2.2-2:
+ * with appropriate URL encoding applied). validTermIdentifier() accepts the identifier whose URI is a URN or a URL and whose encoded form is an encodedv.
+ */
+namespace detail {
+
+inline bool isAlpha(unsigned char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); }
+inline bool isDigit(unsigned char c) { return c >= '0' && c <= '9'; }
+inline bool isHex(unsigned char c) { return isDigit(c) || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'); }
+
+/** The tspecials of RFC 2045, which are not token characters and not attribute characters. */
+inline bool isTspecial(unsigned char c)
+{
+    return c != 0 && std::strchr("()<>@,;:\\\"/[]?=", c) != nullptr;
+}
+
+/** A token character of RFC 2045: any US-ASCII character except space, the control characters and the tspecials. */
+inline bool isTokenChar(unsigned char c) { return c > 0x20 && c < 0x7F && !isTspecial(c); }
+
+/** An attribute character of RFC 2231: a token character that is not an asterisk, an apostrophe or a percent sign. */
+inline bool isAttributeChar(unsigned char c) { return isTokenChar(c) && c != '*' && c != '\'' && c != '%'; }
+
+/** A percent-encoded octet of RFC 2231 (ext-octet) at @p at: a percent sign and two hexadecimal digits in digits or capitals. */
+inline bool isExtOctetAt(const std::string &text, std::string::size_type at)
+{
+    auto upper_hex = [](unsigned char c) { return isDigit(c) || (c >= 'A' && c <= 'F'); };
+    return at + 2 < text.size() && text[at] == '%' && upper_hex(text[at + 1]) && upper_hex(text[at + 2]);
+}
+
+/** id-simple: element, which is one or more token characters. */
+inline bool isIdSimple(const std::string &text)
+{
+    if (text.empty()) return false;
+    for (unsigned char c : text) if (!isTokenChar(c)) return false;
+    return true;
+}
+
+/** id-encoded: encoded-elm and then any number of a dot and another encoded-elm, each element one or more attribute characters or percent-encoded octets. */
+inline bool isIdEncoded(const std::string &text)
+{
+    bool element_has_octet = false;
+    for (std::string::size_type i = 0; i < text.size(); i++) {
+        const unsigned char c = text[i];
+        if (c == '.') {
+            if (!element_has_octet) return false;
+            element_has_octet = false;
+        } else if (c == '%') {
+            if (!isExtOctetAt(text, i)) return false;
+            i += 2;
+            element_has_octet = true;
+        } else if (isAttributeChar(c)) {
+            element_has_octet = true;
+        } else {
+            return false;
+        }
+    }
+    return element_has_octet;
+}
+
+inline std::vector<std::string> splitOn(const std::string &text, char separator)
+{
+    std::vector<std::string> parts;
+    std::string::size_type begin = 0;
+    for (;;) {
+        const auto at = text.find(separator, begin);
+        if (at == std::string::npos) { parts.push_back(text.substr(begin)); break; }
+        parts.push_back(text.substr(begin, at - begin));
+        begin = at + 1;
+    }
+    return parts;
+}
+
+/** The number of characters of the pchar of RFC 3986 (and RFC 8141) at @p at (a percent-encoded octet takes three), or none. */
+inline std::optional<std::string::size_type> pcharLength(const std::string &text, std::string::size_type at)
+{
+    if (at >= text.size()) return std::nullopt;
+    const unsigned char c = text[at];
+    if (isAlpha(c) || isDigit(c) || (c != 0 && std::strchr("-._~!$&'()*+,;=:@", c))) return 1;
+    if (c == '%' && at + 2 < text.size() && isHex(text[at + 1]) && isHex(text[at + 2])) return 3;
+    return std::nullopt;
+}
+
+/** Whether @p text is made of pchar and the characters in @p extra only, and is not empty when @p non_empty. */
+inline bool onlyPchar(const std::string &text, const char *extra, bool non_empty)
+{
+    if (non_empty && text.empty()) return false;
+    for (std::string::size_type i = 0; i < text.size();) {
+        if (const auto length = pcharLength(text, i)) { i += *length; continue; }
+        if (text[i] != '\0' && std::strchr(extra, text[i])) { i++; continue; }
+        return false;
+    }
+    return true;
+}
+
+} // namespace detail
+
+/** unencodedv without the enclosing double quotes: one id-simple, or several separated by commas. */
+inline bool unencodedv(const std::string &text)
+{
+    for (const auto &part : detail::splitOn(text, ',')) if (!detail::isIdSimple(part)) return false;
+    return true;
+}
+
+/** encodedv without the enclosing double quotes: an optional charset, an apostrophe, an optional language, an apostrophe, and one id-encoded or several separated by commas. */
+inline bool encodedv(const std::string &text)
+{
+    const auto first = text.find('\'');
+    if (first == std::string::npos) return false;
+    const auto second = text.find('\'', first + 1);
+    if (second == std::string::npos) return false;
+    for (unsigned char c : text.substr(0, first)) if (!detail::isAttributeChar(c)) return false;
+    for (unsigned char c : text.substr(first + 1, second - first - 1)) if (!detail::isAttributeChar(c)) return false;
+    for (const auto &part : detail::splitOn(text.substr(second + 1), ',')) if (!detail::isIdEncoded(part)) return false;
+    return true;
+}
+
+/** The form of an identifier in which an encodedv carries it: the empty charset and language, and the identifier with the characters that are not attribute characters
+ * percent-encoded, each octet as a percent sign and two hexadecimal digits in capitals. */
+inline std::string percentEncode(const std::string &identifier)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    std::string encoded("''");
+    for (unsigned char c : identifier) {
+        if (detail::isAttributeChar(c)) {
+            encoded += static_cast<char>(c);
+        } else {
+            encoded += '%';
+            encoded += hex[c >> 4];
+            encoded += hex[c & 0x0F];
+        }
+    }
+    return encoded;
+}
+
+/** A URN of RFC 8141: urn, a colon, the namespace identifier (two to 32 letters, digits and hyphens, not starting or ending with a hyphen), a colon and the namespace
+ * specific string, then the optional r-component after a question mark and a plus sign, the optional q-component after a question mark and an equals sign, and the optional
+ * f-component after a number sign. The word urn and the namespace identifier are case-insensitive. */
+inline bool isUrn(const std::string &text)
+{
+    if (text.size() < 4 || strncasecmp(text.c_str(), "urn:", 4) != 0) return false;
+    const auto nid_end = text.find(':', 4);
+    if (nid_end == std::string::npos) return false;
+    const std::string nid = text.substr(4, nid_end - 4);
+    if (nid.size() < 2 || nid.size() > 32) return false;
+    for (std::string::size_type i = 0; i < nid.size(); i++) {
+        const unsigned char c = nid[i];
+        const bool alphanumeric = detail::isAlpha(c) || detail::isDigit(c);
+        if (!(alphanumeric || (c == '-' && i != 0 && i + 1 != nid.size()))) return false;
+    }
+    std::string rest = text.substr(nid_end + 1);
+    if (const auto hash = rest.find('#'); hash != std::string::npos) {
+        if (!detail::onlyPchar(rest.substr(hash + 1), "/?", false)) return false;
+        rest.erase(hash);
+    }
+    std::string components;
+    if (const auto question = rest.find('?'); question != std::string::npos) {
+        components = rest.substr(question);
+        rest.erase(question);
+    }
+    /* The namespace specific string starts with a pchar and goes on with pchar and slashes. */
+    if (!detail::onlyPchar(rest, "/", true) || rest[0] == '/') return false;
+    if (components.empty()) return true;
+    /* ?+ r-component, then ?= q-component, each at most once and in that order, each starting with a pchar. */
+    std::string r_component, q_component;
+    bool has_r = false, has_q = false;
+    if (components.compare(0, 2, "?+") == 0) {
+        has_r = true;
+        const auto q = components.find("?=", 2);
+        r_component = components.substr(2, q == std::string::npos ? std::string::npos : q - 2);
+        if (q != std::string::npos) { has_q = true; q_component = components.substr(q + 2); }
+    } else if (components.compare(0, 2, "?=") == 0) {
+        has_q = true;
+        q_component = components.substr(2);
+    } else {
+        return false;
+    }
+    for (const auto &[present, component] : {std::pair<bool, std::string>(has_r, r_component), std::pair<bool, std::string>(has_q, q_component)}) {
+        if (!present) continue;
+        if (!detail::onlyPchar(component, "/?", true) || !detail::pcharLength(component, 0)) return false;
+    }
+    return true;
+}
+
+/** A URI of RFC 3986 with a scheme: the scheme (a letter, then letters, digits, plus signs, hyphens and dots), a colon and the rest, made of the characters that the RFC
+ * allows in a URI (unreserved, reserved, percent-encoded octets) with at most one number sign, and a host after the double slash of an http or https URL. */
+inline bool isUri(const std::string &text)
+{
+    const auto colon = text.find(':');
+    if (colon == std::string::npos || colon == 0 || !detail::isAlpha(text[0])) return false;
+    for (std::string::size_type i = 1; i < colon; i++) {
+        const unsigned char c = text[i];
+        if (!(detail::isAlpha(c) || detail::isDigit(c) || c == '+' || c == '-' || c == '.')) return false;
+    }
+    const std::string rest = text.substr(colon + 1);
+    if (rest.empty()) return false;
+    if (std::count(rest.begin(), rest.end(), '#') > 1) return false;
+    if (!detail::onlyPchar(rest, "/?#[]", false)) return false;
+    std::string scheme = text.substr(0, colon);
+    std::transform(scheme.begin(), scheme.end(), scheme.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if ((scheme == "http" || scheme == "https") && (rest.compare(0, 2, "//") != 0 || rest.size() < 3 || rest[2] == '/' || rest[2] == '?' || rest[2] == '#')) return false;
+    return true;
+}
+
+/** A URL: a URI of RFC 3986 that is not a URN. */
+inline bool isUrl(const std::string &text)
+{
+    return isUri(text) && strncasecmp(text.c_str(), "urn:", 4) != 0;
+}
+
+/** Whether the URL contains a date specifier in the form YYYY-MM (a month from 01 to 12), which it should. */
+inline bool hasDateSpecifier(const std::string &url)
+{
+    for (std::string::size_type i = 0; i + 7 <= url.size(); i++) {
+        if (!detail::isDigit(url[i]) || !detail::isDigit(url[i + 1]) || !detail::isDigit(url[i + 2]) || !detail::isDigit(url[i + 3]) || url[i + 4] != '-' ||
+                !detail::isDigit(url[i + 5]) || !detail::isDigit(url[i + 6])) continue;
+        const int month = (url[i + 5] - '0') * 10 + (url[i + 6] - '0');
+        const bool before_digit = i > 0 && detail::isDigit(url[i - 1]);
+        const bool after_digit = i + 7 < url.size() && detail::isDigit(url[i + 7]);
+        if (month >= 1 && month <= 12 && !before_digit && !after_digit) return true;
+    }
+    return false;
+}
+
+/** Whether @p identifier is a term identifier that a conformance profile may have: a URN (RFC 8141) or a URL (RFC 3986) that is carried as an encodedv (RFC 6381). The
+ * identifiers that the present document defines are URNs and the external ones are URNs or URLs, so the same test serves both.
+ * Basis: 3GPP TS 26.517 V19.3.0, clause 12.2. */
+inline bool validTermIdentifier(const std::string &identifier)
+{
+    if (!isUrn(identifier) && !isUrl(identifier)) return false;
+    return unencodedv(identifier) || encodedv(percentEncode(identifier));
+}
+
+/** The conformance profiles that the MBSF lists for a Distribution Session: those configured that are term identifiers, in the order given and without repeats. */
+inline std::vector<std::string> listed(const std::vector<std::string> &configured)
+{
+    std::vector<std::string> profiles;
+    for (const auto &profile : configured) {
+        if (!validTermIdentifier(profile)) continue;
+        if (std::find(profiles.begin(), profiles.end(), profile) == profiles.end()) profiles.push_back(profile);
+    }
+    return profiles;
 }
 
 } // namespace conformanceprofile

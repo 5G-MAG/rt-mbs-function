@@ -23,10 +23,13 @@
 #include "ogs-sbi.h"
 
 // standard template library includes
+#include <list>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <stdio.h>
 #include <string>
+#include <vector>
 #include <stdlib.h>
 #include <cstdint>
 #include <iostream>
@@ -40,6 +43,7 @@
 #include "Context.hh"
 #include "AvailabilityInfo.hh"
 #include "ApplicationServiceDesc.hh"
+#include "ConformanceProfileRules.hh"
 #include "DistributionSessionInfoSubscription.hh"
 #include "DistributionSessionDesc.hh"
 #include "ObjRepairParameters.hh"
@@ -751,7 +755,13 @@ std::shared_ptr<DistributionSessionDesc> DistributionSessionInfo::populateDistri
 
     std::string session_description_locator = /*user_data_ing_session_id + "/" +*/ distribution_session_info_key + ".sdp";
 
-    std::shared_ptr<DistributionSessionDesc> distribution_session_desc(new DistributionSessionDesc(m_mbsDistributionSessionInfo->getDistrMethod(), session_description_locator, applicationServiceDescriptions(), populateObjRepairParameters(user_data_ing_session_id, distribution_session_info_key), availabilityInfos(broadcast_service)));
+    /* The conformance profiles are the ones the operator lists, because the Application Provider has no attribute to give them; none stands for the Baseline profile.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 12.2. */
+    const std::vector<std::string> profiles = conformanceprofile::listed(App::self().context()->conformanceProfiles);
+    std::optional<std::list<std::string>> conformance_profiles;
+    if (!profiles.empty()) conformance_profiles = std::list<std::string>(profiles.begin(), profiles.end());
+
+    std::shared_ptr<DistributionSessionDesc> distribution_session_desc(new DistributionSessionDesc(m_mbsDistributionSessionInfo->getDistrMethod(), session_description_locator, applicationServiceDescriptions(), populateObjRepairParameters(user_data_ing_session_id, distribution_session_info_key), availabilityInfos(broadcast_service), conformance_profiles));
     /* How the MBS Client keeps its clock for this Distribution Session is what the operator configured, and none is left to SIB9.
        Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.11. */
     distribution_session_desc->setTimeSynchronizationParameters(App::self().context()->timeSynchronizationParameters());
