@@ -114,6 +114,7 @@ libmbsf_dist_sources = files('''
     IngestAddrUpdateRules.hh
     ExpiryRules.hh
     TimeSyncParameters.hh
+    SecurityDescriptionRules.hh
     StatusNotifyContent.hh
     NotificationOutcome.hh
     EventNotificationRules.hh
@@ -269,7 +270,8 @@ libmbsf = static_library('mbsf',
                     uuid_dep,
                     zlib_dep,
                     libhttpxpp_dep,
-                    librtsdp_dep],
+                    librtsdp_dep,
+                    libmbssf_dep],
     install : false)
 
 libmbsf_dep = declare_dependency(
@@ -282,7 +284,8 @@ libmbsf_dep = declare_dependency(
                     uuid_dep,
                     zlib_dep,
                     libhttpxpp_dep,
-                    librtsdp_dep])
+                    librtsdp_dep,
+                    libmbssf_dep])
 libmbsf_whole_dep = declare_dependency(
     link_whole : libmbsf,
     dependencies : [libsbi_dep,
@@ -293,7 +296,8 @@ libmbsf_whole_dep = declare_dependency(
                     uuid_dep,
                     zlib_dep,
                     libhttpxpp_dep,
-                    librtsdp_dep])
+                    librtsdp_dep,
+                    libmbssf_dep])
 
 mbsf_sources = files('''
     App.cc

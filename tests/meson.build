@@ -698,3 +698,11 @@ t_58b08a7d4262_8f401d02072e_http_exe = executable('test_58b08a7d4262_8f401d02072
     dependencies : [libmbssf_dep, dependency('libcurl'), dependency('openssl')],
     install : false)
 test('test_58b08a7d4262_8f401d02072e_mbs10_http_server', t_58b08a7d4262_8f401d02072e_http_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# securitydesc::violation() and securitydesc::model(), the SecurityDescription of a protected Distribution Session, see the test's own file comment.
+t_84166cca5464_security_description_exe = executable('test_84166cca5464_038c663edb59_security_description',
+    'test_84166cca5464_038c663edb59_security_description.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_84166cca5464_038c663edb59_security_description', t_84166cca5464_security_description_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
