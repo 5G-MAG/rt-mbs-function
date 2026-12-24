@@ -840,7 +840,7 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                             const updateresponse::Answer answer(updateresponse::answer(App::self().context()->updateResponseStyle, request.headerValue("Prefer", std::string()),
                                                                                        response_code, false));
                             std::shared_ptr<Open5GSSBIResponse> response(NfServer::newResponse(std::string(request.uri()),
-                                                    (body.empty() || !answer.withContent)?nullptr:"application/json",
+                                                    (body.empty() || !answer.withContent) ? std::optional<std::string>() : std::optional<std::string>("application/json"),
                                                     user_data_ing_sess->generated(),
                                                     user_data_ing_sess->hash().c_str(),
                                                     App::self().context()->cacheControl.MBSUserServiceMaxAge,
@@ -1067,7 +1067,7 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                             const updateresponse::Answer answer(updateresponse::answer(App::self().context()->updateResponseStyle, request.headerValue("Prefer", std::string()),
                                                                                        OGS_SBI_HTTP_STATUS_OK, false));
                             std::shared_ptr<Open5GSSBIResponse> response(NfServer::newResponse(std::string(request.uri()),
-                                                    (body.empty() || !answer.withContent)?nullptr:"application/json",
+                                                    (body.empty() || !answer.withContent) ? std::optional<std::string>() : std::optional<std::string>("application/json"),
                                                     user_data_ing_sess->generated(),
                                                     user_data_ing_sess->hash().c_str(),
                                                     App::self().context()->cacheControl.MBSUserServiceMaxAge,
@@ -3648,7 +3648,7 @@ bool UserDataIngSession::sendNmbsfMbsUserDataIngestResponse(const std::shared_pt
                                                                                OGS_SBI_HTTP_STATUS_OK, reports)
                                                       : updateresponse::answer(updateresponse::Style::REPRESENTATION, std::string(), OGS_SBI_HTTP_STATUS_CREATED, true));
         std::shared_ptr<Open5GSSBIResponse> response(NfServer::newResponse(location,
-                            (body.empty() || !answer.withContent)?nullptr:"application/json",
+                            (body.empty() || !answer.withContent) ? std::optional<std::string>() : std::optional<std::string>("application/json"),
                             ing_sess->generated(),
                             ing_sess->hash().c_str(),
                             App::self().context()->cacheControl.MBSUserServiceMaxAge,

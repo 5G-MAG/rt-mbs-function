@@ -761,7 +761,7 @@ bool UserService::processEvent(Open5GSEvent &event)
                             const updateresponse::Answer answer(updateresponse::answer(App::self().context()->updateResponseStyle, request.headerValue("Prefer", std::string()),
                                                                                        response_code, false));
                             std::shared_ptr<Open5GSSBIResponse> response(NfServer::newResponse(std::string(request.uri())/*location.str()*/,
-                                                    (body.empty() || !answer.withContent)?nullptr:"application/json",
+                                                    (body.empty() || !answer.withContent) ? std::optional<std::string>() : std::optional<std::string>("application/json"),
                                                     user_service->generated(),
                                                     user_service->hash().c_str(),
                                                     App::self().context()->cacheControl.MBSUserServiceMaxAge,
@@ -844,7 +844,7 @@ bool UserService::processEvent(Open5GSEvent &event)
                             const updateresponse::Answer answer(updateresponse::answer(App::self().context()->updateResponseStyle, request.headerValue("Prefer", std::string()),
                                                                                        OGS_SBI_HTTP_STATUS_OK, false));
                             std::shared_ptr<Open5GSSBIResponse> response(NfServer::newResponse(std::string(request.uri()),
-                                                    (body.empty() || !answer.withContent)?nullptr:"application/json",
+                                                    (body.empty() || !answer.withContent) ? std::optional<std::string>() : std::optional<std::string>("application/json"),
                                                     user_service->generated(), user_service->hash().c_str(),
                                                     App::self().context()->cacheControl.MBSUserServiceMaxAge,
                                                     std::nullopt, api, app_meta));
