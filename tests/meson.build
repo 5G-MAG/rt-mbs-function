@@ -664,3 +664,10 @@ t_d7544f68143e_pcf_flow_exe = executable('test_d7544f68143e_91256aca94e1_48e2a95
     dependencies : [libmbsf_dep],
     install : false)
 test('test_d7544f68143e_91256aca94e1_48e2a9537e1f_pcf_flow', t_d7544f68143e_pcf_flow_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+# MBSSF key identifiers and the generation and rotation of the MSK and the MTK, see the test's own file comment.
+t_3303a6f542ba_msk_and_mtk_exe = executable('test_3303a6f542ba_msk_and_mtk_generation',
+    'test_3303a6f542ba_msk_and_mtk_generation.cc',
+    dependencies : [libmbssf_dep],
+    install : false)
+test('test_3303a6f542ba_msk_and_mtk_generation', t_3303a6f542ba_msk_and_mtk_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
