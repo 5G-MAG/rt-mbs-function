@@ -599,3 +599,11 @@ t_update_response_exe = executable('test_562e46dfb98a_b294c1fea13b_1ca53eb7ea98_
     dependencies : [libmbsf_dep],
     install : false)
 test('test_562e46dfb98a_b294c1fea13b_1ca53eb7ea98_d193e0d16db6_update_response_204', t_update_response_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# bundleurl::mbs5Url() and notificationUrls(), the URLs of the USER_SER_AD notification, see the test's own file comment.
+t_user_ser_ad_mbs5_exe = executable('test_bc10a06218b8_user_ser_ad_notification_mbs5_url',
+    'test_bc10a06218b8_user_ser_ad_notification_mbs5_url.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_bc10a06218b8_user_ser_ad_notification_mbs5_url', t_user_ser_ad_mbs5_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

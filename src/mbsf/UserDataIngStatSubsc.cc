@@ -1034,8 +1034,9 @@ bool UserDataIngStatSubsc::processEvent(Open5GSEvent &event)
                         && !stat_subsc->userSerAdReported()) {
                     /* TS 26.517 V19.2.0 clause 8A.2: the URL through which the bundle is exposed at MBS-1 is indicated in the
                        statusAddInfo attribute of the EventNotification "when its statusEvent attribute indicates USER_SER_AD".
-                       That is the MBS-1 path, not the object locator the MBSTF pulls. */
-                    user_data_ing_session.forEachMbs1AnnouncementUrl([&stat_subsc](const std::string &bundle_url){
+                       That is the MBS-1 path, not the object locator the MBSTF pulls. The URL at MBS-5 of a VIA_MBS_5 service is given in the same way, in a
+                       notification of its own, as TS 26.502 V19.6.0 clause 5.2 step 3a has the notification include the URLs of the provisioned modes. */
+                    user_data_ing_session.forEachAnnouncementUrl([&stat_subsc](const std::string &bundle_url){
                         std::shared_ptr<Event> event(new Event());
                         *event = Event::VAL_USER_SER_AD;
                         stat_subsc->setSubscribedEventTime(event, DateTime::clock::now(), bundle_url);

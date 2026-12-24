@@ -490,6 +490,10 @@ public:
     void resetCarouselObject();
     /** The MBS-1 URL of the announcement bundle, when there is one to announce (TS 26.517 V19.2.0 clause 8A.2). */
     void forEachMbs1AnnouncementUrl(std::function<void(const std::string &)> fn) const;
+    /** The URLs of the announcement bundle that the USER_SER_AD notification gives: the MBS-1 URL (option 4a) and the MBS-5 URL of a VIA_MBS_5 service (option 4b),
+     * each when there is one to announce, in that order.
+     *  Basis: 3GPP TS 26.502 V19.6.0, clause 5.2. */
+    void forEachAnnouncementUrl(std::function<void(const std::string &)> fn) const;
     /** Have every status subscription on this session report the User Service Announcement again.
      *
      * Called where the announcement is (re)configured. The state itself lives on each subscription,
@@ -616,6 +620,8 @@ private:
     std::shared_ptr<CarouselObject> m_carouselObject;
     // The MBS-1 URL of the bundle of a PASSED_BACK service, which needs no carousel object. Guarded by m_carouselObjectMutex.
     std::optional<std::string> m_passedBackMbs1Url;
+    // The MBS-5 URL of the announcement of a VIA_MBS_5 service once its bundle is available, which the USER_SER_AD notification gives. Guarded by m_carouselObjectMutex.
+    std::optional<std::string> m_viaMbs5Url;
     bool m_userServiceAnnBundleAvailable;
     bool m_includedInCarouselObjectManifest;
     //std::shared_ptr<ObjManifest> m_carouselObjectManifest;

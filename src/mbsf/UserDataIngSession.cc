@@ -2177,6 +2177,8 @@ void UserDataIngSession::stopAdvertisingAfterSevereError()
     if (!checkIfAllMBSDistributionSessionsEstablishedOrActive()) {
         userServiceAnnouncement(nullptr);
         userServiceAnnouncementUrl(std::nullopt);
+        std::lock_guard<decltype(m_carouselObjectMutex)::element_type> carousel_lock(*m_carouselObjectMutex);
+        m_viaMbs5Url.reset();
     }
 
     /* The bundle served at MBS-5 and put on the announcement channel is rebuilt without the Distribution Session that failed, or withdrawn when no
@@ -3505,16 +3507,8 @@ std::optional<std::string> UserDataIngSession::viaMbs5AnnouncementUrl()
     const std::string authority(App::self().context()->userServAnnServerAuthority());
     const auto &ids = mbsUserService()->serviceIds();
     if (authority.empty() || ids.empty()) return std::nullopt;
-    /* TS 26.517 V18.6.0 clause 9.2.2: {apiRoot}/3gpp-mbs-user-service-discovery/{apiVersion}/ with the sub-resource
-       user-service-descriptions/{externalServiceId} for a single service; the identifier is a URL, so it is escaped */
-    std::string escaped;
     if (!ids.front().has_value()) return std::nullopt;
-    for (unsigned char c : ids.front().value()) {
-        if (std::isalnum(c) || c == '-' || c == '.' || c == '_' || c == '~') escaped += static_cast<char>(c);
-        else escaped += std::format("%{:02X}", static_cast<unsigned>(c));
-    }
-    return std::format("{}://{}/3gpp-mbs-user-service-discovery/v1/user-service-descriptions/{}",
-                       bundleurl::scheme(App::self().context()->userServAnnServerTls()), authority, escaped);
+    return bundleurl::mbs5Url(authority, ids.front().value(), App::self().context()->userServAnnServerTls());
 }
 
 UserDataIngSession &UserDataIngSession::userServiceAnnouncement(const std::shared_ptr<reftools::mbsf::UserServiceDescription> &user_service_description)
@@ -5738,6 +5732,18 @@ void UserDataIngSession::userServiceAnnBundled()
         // and MBS-5 discovery (VIA_MBS_5) does not list it, see UserServiceDiscoveryHandler.
         if (announced_service->isServiceAnnModePassedBackOnly()) return;
     }
+    /* TS 26.502 V19.6.0 clause 5.2 step 3a: the notification may include the URL at MBS-5 (option 4b) as it may the one at MBS-1, so the one of a VIA_MBS_5 service
+       is kept for it and the notification driven. */
+    if (announced_service && announced_service->isServiceAnnModeViaMbs5()) {
+        const std::optional<std::string> mbs5_url(viaMbs5AnnouncementUrl());
+        if (mbs5_url) {
+            {
+                std::lock_guard<decltype(m_carouselObjectMutex)::element_type> lock(*m_carouselObjectMutex);
+                m_viaMbs5Url = *mbs5_url;
+            }
+            pushNotificationsEvent();
+        }
+    }
 
     std::shared_ptr<Open5GSSBINFInstance> nf_instance = nullptr;
 
@@ -5826,6 +5832,19 @@ void UserDataIngSession::forEachMbs1AnnouncementUrl(std::function<void(const std
     }
     const auto url = bundleurl::mbs1UrlFromObjectLocator(m_carouselObject->object()->getLocator());
     if (url) fn(*url);
+}
+
+void UserDataIngSession::forEachAnnouncementUrl(std::function<void(const std::string &)> fn) const
+{
+    std::optional<std::string> mbs1_url;
+    std::optional<std::string> mbs5_url;
+    {
+        std::lock_guard<decltype(m_carouselObjectMutex)::element_type> lock(*m_carouselObjectMutex);
+        if (m_carouselObject) mbs1_url = bundleurl::mbs1UrlFromObjectLocator(m_carouselObject->object()->getLocator());
+        else mbs1_url = m_passedBackMbs1Url;
+        mbs5_url = m_viaMbs5Url;
+    }
+    for (const std::string &url : bundleurl::notificationUrls(mbs1_url, mbs5_url)) fn(url);
 }
 
 void UserDataIngSession::resetUserSerAdReported() const
