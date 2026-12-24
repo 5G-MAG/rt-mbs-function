@@ -63,6 +63,14 @@ inline std::string serviceManagementFailureInfo(const std::optional<fiveg_mag_re
     return info;
 }
 
+/** The additional information of the Distribution Session policy control failure for a PCF that refused the MBS Application Session Context with @p cause. */
+inline std::string policyControlFailureInfo(const std::optional<fiveg_mag_reftools::ProblemCause> &cause)
+{
+    std::string info("The PCF refused the MBS Application Session Context");
+    if (cause) info += ": " + cause->cause();
+    return info;
+}
+
 } // namespace mbssessionstatus
 
 MBSF_NAMESPACE_STOP

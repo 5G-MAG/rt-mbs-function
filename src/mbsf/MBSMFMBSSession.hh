@@ -35,6 +35,8 @@
 #include <any>
 
 #include "common.hh"
+#include "PcfClient.hh"
+#include "PcfGlueRules.hh"
 #include "UserDataIngSession.hh"
 
 namespace reftools::mbsf {
@@ -50,7 +52,7 @@ MBSF_NAMESPACE_START
 
 class Open5GSEvent;
 
-class MBSMFMBSSession {
+class MBSMFMBSSession : public std::enable_shared_from_this<MBSMFMBSSession> {
 public:
     using UserDataIngDistSessId = UserDataIngSession::UserDataIngDistSessId;
 
@@ -73,6 +75,7 @@ public:
         MBSF_LOCAL_EVENT_MBS_SESSION_DELETED,
         MBSF_LOCAL_EVENT_MBS_SESSION_NOTIFY,
         MBSF_LOCAL_EVENT_MBS_SESSION_UPDATE_RESULT,
+        MBSF_LOCAL_EVENT_MBS_SESSION_POLICY_FAILURE,
         MBSF_LOCAL_EVENT_MAX
     };
 
@@ -152,6 +155,24 @@ public:
     /** The result of the allocation, as the library reports it. Public for the test, the library is the one that calls it. */
     static void tmgiAllocationAnswer(mb_smf_sc_tmgi_t *tmgi, int result, const OpenAPI_problem_details_t *problem_details, void *data);
 
+    /** The MBSF interacts with the PCF for this MBS Session (mbsf.mbsPolicyAuthorization): the MBS Application Session Context is created at the PCF before the
+     * MBS Session is created at the MB-SMF, and the MB-SMF is not given the MBS Service Information (setServiceInfo() keeps it for the PCF).
+     *
+     * expectPolicy() is called before the changes of the MBS Session are put together, as expectTmgiFirst() is: what is pushed from then on waits for the
+     * context. startPolicy() is called once they are, and creates the context, once the TMGI is there where it is to be allocated first. The context created,
+     * the MBS Session is created at the MB-SMF, with the Area Session Policy ID of the PCF for a location dependent MBS service. A refusal of the PCF, or no
+     * answer from it, is the result of the creation of the MBS Session, and is the policy control failure of the Distribution Session.
+     * Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.3. */
+    MBSMFMBSSession &expectPolicy(const std::shared_ptr<PcfClient> &client, const std::string &provisioned_mbs_session_id, bool lookup_binding);
+    void startPolicy();
+    /** The MBSF interacts with the PCF for this MBS Session. */
+    bool interactsWithPcf() const { return !!m_policy; }
+    /** What is done with the refusal of the PCF to create the context of the MBS Session that @p ids is a member of. Set by MBSFEventHandler as the Ingest Session
+     * records it; without a handler the refusal is dropped. */
+    using PolicyFailureHandler = void (*)(const UserDataIngDistSessId &ids, const std::optional<fiveg_mag_reftools::ProblemCause> &cause,
+                                          const std::optional<fiveg_mag_reftools::CJson> &problem_detail_json);
+    static void setPolicyFailureHandler(PolicyFailureHandler handler);
+
     /* Whether the MB-SMF is asked to de-allocate the TMGI of the session once it has released it (TmgiRelease.hh); the TMGI the MBSF asked the MB-SMF
        for is told here, as the library does not keep who asked. */
     MBSMFMBSSession &setTmgiRequestedByMbsf(bool requested);
@@ -173,7 +194,7 @@ public:
     /* True when a result for these changes will be reported: a request was sent, or one is queued
        behind the request in flight. */
     bool pushChanges();
-    bool resultPending() const { return m_changesInFlight || m_sendUpdates; };
+    bool resultPending() const { return m_changesInFlight || m_sendUpdates || m_policyHold; };
 
     mb_smf_sc_mbs_session_t *mbsmfMBSSession() const { return m_session; };
     ogs_sockaddr_t *tunnelAddr() const { return m_session?m_session->mb_upf_udp_tunnel:nullptr; };
@@ -201,6 +222,7 @@ private:
     static void processDeliveryStatus(DeliveryStatusSnapshot *snapshot);
     static DeliveryStatusHandler s_deliveryStatusHandler;
     static TmgiAllocatedFirstHandler s_tmgiAllocatedFirstHandler;
+    static PolicyFailureHandler s_policyFailureHandler;
 
     mb_smf_sc_mbs_session_t *m_session;
     mb_smf_sc_mbs_status_subscription_t *m_subscription;
@@ -217,6 +239,33 @@ private:
     bool m_tmgiAllocatedFirst = false;
     std::chrono::steady_clock::time_point m_tmgiRequestedAt;
     void tmgiAllocationFailed(int result, const OpenAPI_problem_details_t *problem_details);
+    // The MBS Application Session Context of this session at the PCF, where the MBSF interacts with the PCF (expectPolicy()).
+    std::shared_ptr<PcfClient> m_policy;
+    std::string m_policyProvisionedId;
+    bool m_policyLookupBinding = true;
+    // Set from expectPolicy() until the context is created, and while it is modified: what is pushed meanwhile waits for it.
+    bool m_policyHold = false;
+    bool m_policyStarted = false;
+    // The MBS Service Information as the Distribution Session has it, and as the PCF has it.
+    std::string m_policyServInfo;
+    std::string m_policySentServInfo;
+    bool m_policyUpdateNeeded = false;
+    // The release of the context before the release of the MBS Session (deleteSession()): the session is kept alive until the PCF has answered.
+    bool m_policyReleasing = false;
+    bool m_policyReleaseIsOver = false;
+    std::shared_ptr<MBSMFMBSSession> m_policyKeepAlive;
+    // The callbacks of the PCF client are given to this token: they are not called for an object that is gone.
+    std::shared_ptr<int> m_alive = std::make_shared<int>(0);
+    void policyCreated(const pcfflow::CreateResult &result);
+    void policyRefused(int status, const std::optional<std::string> &cause);
+    void policyModified(const pcfflow::UpdateResult &result, const std::string &sent);
+    void policyStepDone(bool created);
+    void modifyPolicy();
+    bool releasePolicyFirst(bool session_is_over);
+    void continuePolicyRelease();
+    void finishDelete(bool session_is_over);
+    OpenAPI_problem_details_t *refusalProblemDetails(int status, const std::optional<std::string> &cause) const;
+
     std::atomic<bool> m_changesInFlight;
     std::atomic<bool> m_sendUpdates;
     // Set once deleteSession() has asked the MB-SMF to release this session, so a second call is a

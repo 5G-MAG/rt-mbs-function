@@ -4079,7 +4079,10 @@ bool UserDataIngSession::createMbsSession(const std::shared_ptr<UserDataIngSessi
         } else if (request_tmgi) {
             /* Where the operator has it so, the TMGI is allocated before the MBS Session is created, which then takes it as the identifier it is given.
                Basis: 3GPP TS 26.502 V19.6.0, clause 5.3. */
-            if (tmgiallocation::allocateFirst(App::self().context()->tmgiAllocationMode, session_id_nominated)) {
+            /* Where the MBSF interacts with the PCF, the PCF is given the MBS session identifier, so the TMGI is there before the context is created.
+               Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.3. */
+            if (pcfglue::tmgiBeforeContext(App::self().context()->mbsPolicyAuthorization, true) ||
+                    tmgiallocation::allocateFirst(App::self().context()->tmgiAllocationMode, session_id_nominated)) {
                 mb_smf_mbs_session->expectTmgiFirst();
             } else {
                 mb_smf_mbs_session->setTmgiRequest(true);
@@ -4109,9 +4112,21 @@ bool UserDataIngSession::createMbsSession(const std::shared_ptr<UserDataIngSessi
         } catch (const std::out_of_range &) {
             /* the Ingest Session is not registered (yet): its active periods are not known here, so the MBS Session has no times */
         }
+        /* The NEF/MBSF decides, from its local configuration, whether to interact with the PCF; the context of the MBS Session is made at the PCF before
+           the MBS Session is made at the MB-SMF, which is not given the MBS Service Information.
+           Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.3. */
+        if (App::self().context()->mbsPolicyAuthorization) {
+            std::string provisioned_id;
+            if (context_data->info && context_data->info->getMbsSessionId().has_value() && context_data->info->getMbsSessionId().value()) {
+                provisioned_id = context_data->info->getMbsSessionId().value()->toJSON(true).serialise();
+            }
+            mb_smf_mbs_session->expectPolicy(PcfClient::create(), provisioned_id, App::self().context()->pcfBindingLookup);
+        }
         populate_mb_smf_mbs_session(context_data, mb_smf_mbs_session);
         /* The changes above wait for the TMGI, which is asked for now that they are all in. */
         mb_smf_mbs_session->requestTmgiFirst();
+        /* And for the context at the PCF, which is made now, or when the TMGI is there. */
+        mb_smf_mbs_session->startPolicy();
     }
 
     return true;
@@ -4602,6 +4617,24 @@ void UserDataIngSession::setMBSSessionDeliveryStatus(const UserDataIngDistSessId
 
 void UserDataIngSession::setMBSSessionFailureFlag(const UserDataIngDistSessId &ids, const std::optional<fiveg_mag_reftools::ProblemCause> &cause, const std::optional<CJson> &problem_detail_json)
 {
+    /* The MB-SMF could not give the Distribution Session its MBS Session: the Distribution Session could not be started because the resources were not
+       allocated by the MBS system. Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.2. */
+    recordMbsSessionFailure(ids, cause, problem_detail_json, SubscribedEvents::DIST_SESS_SERV_MNGT_FAILURE,
+                            mbssessionstatus::serviceManagementFailureInfo(cause));
+}
+
+void UserDataIngSession::setMBSSessionPolicyFailure(const UserDataIngDistSessId &ids, const std::optional<fiveg_mag_reftools::ProblemCause> &cause, const std::optional<CJson> &problem_detail_json)
+{
+    /* The PCF refused the MBS Application Session Context, or did not answer: the Distribution Session could not be started because of a policy
+       authorization failure or rejection. Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.2. */
+    recordMbsSessionFailure(ids, cause, problem_detail_json, SubscribedEvents::DIST_SESS_POL_CRTL_FAILURE,
+                            mbssessionstatus::policyControlFailureInfo(cause));
+}
+
+void UserDataIngSession::recordMbsSessionFailure(const UserDataIngDistSessId &ids, const std::optional<fiveg_mag_reftools::ProblemCause> &cause,
+                                                 const std::optional<CJson> &problem_detail_json, SubscribedEvents::EventTypeBitMask failure_event,
+                                                 const std::string &failure_info)
+{
     std::string ids_first(ids.first);
     try {
         // locate() rather than find(), for the reason given in setMBSSessionDeleted() above: find()
@@ -4609,11 +4642,8 @@ void UserDataIngSession::setMBSSessionFailureFlag(const UserDataIngDistSessId &i
         // could never be recorded and would fall through to the catch below.
         std::shared_ptr<UserDataIngSession> ing_sess = locate(ids.first);
         std::shared_ptr<ContextData> context_data = ing_sess->getDistributionSessionInfoData(ids.second);
-        /* The MB-SMF could not give the Distribution Session its MBS Session: the Distribution Session could not be started because the resources were not
-           allocated by the MBS system. Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.2. */
         if (context_data && context_data->distributionSessionInfo) {
-            context_data->distributionSessionInfo->registerEvent(SubscribedEvents::DIST_SESS_SERV_MNGT_FAILURE,
-                                                                 mbssessionstatus::serviceManagementFailureInfo(cause));
+            context_data->distributionSessionInfo->registerEvent(failure_event, failure_info);
         }
         if (context_data->release.establishing()) {
             /* The MB-SMF could not reserve the resources: the Distribution Session returns to INACTIVE and is tried again at the next opportunity, it is

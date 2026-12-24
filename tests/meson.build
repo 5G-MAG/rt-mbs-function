@@ -608,6 +608,23 @@ t_us03_pcf_requests_exe = executable('test_d957f8104333_pcf_requests_and_binding
     install : false)
 test('test_d957f8104333_pcf_requests_and_binding', t_us03_pcf_requests_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# pcfglue::, what the MBSF takes from an MBS Session for its context at the PCF, see the test's own file comment.
+t_us03_pcf_glue_exe = executable('test_f768a276d80a_d7544f68143e_pcf_create_glue',
+    'test_f768a276d80a_d7544f68143e_pcf_create_glue.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_f768a276d80a_d7544f68143e_pcf_create_glue', t_us03_pcf_glue_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# MBSMFMBSSession::expectPolicy(), the MBS Session that waits for its context at the PCF, see the test's own file comment.
+t_us03_pcf_gating_exe = executable('test_f768a276d80a_d7544f68143e_pcf_session_gating',
+    'test_f768a276d80a_d7544f68143e_pcf_session_gating.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_f768a276d80a_d7544f68143e_pcf_session_gating', t_us03_pcf_gating_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
 # patchenh::, the entry of a Distribution Session in a PATCH body where MBSPatchEnh is negotiated, see the test's own file comment.
 t_patch_enh_entries_exe = executable('test_patch_enh_entries_need_not_repeat_mandatory_attributes',
     'test_patch_enh_entries_need_not_repeat_mandatory_attributes.cc',

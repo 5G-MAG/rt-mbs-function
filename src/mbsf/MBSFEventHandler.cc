@@ -108,7 +108,9 @@ void MBSFEventHandler::dispatch(Open5GSFSM &fsm, Open5GSEvent &event)
     static const bool delivery_status_handled = (MBSMFMBSSession::setDeliveryStatusHandler(&UserDataIngSession::setMBSSessionDeliveryStatus), true);
     (void)delivery_status_handled;
     static const bool tmgi_first_handled = (MBSMFMBSSession::setTmgiAllocatedFirstHandler(&UserDataIngSession::tmgiAllocatedBeforeSession), true);
+    static const bool policy_failure_handled = (MBSMFMBSSession::setPolicyFailureHandler(&UserDataIngSession::setMBSSessionPolicyFailure), true);
     (void)tmgi_first_handled;
+    (void)policy_failure_handled;
     if (redirect_request(event)) return;
 
     if (UserService::processEvent(event)) return;

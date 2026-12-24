@@ -279,6 +279,17 @@ public:
      * Basis: 3GPP TS 26.502 V19.6.0, clause 5.3. */
     tmgiallocation::Mode tmgiAllocationMode = tmgiallocation::Mode::WITH_SESSION;
 
+    /** Whether the MBSF interacts with the PCF for the MBS Sessions it creates at the MB-SMF (mbsf.mbsPolicyAuthorization): false, the default, leaves the PCF
+     * to the MB-SMF and gives the MB-SMF the MBS Service Information; true creates, modifies and deletes the MBS Application Session Context at the PCF, and
+     * the MB-SMF is not given the MBS Service Information. The decision is taken from the local configuration and applies to the whole life of an MBS Session.
+     * Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.3. */
+    bool mbsPolicyAuthorization = false;
+
+    /** Whether the MBSF asks the BSF for the PCF that serves a location dependent MBS Session before it creates the context there
+     * (mbsf.pcfBindingLookup): true, the default; false for a deployment with a single PCF, where the BSF is not needed.
+     * Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.3. */
+    bool pcfBindingLookup = true;
+
     /** What the MBSF does with the mbsDistSessState of the Distribution Sessions in the body of a POST, a PUT or a PATCH (mbsf.requestedDistSessState): accept, the
      * default, takes it as it always did, ignore leaves it out, as the specification gives the attribute to the response only. See RequestedStateRules.hh.
      * Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.3. */

@@ -523,6 +523,9 @@ public:
     static void currentDistSessionState(const UserDataIngDistSessId &ids);
 
     static void setMBSSessionFailureFlag(const UserDataIngDistSessId &ids, const std::optional<fiveg_mag_reftools::ProblemCause> &cause = std::nullopt, const std::optional<fiveg_mag_reftools::CJson> &problem_detail_json = std::nullopt);
+    /** The PCF refused the MBS Application Session Context of the MBS Session of the Distribution Session, or did not answer: as setMBSSessionFailureFlag(), with
+     * the policy control failure of the Distribution Session as the event that is registered. */
+    static void setMBSSessionPolicyFailure(const UserDataIngDistSessId &ids, const std::optional<fiveg_mag_reftools::ProblemCause> &cause = std::nullopt, const std::optional<fiveg_mag_reftools::CJson> &problem_detail_json = std::nullopt);
     /* The MB-SMF's answer to an update of an existing MBS Session: no cause for success, otherwise the
        cause and detail its refusal is reported with. */
     static void setMBSSessionUpdateResult(const UserDataIngDistSessId &ids, const std::optional<fiveg_mag_reftools::ProblemCause> &cause, const std::optional<fiveg_mag_reftools::CJson> &problem_detail_json);
@@ -586,6 +589,9 @@ public:
     static void clearRegistries() { std::lock_guard<std::recursive_mutex> lock(s_registry_mutex); s_xactRegistry.clear(); s_asideXacts.clear(); s_distSessionIdRegistry.clear(); };
 
 private:
+    static void recordMbsSessionFailure(const UserDataIngDistSessId &ids, const std::optional<fiveg_mag_reftools::ProblemCause> &cause,
+                                        const std::optional<fiveg_mag_reftools::CJson> &problem_detail_json,
+                                        SubscribedEvents::EventTypeBitMask failure_event, const std::string &failure_info);
     void updateContexts(ogs_pool_id_t stream_id, const std::shared_ptr<Open5GSSBIRequest> &request);
     void _changeDistSessionState();
     void stopAdvertisingAfterSevereError();

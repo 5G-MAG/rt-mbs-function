@@ -134,6 +134,14 @@ void MBSMFMBSSession::deleteSession(bool session_is_over)
        flight, and its completion callback then ran against memory the first had already released, which
        ended the process: "ogs_talloc_size: Expectation `ptr' failed". */
     if (m_deleteRequested.exchange(true)) return;
+    /* The MBS Application Session Context is deleted at the PCF before the MBS Session is released at the MB-SMF.
+       Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.5. */
+    if (releasePolicyFirst(session_is_over)) return;
+    finishDelete(session_is_over);
+}
+
+void MBSMFMBSSession::finishDelete(bool session_is_over)
+{
     if (m_session) {
         ogs_debug("MBSMFMBSSession::deleteSession: this=%p, m_session=%p", this, m_session);
         /* The release of an MBS Session that the MB-SMF has is what de-allocates the TMGI the MBSF allocated for it. Where the MB-SMF never had it, nothing but
@@ -219,6 +227,14 @@ MBSMFMBSSession &MBSMFMBSSession::setSubscription(mb_smf_sc_mbs_status_subscript
 
 MBSMFMBSSession &MBSMFMBSSession::setServiceInfo(std::shared_ptr< MbsServiceInfo > mbs_service_info)
 {
+    if (m_policy) {
+        /* The PCF has the MBS Service Information, so the MB-SMF is not given it.
+           Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.3. */
+        m_policyServInfo = mbs_service_info ? mbs_service_info->toJSON(true).serialise() : std::string();
+        m_policyUpdateNeeded = m_policy->flow().established() &&
+                               pcfrules::updateGoesToPcf(true, m_policyServInfo != m_policySentServInfo);
+        return *this;
+    }
     if (m_session) {
         ServiceInfo service_info(mbs_service_info);
         m_session->mbs_service_info = service_info.populateServiceInfo();
@@ -379,6 +395,14 @@ bool MBSMFMBSSession::processEvent(Open5GSEvent &MBSMFEvent)
                     }
                 }
                 break;
+            case MBSF_LOCAL_EVENT_MBS_SESSION_POLICY_FAILURE:
+                {
+                    ids = reinterpret_cast<UserDataIngDistSessId*>(event->sbi.data);
+                    /* What the PCF refused is reported as the MB-SMF's refusal is: a cause that the table knows, or the generic one with the detail. */
+                    const auto refusal = mbsmfRefusal(mbsf_event->result, mbsf_event->problem_details);
+                    if (s_policyFailureHandler) s_policyFailureHandler(*ids, refusal.first, refusal.second);
+                }
+                break;
             case MBSF_LOCAL_EVENT_MBS_SESSION_DELETED:
                 ids = reinterpret_cast<UserDataIngDistSessId*>(event->sbi.data);
                 UserDataIngSession::setMBSSessionDeleted(*ids);
@@ -435,6 +459,8 @@ const char *MBSMFMBSSession::mbsfLocalGetName(LocalEvent *mbsf_event)
         return "MBSF_LOCAL_EVENT_MBS_SESSION_UPDATE_RESULT";
     case MBSF_LOCAL_EVENT_MBS_SESSION_DELETED:
         return "MBSF_LOCAL_EVENT_MBS_SESSION_DELETED";
+    case MBSF_LOCAL_EVENT_MBS_SESSION_POLICY_FAILURE:
+        return "MBSF_LOCAL_EVENT_MBS_SESSION_POLICY_FAILURE";
     default:
         break;
     }
@@ -460,9 +486,15 @@ MBSMFMBSSession &MBSMFMBSSession::setTunnelRequest(bool request_udp_tunnel)
 
 bool MBSMFMBSSession::pushChanges()
 {
-    if (m_changesInFlight) {
+    if (m_changesInFlight || m_policyHold) {
         m_sendUpdates = true;
         ogs_debug("Delaying pushing changes to MB-SMF");
+        return true;
+    }
+    if (m_policyUpdateNeeded && m_policy && m_policy->flow().established() && !m_deleteRequested) {
+        /* The PCF is asked first, and what it answers goes to the MB-SMF with the other changes.
+           Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.7. */
+        modifyPolicy();
         return true;
     }
     if (mb_smf_sc_mbs_session_push_changes(m_session)) {
@@ -542,6 +574,13 @@ MBSMFMBSSession::DeliveryStatusHandler MBSMFMBSSession::s_deliveryStatusHandler 
 void MBSMFMBSSession::setDeliveryStatusHandler(DeliveryStatusHandler handler)
 {
     s_deliveryStatusHandler = handler;
+}
+
+MBSMFMBSSession::PolicyFailureHandler MBSMFMBSSession::s_policyFailureHandler = nullptr;
+
+void MBSMFMBSSession::setPolicyFailureHandler(PolicyFailureHandler handler)
+{
+    s_policyFailureHandler = handler;
 }
 
 MBSMFMBSSession::TmgiAllocatedFirstHandler MBSMFMBSSession::s_tmgiAllocatedFirstHandler = nullptr;
@@ -695,9 +734,196 @@ void MBSMFMBSSession::checkTmgiAllocation()
     }
 }
 
+MBSMFMBSSession &MBSMFMBSSession::expectPolicy(const std::shared_ptr<PcfClient> &client, const std::string &provisioned_mbs_session_id,
+                                              bool lookup_binding)
+{
+    /* What is pushed meanwhile is queued by pushChanges(), as it is behind a request in flight. */
+    m_policy = client;
+    m_policyProvisionedId = provisioned_mbs_session_id;
+    m_policyLookupBinding = lookup_binding;
+    m_policyHold = true;
+    m_policyStarted = false;
+    return *this;
+}
+
+void MBSMFMBSSession::startPolicy()
+{
+    /* Where the TMGI is allocated first, the answer starts the context. */
+    if (!m_policy || m_policyStarted || m_tmgiAllocationPending || m_deleteRequested) return;
+    m_policyStarted = true;
+
+    std::optional<pcfglue::Tmgi> allocated;
+    if (m_afSuppliedTmgi && m_afSuppliedTmgi->mbs_service_id) {
+        char *mcc = ogs_plmn_id_mcc_string(&m_afSuppliedTmgi->plmn);
+        char *mnc = ogs_plmn_id_mnc_string(&m_afSuppliedTmgi->plmn);
+        allocated = pcfglue::Tmgi{m_afSuppliedTmgi->mbs_service_id, mcc ? mcc : "", mnc ? mnc : ""};
+        if (mcc) ogs_free(mcc);
+        if (mnc) ogs_free(mnc);
+    }
+    m_policySentServInfo = m_policyServInfo;
+    const pcfflow::CreateInput input(pcfglue::createInput(m_policyProvisionedId, allocated, m_policyServInfo, getLocationDependent(), m_policyLookupBinding));
+
+    std::weak_ptr<int> alive(m_alive);
+    m_policy->flow().create(input, [this, alive](const pcfflow::CreateResult &result) {
+        if (alive.expired()) return;
+        policyCreated(result);
+    });
+}
+
+OpenAPI_problem_details_t *MBSMFMBSSession::refusalProblemDetails(int status, const std::optional<std::string> &cause) const
+{
+    const std::optional<std::string> details(pcfglue::refusalDetails(status, cause));
+    if (!details) return nullptr;
+    cJSON *json = cJSON_Parse(details->c_str());
+    OpenAPI_problem_details_t *problem = json ? OpenAPI_problem_details_parseFromJSON(json) : nullptr;
+    if (json) cJSON_Delete(json);
+    return problem;
+}
+
+void MBSMFMBSSession::policyCreated(const pcfflow::CreateResult &result)
+{
+    if (m_policyReleasing) {
+        /* The session was dropped while the context was being created: the context goes with it. */
+        m_policyHold = false;
+        continuePolicyRelease();
+        return;
+    }
+    if (m_deleteRequested) {
+        m_policyHold = false;
+        if (result.ok) m_policy->flow().release([](bool) {});
+        return;
+    }
+    if (!result.ok) {
+        policyRefused(result.status, result.cause);
+        return;
+    }
+    /* A location dependent MBS service has the MB-SMF given the Area Session Policy ID that the PCF assigned; the MB-SMF uses its own Area Session ID
+       where the PCF assigned none.
+       Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.3. */
+    const std::optional<uint16_t> area_policy(pcfglue::areaSessionPolicyForMbsmf(getLocationDependent(), result.areaSessionPolicyId));
+    if (m_session && area_policy) {
+        if (!m_session->area_session_policy_id) m_session->area_session_policy_id = static_cast<uint16_t*>(ogs_calloc(1, sizeof(uint16_t)));
+        *m_session->area_session_policy_id = *area_policy;
+    }
+    /* An update that came while the context was being made is the first modification of it. */
+    m_policyUpdateNeeded = pcfrules::updateGoesToPcf(true, m_policyServInfo != m_policySentServInfo);
+    policyStepDone(true);
+}
+
+void MBSMFMBSSession::policyRefused(int status, const std::optional<std::string> &cause)
+{
+    m_policyHold = false;
+    m_sendUpdates = false;
+    ogs_error("The PCF refused the MBS Application Session Context (status %d, cause %s)", status, cause ? cause->c_str() : "none");
+    OpenAPI_problem_details_t *problem = refusalProblemDetails(status, cause);
+    /* The MBS Session cannot be created without the context, and what the Distribution Session is told is the result of its creation. */
+    m_members.setCreateResult(OGS_ERROR);
+    sendToMembers(MBSF_LOCAL_EVENT_MBS_SESSION_POLICY_FAILURE, m_session, OGS_ERROR, problem);
+    if (problem) OpenAPI_problem_details_free(problem);
+}
+
+void MBSMFMBSSession::policyStepDone(bool created)
+{
+    m_policyHold = false;
+    if (!m_sendUpdates) return;
+    m_sendUpdates = false;
+    /* What waited for the context goes to the MB-SMF now. A push that needs no request is the result of its changes, as it is for the other answers. */
+    if (!pushChanges()) {
+        if (created) {
+            tmgiAllocationFailed(OGS_ERROR, nullptr);
+        } else {
+            sendToMembers(MBSF_LOCAL_EVENT_MBS_SESSION_UPDATE_RESULT, m_session, OGS_OK, nullptr);
+        }
+    }
+}
+
+void MBSMFMBSSession::modifyPolicy()
+{
+    m_policyUpdateNeeded = false;
+    m_policyHold = true;
+    /* The changes that go to the MB-SMF follow the answer of the PCF. */
+    m_sendUpdates = true;
+    const std::string sent(m_policyServInfo);
+    std::weak_ptr<int> alive(m_alive);
+    m_policy->flow().update(sent, [this, alive, sent](const pcfflow::UpdateResult &result) {
+        if (alive.expired()) return;
+        policyModified(result, sent);
+    });
+}
+
+void MBSMFMBSSession::policyModified(const pcfflow::UpdateResult &result, const std::string &sent)
+{
+    if (m_policyReleasing) {
+        m_policyHold = false;
+        continuePolicyRelease();
+        return;
+    }
+    if (!result.ok) {
+        /* The update is refused with what the PCF refused it for. */
+        m_policyHold = false;
+        m_sendUpdates = false;
+        ogs_error("The PCF refused the update of the MBS Application Session Context (status %d, cause %s)", result.status,
+                  result.cause ? result.cause->c_str() : "none");
+        OpenAPI_problem_details_t *problem = refusalProblemDetails(result.status, result.cause);
+        sendToMembers(MBSF_LOCAL_EVENT_MBS_SESSION_UPDATE_RESULT, m_session, OGS_ERROR, problem);
+        if (problem) OpenAPI_problem_details_free(problem);
+        return;
+    }
+    m_policySentServInfo = sent;
+    /* The MB-SMF is told to contact the PCF when the PCF says that its policy has changed.
+       Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.7. */
+    if (m_session) m_session->contact_pcf_ind = result.contactPcfInd;
+    policyStepDone(false);
+}
+
+bool MBSMFMBSSession::releasePolicyFirst(bool session_is_over)
+{
+    if (!m_policy) return false;
+    const bool busy = m_policyHold || m_policy->flow().busy();
+    if (!busy && !m_policy->flow().established()) return false;
+
+    std::shared_ptr<MBSMFMBSSession> self(weak_from_this().lock());
+    if (!self) {
+        /* There is no owner to wait for the answer (the object is going away): the context is released and the MB-SMF is asked at once. */
+        if (busy) {
+            ogs_warn("The MBS Session is released while its context at the PCF is being made, the context is left to the PCF");
+        } else {
+            m_policy->flow().release([](bool) {});
+        }
+        return false;
+    }
+    m_policyReleasing = true;
+    m_policyReleaseIsOver = session_is_over;
+    m_policyKeepAlive = self;
+    if (!busy) continuePolicyRelease();
+    return true;
+}
+
+void MBSMFMBSSession::continuePolicyRelease()
+{
+    if (!m_policy->flow().established()) {
+        /* Nothing was created, or it is gone: the MB-SMF is asked now. */
+        const bool over = m_policyReleaseIsOver;
+        m_policyReleasing = false;
+        std::shared_ptr<MBSMFMBSSession> keep(std::move(m_policyKeepAlive));
+        finishDelete(over);
+        return;
+    }
+    std::weak_ptr<int> alive(m_alive);
+    m_policy->flow().release([this, alive](bool deleted) {
+        if (alive.expired()) return;
+        if (!deleted) ogs_warn("The PCF did not confirm the deletion of the MBS Application Session Context");
+        const bool over = m_policyReleaseIsOver;
+        m_policyReleasing = false;
+        std::shared_ptr<MBSMFMBSSession> keep(std::move(m_policyKeepAlive));
+        finishDelete(over);
+    });
+}
+
 void MBSMFMBSSession::tmgiAllocationFailed(int result, const OpenAPI_problem_details_t *problem_details)
 {
     m_changesInFlight = false;
+    m_policyHold = false;
     m_sendUpdates = false;
     /* The MBS Session cannot be created without the TMGI, and what the Distribution Session is told is the result of its creation. */
     m_members.setCreateResult(result);
@@ -740,6 +966,8 @@ void MBSMFMBSSession::tmgiAllocationAnswer(mb_smf_sc_tmgi_t *tmgi, int result, c
         session->m_sendUpdates = false;
         if (!session->pushChanges()) session->tmgiAllocationFailed(OGS_ERROR, nullptr);
     }
+    /* The context at the PCF is made for the MBS Session identified by the TMGI, which is there now. */
+    session->startPolicy();
 }
 
 MBSMFMBSSession &MBSMFMBSSession::setTmgi(std::shared_ptr<Tmgi> tmgi)
