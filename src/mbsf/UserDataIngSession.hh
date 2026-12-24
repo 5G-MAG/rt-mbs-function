@@ -288,6 +288,8 @@ public:
     void processDistributionSessionInfo(ogs_pool_id_t stream_id, const std::shared_ptr<Open5GSSBIRequest> &request);
     void handleUserDataIngSessionUpdate(ogs_pool_id_t stream_id, const std::shared_ptr<Open5GSSBIRequest> &request);
     void updateMbstfRemovedDistSession();
+    /** Whether the Distribution Session of @p context_data, marked for deletion or not as @p marked says, is deactivated before it is removed. */
+    bool needsDeactivationBeforeRemoval(const std::shared_ptr<ContextData> &context_data, bool marked);
     const std::shared_ptr<ServiceScheduleDesc> &findServiceScheduleDesc(const std::string &id) const;
     void addToDistributionSessionInfos(const std::string &key, const std::shared_ptr<ContextData> &context);
     std::shared_ptr< UserDataIngSession::ContextData > getDistributionSessionInfoData(const std::string &key) const;
@@ -305,6 +307,17 @@ public:
      *         to tear down, so a caller waiting for completion would wait for ever.
      */
     std::size_t sendMbstfDelRequests(const std::optional<std::string>& key = std::nullopt);
+
+    /** Whether a Distribution Session of this Ingest Session is ACTIVE and has to be deactivated before it is released, because the Application Provider destroys
+     * the Ingest Session or the Distribution Session earlier than the provisioned end date-time, see expiry::deactivatesBeforeRemoval(). */
+    bool needsDeactivationBeforeRemoval();
+
+    /** As sendMbstfDelRequests() for the whole Ingest Session, except that the Distribution Sessions that need it are deactivated first (steps 4a and 4b of the
+     * life-cycle), and released at the MBSTF and at the MB-SMF (steps 4c and 4d) once the MBSTF has answered; call requestRemoval() or queue the response of the
+     * DELETE before, as the teardown is what ends the release.
+     *
+     * \return how many Distribution Sessions will report that they are removed. Zero means there was nothing left registered to tear down. */
+    std::size_t sendMbstfDelRequestsAfterDeactivation();
 
     /** Mark the whole Ingest Session as being removed on behalf of its parent MBS User Service. */
     void requestRemoval() { m_removalRequested = true; }

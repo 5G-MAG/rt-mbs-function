@@ -1101,7 +1101,12 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                                    life of the process. That is the state a session is left in once
                                    an update has rebuilt its Distribution Session, the old registry
                                    entry having gone with the teardown. Answer now instead. */
-                                if (user_data_ing_sess->sendMbstfDelRequests() == 0) {
+                                /* An ACTIVE Distribution Session is deactivated before it is released; the removal is requested so that its release is the
+                                   teardown of this Ingest Session.
+                                   Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+                                const bool deactivation_first = user_data_ing_sess->needsDeactivationBeforeRemoval();
+                                if (deactivation_first) user_data_ing_sess->requestRemoval();
+                                if ((deactivation_first ? user_data_ing_sess->sendMbstfDelRequestsAfterDeactivation() : user_data_ing_sess->sendMbstfDelRequests()) == 0) {
                                     App::self().context()->deleteUserDataIngSession(user_data_ing_session_id);
                                     std::shared_ptr<Open5GSSBIResponse> nothing_to_delete(
                                             NfServer::newResponse(std::nullopt, std::nullopt, std::nullopt,
@@ -4408,6 +4413,49 @@ std::size_t UserDataIngSession::sendMbstfDelRequests(const std::optional<std::st
     return issued;
 }
 
+bool UserDataIngSession::needsDeactivationBeforeRemoval(const std::shared_ptr<ContextData> &context_data, bool marked)
+{
+    if (!context_data || !context_data->info || context_data->markForDeletion != marked) return false;
+    return expiry::deactivatesBeforeRemoval(state_value(context_data->info->getMbsDistSessState()) == DistSessionState::VAL_ACTIVE,
+                                            !context_data->release.active(),
+                                            !context_data->mbstfDistSessionId.empty() && !isUserServiceAnnouncementChannel(context_data->distSessionInfoKey));
+}
+
+bool UserDataIngSession::needsDeactivationBeforeRemoval()
+{
+    std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+    for (const auto &[key, context_data] : m_distributionSessionInfos) {
+        if (needsDeactivationBeforeRemoval(context_data, false)) return true;
+    }
+    return false;
+}
+
+std::size_t UserDataIngSession::sendMbstfDelRequestsAfterDeactivation()
+{
+    std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+
+    /* The Application Provider destroys the Ingest Session: an ACTIVE Distribution Session transitions to DEACTIVATING and the announcement is withdrawn, the
+       MB-SMF is told it is not active, and the MBSTF is deactivated (steps 4a and 4b); its release at the MBSTF and at the MB-SMF (steps 4c and 4d) follows when
+       the MBSTF has answered, and is the usual teardown, as the removal has been requested.
+       Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+    std::set<std::string> deactivated;
+    for (const auto &[key, context_data] : m_distributionSessionInfos) {
+        if (!needsDeactivationBeforeRemoval(context_data, false)) continue;
+        deactivateOnSevereError(context_data);
+        if (context_data->release.releasing()) deactivated.insert(context_data->mbstfDistSessionId);
+    }
+
+    /* The others are deleted at the MBSTF now, as they were. */
+    std::size_t expected = deactivated.size();
+    std::lock_guard<decltype(s_registry_mutex)> registry_lock(s_registry_mutex);
+    for (auto &[dist_sess_id, user_ing_sess_id_ptr] : s_distSessionIdRegistry) {
+        if (user_ing_sess_id_ptr->first != m_UserDataIngSessionId || deactivated.count(dist_sess_id)) continue;
+        sendLocalEvent(MBSF_LOCAL_SEND_MBSTF_DELETE_SESSION, new SessionIdContainer(dist_sess_id, user_ing_sess_id_ptr));
+        expected++;
+    }
+    return expected;
+}
+
 void UserDataIngSession::requestDistSessionState(const std::shared_ptr<reftools::mbsf::DistSessionState> &state)
 {
     if (!state || m_stateRequestPending.exchange(true)) return;
@@ -4447,6 +4495,13 @@ void UserDataIngSession::updateMbstfRemovedDistSession()
         }
         for (const auto &key : removed) removeDistributionSessionInfo(key);
         if (!removed.empty()) configureUserServiceAnnouncementBundler();
+
+        /* A Distribution Session that is ACTIVE when the Application Provider removes it is deactivated first (steps 4a and 4b), and is released at the MBSTF
+           and at the MB-SMF (steps 4c and 4d) when the MBSTF has answered, so the delete below leaves it to that.
+           Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+        for (const auto &[key, context_data] : m_distributionSessionInfos) {
+            if (needsDeactivationBeforeRemoval(context_data, true)) deactivateOnSevereError(context_data);
+        }
     }
 
     std::lock_guard<decltype(s_registry_mutex)> lock(s_registry_mutex);
@@ -4455,7 +4510,7 @@ void UserDataIngSession::updateMbstfRemovedDistSession()
         if (user_ing_sess_id_ptr->first == m_UserDataIngSessionId)
         {
             std::shared_ptr<ContextData> context_data = getDistributionSessionInfoData(user_ing_sess_id_ptr->second);
-            if (context_data && context_data->markForDeletion) {
+            if (context_data && context_data->markForDeletion && !context_data->release.releasing()) {
                 SessionIdContainer* session_id = new SessionIdContainer(dist_sess_id, user_ing_sess_id_ptr);
                 sendLocalEvent(MBSF_LOCAL_SEND_MBSTF_DELETE_SESSION, session_id);
             }

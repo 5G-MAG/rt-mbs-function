@@ -53,6 +53,16 @@ inline bool deactivatesAtEnd(bool schedule_ended, bool active)
     return schedule_ended && active;
 }
 
+/** Whether a Distribution Session is deactivated before it is released because the Application Provider destroys it, or its Ingest Session, earlier than the end of
+ * the schedule: it is ACTIVE, no release or establishment is under way for it (one that is has its own deactivation), and the MBSTF holds it.
+ *
+ * Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1.
+ */
+inline bool deactivatesBeforeRemoval(bool active, bool release_idle, bool at_mbstf)
+{
+    return active && release_idle && at_mbstf;
+}
+
 /** Where a Distribution Session of the Ingest Session stands. */
 struct Progress {
     bool provisioned;       /* the MB-SMF and the MBSTF have answered its creation */

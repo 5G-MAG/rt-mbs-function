@@ -808,3 +808,11 @@ t_f7ea1a9aedf6_deactivating_exe = executable('test_f7ea1a9aedf6_deactivating_at_
     dependencies : [libmbsf_dep],
     install : false)
 test('test_f7ea1a9aedf6_deactivating_at_end_of_schedule', t_f7ea1a9aedf6_deactivating_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# expiry::deactivatesBeforeRemoval(), an ACTIVE Distribution Session that the Application Provider destroys is deactivated first, see the test's own file comment.
+t_f7ea1a9aedf6_before_removal_exe = executable('test_f7ea1a9aedf6_deactivating_before_removal',
+    'test_f7ea1a9aedf6_deactivating_before_removal.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_f7ea1a9aedf6_deactivating_before_removal', t_f7ea1a9aedf6_before_removal_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

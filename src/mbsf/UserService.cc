@@ -1021,7 +1021,7 @@ void UserService::removeUserDataIngSession(const std::string &userIngSessionId)
     auto it = m_userDataIngSessions.find(userIngSessionId);
     if (it != m_userDataIngSessions.end()) {
         it->second->requestRemoval();
-        it->second->sendMbstfDelRequests();
+        it->second->sendMbstfDelRequestsAfterDeactivation();
     } else {
         throw std::out_of_range("MBSF: User Ingest Session to be removed is not found");
     }
@@ -1041,7 +1041,9 @@ void UserService::removeAllUserDataIngSessions()
         std::vector<std::string> nothing_to_tear_down;
         for (auto &[user_data_ing_sess_id, user_data_ing_sess] : m_userDataIngSessions) {
             user_data_ing_sess->requestRemoval();
-            if (user_data_ing_sess->sendMbstfDelRequests() == 0) nothing_to_tear_down.push_back(user_data_ing_sess_id);
+            /* The ACTIVE Distribution Sessions are deactivated before they are released.
+               Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+            if (user_data_ing_sess->sendMbstfDelRequestsAfterDeactivation() == 0) nothing_to_tear_down.push_back(user_data_ing_sess_id);
         }
         for (const auto &id : nothing_to_tear_down) {
             App::self().context()->deleteUserDataIngSession(id);
