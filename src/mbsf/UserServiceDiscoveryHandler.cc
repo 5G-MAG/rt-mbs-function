@@ -32,7 +32,7 @@
 #include <HTTPServer.hh>
 #include "App.hh"
 #include "Context.hh"
-#include "AnnouncementBundleResponse.hh"
+#include "AnnouncementBundleCoding.hh"
 #include "ConditionalRequest.hh"
 #include "UserServiceDiscoveryHttp.hh"
 #include "MultipartMime.hh"

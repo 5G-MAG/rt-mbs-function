@@ -114,6 +114,10 @@ public:
     /** What is done with the delivery status the MB-SMF reported for the MBS Session that @p ids is a member of: started, or terminated. */
     using DeliveryStatusHandler = void (*)(const UserDataIngDistSessId &ids, bool started);
     static void setDeliveryStatusHandler(DeliveryStatusHandler handler);
+    /** Tells whether the TMGI of the MBS Session that @p ids is a member of is the one the MBSF allocated before it, with Nmbsmf_TMGI_Allocate (mbsf.tmgiAllocation first).
+     * Set by MBSFEventHandler as the Ingest Session knows it; without a handler the answer is no. */
+    using TmgiAllocatedFirstHandler = bool (*)(const UserDataIngDistSessId &ids);
+    static void setTmgiAllocatedFirstHandler(TmgiAllocatedFirstHandler handler);
     MBSMFMBSSession &setServiceType(mb_smf_sc_mbs_service_type_e service_type);
     MBSMFMBSSession &setTunnelRequest(bool request_udp_tunnel);
     MBSMFMBSSession &setCallback(const UserDataIngDistSessId &ids);
@@ -196,6 +200,7 @@ private:
     };
     static void processDeliveryStatus(DeliveryStatusSnapshot *snapshot);
     static DeliveryStatusHandler s_deliveryStatusHandler;
+    static TmgiAllocatedFirstHandler s_tmgiAllocatedFirstHandler;
 
     mb_smf_sc_mbs_session_t *m_session;
     mb_smf_sc_mbs_status_subscription_t *m_subscription;

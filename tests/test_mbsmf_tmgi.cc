@@ -51,7 +51,6 @@ using reftools::mbsf::PlmnId;
  * Bodies are never exercised by any path this test takes. */
 MBSF_NAMESPACE_START
 bool UserDataIngSession::tmgi(mb_smf_sc_tmgi_t *, const UserDataIngDistSessId &) { return true; }
-bool UserDataIngSession::tmgiAllocatedBeforeSession(const UserDataIngDistSessId &) { return false; }
 void UserDataIngSession::setMBSSessionFlag(const UserDataIngDistSessId &) {}
 void UserDataIngSession::setMBSSessionDeleted(const UserDataIngDistSessId &) {}
 void UserDataIngSession::setMBSSessionFailureFlag(const UserDataIngDistSessId &,

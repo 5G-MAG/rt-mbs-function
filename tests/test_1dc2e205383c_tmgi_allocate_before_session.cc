@@ -66,7 +66,6 @@ namespace ta = com::fiveg_mag::ref_tools::mbsf::tmgiallocation;
 /* Link seam, not test behaviour: see test_mbsmf_tmgi.cc, which explains why these stand in for UserDataIngSession.cc here. */
 MBSF_NAMESPACE_START
 bool UserDataIngSession::tmgi(mb_smf_sc_tmgi_t *, const UserDataIngDistSessId &) { return true; }
-bool UserDataIngSession::tmgiAllocatedBeforeSession(const UserDataIngDistSessId &) { return false; }
 void UserDataIngSession::setMBSSessionFlag(const UserDataIngDistSessId &) {}
 void UserDataIngSession::setMBSSessionDeleted(const UserDataIngDistSessId &) {}
 void UserDataIngSession::setMBSSessionFailureFlag(const UserDataIngDistSessId &,

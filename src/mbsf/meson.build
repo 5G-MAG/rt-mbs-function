@@ -141,6 +141,7 @@ libmbsf_dist_sources = files('''
     TmgiAllocationRules.hh
     AnnouncementTmgiRules.hh
     RequestedStateRules.hh
+    AnnouncementBundleCoding.hh
     AnnouncementBundleResponse.hh
     TmgiRelease.hh
     MBSNcgi.cc

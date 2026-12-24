@@ -49,11 +49,10 @@ public:
     /** The bundle of an Ingest Session with its validators, or 304 when the request's conditions match them.
      *
      * The IndexHandler interface of the docroot handler does not carry the request, so the conditional request header
-     * field values and the Accept-Encoding one are passed in by the caller that has it (AnnouncementBundleRequestHandler).
+     * field values are passed in by the caller that has it (AnnouncementBundleRequestHandler).
      */
     HTTPXPP_NAMESPACE_NAME(HTTPResponse) makeResponseForDir(const std::string &dir_path, const std::string &url_path, const HTTPXPP_NAMESPACE_NAME(HTTPServer) &server,
-                                                            const std::optional<std::string> &if_none_match, const std::optional<std::string> &if_modified_since,
-                                                            const std::optional<std::string> &accept_encoding = std::nullopt);
+                                                            const std::optional<std::string> &if_none_match, const std::optional<std::string> &if_modified_since);
 };
 
 MBSF_NAMESPACE_STOP

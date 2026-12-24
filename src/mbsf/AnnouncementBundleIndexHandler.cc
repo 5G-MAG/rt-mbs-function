@@ -60,8 +60,7 @@ HTTPResponse AnnouncementBundleIndexHandler::makeResponseForDir(const std::strin
 
 HTTPResponse AnnouncementBundleIndexHandler::makeResponseForDir(const std::string &dir_path, const std::string &url_path, const HTTPServer &server,
                                                                 const std::optional<std::string> &if_none_match,
-                                                                const std::optional<std::string> &if_modified_since,
-                                                                const std::optional<std::string> &accept_encoding)
+                                                                const std::optional<std::string> &if_modified_since)
 {
     if (url_path == "/" || url_path.starts_with("/.")) {
         return server.makeResponse().statusCode(403);
@@ -83,7 +82,7 @@ HTTPResponse AnnouncementBundleIndexHandler::makeResponseForDir(const std::strin
         if (filenames.empty()) {
             return server.makeResponse().statusCode(404);
         }
-        return bundleresponse::make(server, dp, filenames, cache_control, if_none_match, if_modified_since, accept_encoding);
+        return bundleresponse::make(server, dp, filenames, cache_control, if_none_match, if_modified_since);
     } catch (std::out_of_range &ex) {
         return server.makeResponse().statusCode(404);
     }

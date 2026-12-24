@@ -66,7 +66,7 @@
 #include <HTTPServer.hh>
 #include <SockAddr.hh>
 
-#include "AnnouncementBundleResponse.hh"
+#include "AnnouncementBundleCoding.hh"
 #include "ContentCodingRules.hh"
 
 using namespace com::fiveg_mag::ref_tools::mbsf;

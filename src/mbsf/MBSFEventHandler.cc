@@ -90,12 +90,13 @@ static bool redirect_request(Open5GSEvent &event)
 void MBSFEventHandler::dispatch(Open5GSFSM &fsm, Open5GSEvent &event)
 {
     // Handle Open5GS FSM events here
-
     /* What the MB-SMF's delivery status of a Broadcast MBS Session gives rise to is known to the Ingest Session, which MBSMFMBSSession does not link. */
     static const bool delivery_status_handled = (MBSMFMBSSession::setDeliveryStatusHandler(&UserDataIngSession::setMBSSessionDeliveryStatus), true);
     (void)delivery_status_handled;
-
+    static const bool tmgi_first_handled = (MBSMFMBSSession::setTmgiAllocatedFirstHandler(&UserDataIngSession::tmgiAllocatedBeforeSession), true);
+    (void)tmgi_first_handled;
     if (redirect_request(event)) return;
+
     if (UserService::processEvent(event)) return;
     if (UserDataIngStatSubsc::processEvent(event)) return;
     if (UserDataIngSession::processEvent(event)) return;

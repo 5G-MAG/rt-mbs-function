@@ -342,7 +342,7 @@ bool MBSMFMBSSession::processEvent(Open5GSEvent &MBSMFEvent)
                     if (mbsf_event->result == OGS_OK) {
                         ogs_info("MBS Session %s [%p] created", mb_smf_sc_mbs_session_get_resource_id(mbsf_event->mbs_session),
                                  mbsf_event->mbs_session);
-                        if (mbsf_event->mbs_session->tmgi_req || UserDataIngSession::tmgiAllocatedBeforeSession(*ids)) {
+                        if (mbsf_event->mbs_session->tmgi_req || (s_tmgiAllocatedFirstHandler && s_tmgiAllocatedFirstHandler(*ids))) {
                             if (mbsf_event->mbs_session->tmgi) {
                                 mb_smf_sc_tmgi_t *tmgi = mbsf_event->mbs_session->tmgi;
 
@@ -542,6 +542,13 @@ MBSMFMBSSession::DeliveryStatusHandler MBSMFMBSSession::s_deliveryStatusHandler 
 void MBSMFMBSSession::setDeliveryStatusHandler(DeliveryStatusHandler handler)
 {
     s_deliveryStatusHandler = handler;
+}
+
+MBSMFMBSSession::TmgiAllocatedFirstHandler MBSMFMBSSession::s_tmgiAllocatedFirstHandler = nullptr;
+
+void MBSMFMBSSession::setTmgiAllocatedFirstHandler(TmgiAllocatedFirstHandler handler)
+{
+    s_tmgiAllocatedFirstHandler = handler;
 }
 
 MBSMFMBSSession &MBSMFMBSSession::subscribeToDeliveryStatus()
