@@ -706,3 +706,10 @@ t_84166cca5464_security_description_exe = executable('test_84166cca5464_038c663e
     dependencies : [libmbsf_dep],
     install : false)
 test('test_84166cca5464_038c663edb59_security_description', t_84166cca5464_security_description_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# MBSSF as one running unit: the endpoint, the MSK delivery to the UE, the rotation of the keys that are due and the MIKEY message of the MTK for the MBSTF, see the test's own file comment.
+t_0a6439b11b51_runtime_exe = executable('test_0a6439b11b51_mbssf_runtime',
+    'test_0a6439b11b51_mbssf_runtime.cc',
+    dependencies : [libmbssf_dep, dependency('libcurl')],
+    install : false)
+test('test_0a6439b11b51_mbssf_runtime', t_0a6439b11b51_runtime_exe, suite: 'unit', timeout: 120, protocol: 'exitcode')

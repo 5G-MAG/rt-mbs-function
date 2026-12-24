@@ -183,6 +183,14 @@ public:
     /** Take a new MTK into use. When the MTK IDs of the MSK are used up the MSK is rotated, and the result is as for rotateMsk(). */
     std::vector<Delivery> rotateMtk(const std::string &session_id, TimePoint now);
 
+    /** The keys that are due at \p now are rotated: an MTK whose lifetime has ended, an MSK whose lifetime has ended (and with it the MTK). Run the deliveries of
+     *  the result with deliver(); \p sessions are the sessions whose MTK changed, and whether the MSK changed with it. */
+    struct DueRotation {
+        std::vector<Delivery> deliveries;
+        std::vector<std::pair<std::string, bool>> sessions;
+    };
+    DueRotation rotateDue(TimePoint now);
+
     /** The number of UEs that are registered, and the services of a registration (for the tests and the statistics). */
     std::size_t registrationCount() const;
     std::set<std::string> registeredServices(const std::string &user_key) const;

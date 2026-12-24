@@ -208,6 +208,31 @@ std::vector<Delivery> Mbssf::rotateMsk(const std::string &session_id, TimePoint 
     return updatesOfSession(session_id, ctx->rotateMsk(now));
 }
 
+Mbssf::DueRotation Mbssf::rotateDue(TimePoint now)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    DueRotation result;
+    /* A key that has reached the end of its lifetime is replaced, and a new MSK is delivered to the UEs that are registered for the session.
+       Basis: 3GPP TS 33.246 V19.0.0, clause 6.3.2.3.1. */
+    m_keys.forEach([&](KeyContext &ctx) {
+        bool msk_changed = false;
+        if (ctx.mskDue(now)) {
+            ctx.rotateMsk(now);
+            msk_changed = true;
+        } else if (ctx.mtkDue(now)) {
+            msk_changed = ctx.rotateMtk(now);
+        } else {
+            return;
+        }
+        result.sessions.push_back({ctx.sessionId(), msk_changed});
+        if (msk_changed) {
+            auto updates = updatesOfSession(ctx.sessionId(), ctx.currentMsk());
+            result.deliveries.insert(result.deliveries.end(), updates.begin(), updates.end());
+        }
+    });
+    return result;
+}
+
 std::vector<Delivery> Mbssf::rotateMtk(const std::string &session_id, TimePoint now)
 {
     std::lock_guard<std::mutex> lock(m_mutex);

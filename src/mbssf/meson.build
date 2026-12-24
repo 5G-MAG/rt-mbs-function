@@ -30,6 +30,8 @@ libmbssf_sources = files('''
     Mikey.hh
     MikeyDistributor.cc
     MikeyDistributor.hh
+    Runtime.cc
+    Runtime.hh
     Xml.cc
     Xml.hh
     common.hh
