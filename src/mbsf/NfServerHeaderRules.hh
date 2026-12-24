@@ -55,6 +55,16 @@ inline Mode &modeStorage()
 inline Mode mode() { return modeStorage(); }
 inline void mode(Mode value) { modeStorage() = value; }
 
+/** The product of the server, <NFType>-<host name>, that an answer of a layer below the API handlers gives in the extended form or before the NF has an NF Instance ID:
+ * those answers know no API and no application, and the type and the host name are what the Server header names. Set once at start-up. */
+inline std::string &productStorage()
+{
+    static std::string instance = NF_TYPE;
+    return instance;
+}
+inline const std::string &product() { return productStorage(); }
+inline void product(const std::string &value) { productStorage() = value; }
+
 /** The value of the header.
  *
  * \param mode              the choice of the configuration.

@@ -21,6 +21,7 @@
 #include "ogs-app.h"
 #include "ogs-sbi.h"
 
+#include <cstring>
 #include <memory>
 #include <stdexcept>
 
@@ -31,6 +32,7 @@
 #include "Open5GSTimer.hh"
 #include "Open5GSYamlDocument.hh"
 #include "Open5GSSBIStream.hh"
+#include "NfServerHeader.hh"
 #include "Open5GSSBIHeader.hh"
 #include "openapi/model/ProblemCause.hh"
 
@@ -72,15 +74,61 @@ bool Open5GSSBIServer::sendError(Open5GSSBIStream &stream, std::optional<Open5GS
     return sendError(stream, cause.statusCode(), message, cause.reason().c_str(), reason, cause.cause().c_str());
 }
 
+ogs_sbi_response_t *Open5GSSBIServer::problemResponse(int status_code, std::optional<Open5GSSBIMessage> message, const char *title, const char *reason, const char *cause)
+{
+    const ogs_sbi_message_t *request = message.has_value() ? message->ogsSBIMessage() : nullptr;
+    OpenAPI_problem_details_t problem;
+    memset(&problem, 0, sizeof(problem));
+
+    /* The type and the instance are made from the request as ogs_sbi_server_send_error() makes them. */
+    if (request) {
+        problem.type = ogs_msprintf("/%s/%s", request->h.service.name, request->h.api.version);
+        ogs_expect(problem.type);
+        if (request->h.resource.component[1]) {
+            problem.instance = ogs_msprintf("/%s/%s", request->h.resource.component[0], request->h.resource.component[1]);
+        } else {
+            problem.instance = ogs_msprintf("/%s", request->h.resource.component[0]);
+        }
+        ogs_expect(problem.instance);
+    }
+    if (status_code) {
+        problem.is_status = true;
+        problem.status = status_code;
+    }
+    problem.title = const_cast<char *>(title);
+    problem.detail = const_cast<char *>(reason);
+    problem.cause = const_cast<char *>(cause);
+
+    ogs_sbi_message_t problem_message;
+    memset(&problem_message, 0, sizeof(problem_message));
+    problem_message.http.content_type = const_cast<char *>(OGS_SBI_CONTENT_PROBLEM_TYPE);
+    problem_message.ProblemDetails = &problem;
+    ogs_sbi_response_t *response = ogs_sbi_build_response(&problem_message, status_code);
+    ogs_assert(response);
+
+    if (problem.type) ogs_free(problem.type);
+    if (problem.instance) ogs_free(problem.instance);
+
+    /* The answer is made here, so it is the MBSF that identifies itself in it and not the Open5GS server layer that sends it.
+       Basis: 3GPP TS 29.500 V19.7.1, clause 5.2.2.2. */
+    nfserverheader::setOn(response);
+    return response;
+}
+
 bool Open5GSSBIServer::sendError(Open5GSSBIStream &stream, int status_code, std::optional<Open5GSSBIMessage> message,
                                  const char *title, const char *reason, const char *cause)
 {
-    return ogs_sbi_server_send_error(stream.ogsSBIStream(), status_code, message.has_value()?message->ogsSBIMessage():nullptr,
-                                     title, reason, cause);
+    ogs_assert(stream.ogsSBIStream());
+    /* True whatever the server layer says, as ogs_sbi_server_send_error() does: the callers assert on it. */
+    ogs_sbi_server_send_response(stream.ogsSBIStream(), problemResponse(status_code, message, title, reason, cause));
+    return true;
 }
 
 bool Open5GSSBIServer::sendResponse(Open5GSSBIStream &stream, Open5GSSBIResponse &response)
 {
+    /* Whatever made the response, the Open5GS server layer does not give it its own Server header.
+       Basis: 3GPP TS 29.500 V19.7.1, clause 5.2.2.2. */
+    nfserverheader::setOn(response.ogsSBIResponse());
     response.setOwner(false); // ogs_sbi_response is being passed to ogs_sbi_server now
     return ogs_sbi_server_send_response(stream.ogsSBIStream(), response.ogsSBIResponse());
 }
