@@ -202,6 +202,21 @@ std::shared_ptr<MbsServiceArea> MBSMFMBSSession::getReducedServiceArea() const
     return ServiceArea::fromServiceArea(m_session->red_mbs_service_area);
 }
 
+std::vector<std::shared_ptr<MbsServiceArea> > MBSMFMBSSession::getRefusedAreaGroups() const
+{
+    std::vector<std::shared_ptr<MbsServiceArea> > result;
+    /* the refusal of the allocation of the TMGI that came first, or of the creation of the MBS Session */
+    const mb_smf_sc_mbs_service_area_groups_t *groups = nullptr;
+    if (m_allocatingTmgi && m_allocatingTmgi->area_groups) groups = m_allocatingTmgi->area_groups;
+    else if (m_session && m_session->area_groups) groups = m_session->area_groups;
+    if (!groups) return result;
+    for (size_t i = 0; i < groups->count; i++) {
+        std::shared_ptr<MbsServiceArea> group = ServiceArea::fromServiceArea(groups->areas[i]);
+        if (group) result.push_back(group);
+    }
+    return result;
+}
+
 bool MBSMFMBSSession::getLocationDependent() const
 {
     if (!m_session) return false;
@@ -742,6 +757,9 @@ MBSMFMBSSession &MBSMFMBSSession::requestTmgiFirst()
     mb_smf_sc_tmgi_t *tmgi = mb_smf_sc_tmgi_new();
     mb_smf_sc_tmgi_set_callback(tmgi, tmgiAllocationAnswer, this);
     m_allocatingTmgi = tmgi;
+    /* The MB-SMF of the allocation is the one that covers the MBS Service Area of the MBS Session, which the allocation request has no attribute for.
+       Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.2. */
+    if (m_session) mb_smf_sc_tmgi_set_mbs_service_area(tmgi, m_session->mbs_service_area);
     m_tmgiRequestedAt = std::chrono::steady_clock::now();
     mb_smf_sc_tmgi_send_allocate(tmgi);
     return *this;

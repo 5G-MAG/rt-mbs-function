@@ -103,6 +103,9 @@ public:
     // to report the reduction in redMbsServArea; this is where it becomes visible to the rest of
     // this component. The requested area is left as it was set, so the two can be compared.
     std::shared_ptr<reftools::mbsf::MbsServiceArea> getReducedServiceArea() const;
+    /** The groups of the MBS Service Area, one per MB-SMF, that the library made when the TMGI allocation or the creation was refused because no single MB-SMF covers
+     * the area; empty otherwise. Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.2. */
+    std::vector<std::shared_ptr<reftools::mbsf::MbsServiceArea> > getRefusedAreaGroups() const;
 
 
     MBSMFMBSSession &setAssociatedSessionId(std::shared_ptr<reftools::mbsf::AssociatedSessionId> associated_session_id);

@@ -70,6 +70,7 @@
 #include "AnyUeIndRules.hh"
 #include "PatchEnhRules.hh"
 #include "UpdateResponseRules.hh"
+#include "AreaGroupsRules.hh"
 #include "MBSProblemCause.hh"
 #include "ConditionalRequest.hh"
 #include "NfServer.hh"
@@ -5130,6 +5131,12 @@ void UserDataIngSession::recordDistSessionFailure(const std::string &dist_sessio
                                                           : ProblemCause::INBOUND_SERVER_ERROR.cause());
     }
     failure->setCause(cause);
+    /* A service area that no single MB-SMF covers is returned as the groups that each can serve.
+       Basis: 3GPP TS 23.247 V19.3.0, clause 7.1.1.2. */
+    if (areagroups::carriesGroups(cause->getString()) && context_data->MBSSession) {
+        std::shared_ptr<reftools::mbsf::ReducedMbsServArea> groups = areagroups::reducedAreaOf(context_data->MBSSession->getRefusedAreaGroups());
+        if (groups) failure->setRedMbsServArea(groups);
+    }
     m_failedDistSessions[dist_session_info_key] = failure;
 }
 

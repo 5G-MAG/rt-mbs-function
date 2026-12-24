@@ -816,3 +816,12 @@ t_f7ea1a9aedf6_before_removal_exe = executable('test_f7ea1a9aedf6_deactivating_b
     dependencies : [libmbsf_dep],
     install : false)
 test('test_f7ea1a9aedf6_deactivating_before_removal', t_f7ea1a9aedf6_before_removal_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# areagroups::carriesGroups() and reducedAreaOf(), and MBSMFMBSSession::getRefusedAreaGroups(): the groups of an MBS Service Area that no single MB-SMF covers, see the
+# test's own file comment.
+t_area_groups_exe = executable('test_02adb1b52687_8916070b7dbe_area_groups',
+    'test_02adb1b52687_8916070b7dbe_area_groups.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_02adb1b52687_8916070b7dbe_area_groups', t_area_groups_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
