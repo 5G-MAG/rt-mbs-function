@@ -157,6 +157,9 @@ private:
                                     const std::string &body, bool redirected);
     void sendResponse(Open5GSSBIStream &stream, const std::optional<NfServer::InterfaceMetadata> &api,
                                const NfServer::AppMetadata &app_meta);
+    /** The answer to a PUT or a PATCH that succeeded: the subscription with 200 or no content with 204, see UpdateResponseRules.hh. */
+    void sendUpdateResponse(Open5GSSBIStream &stream, const Open5GSSBIRequest &request, const std::optional<NfServer::InterfaceMetadata> &api,
+                            const NfServer::AppMetadata &app_meta);
 
 
     std::weak_ptr<UserDataIngSession> m_userDataIngSession; /* Associated User Data Ingest Session */

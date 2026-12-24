@@ -1346,7 +1346,7 @@ void UserDataIngStatSubsc::subscriptionPatch(Open5GSSBIStream &stream, Open5GSSB
         req_json = CJson::parse(request.content());
         //updateSubscription(req_json, true);
         modify(req_json, true);
-        sendResponse(stream, api, app_meta);
+        sendUpdateResponse(stream, request, api, app_meta);
     } catch (ModelException &ex) {
         send_model_error(ex, stream, 1, message, app_meta, api, "Bad Request",
                             "Unable to parse MBS User Data Ing Status Subscription Patch as JSON");
@@ -1373,7 +1373,7 @@ void UserDataIngStatSubsc::subscriptionUpdate(Open5GSSBIStream &stream, Open5GSS
     try {
         req_json = CJson::parse(request.content());
         update(req_json, true);
-        sendResponse(stream, api, app_meta);
+        sendUpdateResponse(stream, request, api, app_meta);
     } catch (ModelException &ex) {
         send_model_error(ex, stream, 1, message, app_meta, api, "Bad Request",
                             "Unable to parse MBS User Data Ing Status Subscription Patch as JSON");
@@ -1407,6 +1407,25 @@ void UserDataIngStatSubsc::sendResponse(Open5GSSBIStream &stream, const std::opt
                             std::nullopt, api, app_meta));
     ogs_assert(response);
     NfServer::populateResponse(response, body, OGS_SBI_HTTP_STATUS_OK);
+    ogs_assert(true == Open5GSSBIServer::sendResponse(stream, *response));
+}
+
+void UserDataIngStatSubsc::sendUpdateResponse(Open5GSSBIStream &stream, const Open5GSSBIRequest &request,
+                               const std::optional<NfServer::InterfaceMetadata> &api, const NfServer::AppMetadata &app_meta)
+{
+    /* A PUT or PATCH that succeeded is answered with the subscription or with no content, as configured or asked for.
+       Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.3.5.3.2. */
+    const updateresponse::Answer answer(updateresponse::subscriptionAnswer(App::self().context()->updateResponseStyle,
+                                                                           request.headerValue("Prefer", std::string())));
+    std::string body(m_mbsUserDataIngStatSubsc.toJSON(false).serialise());
+    std::optional<std::string> content_type;
+    if (!body.empty() && answer.withContent) content_type = "application/json";
+    std::shared_ptr<Open5GSSBIResponse> response(NfServer::newResponse(std::nullopt, content_type,
+                            std::nullopt /* last-modified */, std::nullopt /* etag */,
+                            App::self().context()->cacheControl.defaultMaxAge,
+                            std::nullopt, api, app_meta));
+    ogs_assert(response);
+    NfServer::populateUpdateResponse(response, body, answer);
     ogs_assert(true == Open5GSSBIServer::sendResponse(stream, *response));
 }
 

@@ -776,3 +776,11 @@ t_84166cca5464_8f401d02072e_mbssf_module_exe = executable('test_84166cca5464_8f4
     dependencies : [libmbsf_dep, dependency('libcurl')],
     install : false)
 test('test_84166cca5464_8f401d02072e_mbssf_module', t_84166cca5464_8f401d02072e_mbssf_module_exe, suite: 'unit', timeout: 120, protocol: 'exitcode')
+
+# updateresponse::subscriptionAnswer(), the 200 or 204 answer to a PUT or PATCH of a Status Subscription that succeeded, see the test's own file comment.
+t_fc8841c6f089_1a55a21f0511_exe = executable('test_fc8841c6f089_1a55a21f0511_status_subscription_update_204',
+    'test_fc8841c6f089_1a55a21f0511_status_subscription_update_204.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_fc8841c6f089_1a55a21f0511_status_subscription_update_204', t_fc8841c6f089_1a55a21f0511_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

@@ -105,6 +105,14 @@ inline Answer answer(Style configured, const std::string &prefer, int with_conte
     return result;
 }
 
+/** The answer to the PUT or the PATCH of an MBS User Data Ingest Session Status Subscription that succeeded. Nothing in it is of a kind that the 204 could not carry,
+ * so no content is required and mbsf.updateResponse and the Prefer header field decide.
+ *  Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.3.5.3.2. */
+inline Answer subscriptionAnswer(Style configured, const std::string &prefer)
+{
+    return answer(configured, prefer, 200, false);
+}
+
 } /* namespace updateresponse */
 
 MBSF_NAMESPACE_STOP
