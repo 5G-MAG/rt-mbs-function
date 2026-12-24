@@ -625,3 +625,11 @@ t_announcement_tmgi_exe = executable('test_03c38e7e1863_be0fbaf01ee0_1e5da92c7a8
     dependencies : [libmbsf_dep],
     install : false)
 test('test_03c38e7e1863_be0fbaf01ee0_1e5da92c7a8c_498e58fea442_announcement_tmgi', t_announcement_tmgi_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# requestedstate::withoutRequestedState(), the mbsDistSessState that a request of an Application Provider carries, see the test's own file comment.
+t_requested_state_exe = executable('test_d03813f4b04a_requested_dist_sess_state_ignored',
+    'test_d03813f4b04a_requested_dist_sess_state_ignored.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_d03813f4b04a_requested_dist_sess_state_ignored', t_requested_state_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

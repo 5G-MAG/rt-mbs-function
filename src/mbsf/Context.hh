@@ -43,6 +43,7 @@
 #include "RedirectRules.hh"
 #include "UpdateResponseRules.hh"
 #include "TmgiAllocationRules.hh"
+#include "RequestedStateRules.hh"
 #include "openapi/model/MbsSessionId.h"
 
 namespace reftools::mbsf {
@@ -277,6 +278,11 @@ public:
      * followed in turn, see TmgiAllocationRules.hh.
      * Basis: 3GPP TS 26.502 V19.6.0, clause 5.3. */
     tmgiallocation::Mode tmgiAllocationMode = tmgiallocation::Mode::WITH_SESSION;
+
+    /** What the MBSF does with the mbsDistSessState of the Distribution Sessions in the body of a POST, a PUT or a PATCH (mbsf.requestedDistSessState): accept, the
+     * default, takes it as it always did, ignore leaves it out, as the specification gives the attribute to the response only. See RequestedStateRules.hh.
+     * Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.3. */
+    requestedstate::Mode requestedDistSessStateMode = requestedstate::Mode::ACCEPT;
 
     /** The redirections the operator has configured (mbsf.redirects), which answer the requests they name with a 307 or 308 to the same resource at another
      * service instance, see RedirectRules.hh. None is configured by default, and then no request is redirected.

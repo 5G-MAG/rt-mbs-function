@@ -141,6 +141,7 @@
 #include "RequestLimitRules.hh"
 #include "MbsSessionStatusRules.hh"
 #include "TmgiAllocationRules.hh"
+#include "RequestedStateRules.hh"
 #include "ExpiryRules.hh"
 
 using fiveg_mag_reftools::CJson;
@@ -236,6 +237,7 @@ static void validate_traffic_marking(const MBSUserDataIngSession &ing_session);
 static std::list<std::string> take_nulled_dist_sess_infos(CJson &update);
 static std::map<std::string, std::string> take_associated_session_id_strings(CJson &body);
 static void strip_response_only_attributes(CJson &body);
+static void drop_requested_state(CJson &body);
 static void apply_merge_patch(CJson &target, const CJson &patch);
 static std::string ing_session_allow_methods(const Open5GSSBIMessage &message);
 
@@ -569,6 +571,7 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
 
                         try {
                             strip_response_only_attributes(user_data_ing_sess);
+                            drop_requested_state(user_data_ing_sess);
                             std::map<std::string, std::string> assoc_id_strings(take_associated_session_id_strings(user_data_ing_sess));
                             user_data_ing_session.reset(new UserDataIngSession(user_data_ing_sess, true));
                             user_data_ing_session->associatedSessionIdStrings(std::move(assoc_id_strings));
@@ -778,6 +781,7 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                            TS 29.580 V18.8.0 clause 5.3.2.4.2 treats as two different things. */
                         std::list<std::string> nulled_dist_sess_keys(take_nulled_dist_sess_infos(user_data_ing_sess_update));
                         strip_response_only_attributes(user_data_ing_sess_update);
+                        drop_requested_state(user_data_ing_sess_update);
                         user_data_ing_sess->reportIgnoredAssociatedSessionIdStrings(take_associated_session_id_strings(user_data_ing_sess_update));
                         for (const auto &nulled_key : nulled_dist_sess_keys) {
                             ogs_debug("Distribution Session [%s] is set to NULL in this update, so it is to be deleted",
@@ -906,6 +910,7 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                         CJson patch_json(CJson::Null);
                         try {
                             patch_json = CJson::parse(request.content());
+                            drop_requested_state(patch_json);
                         } catch (std::exception &ex) {
                             static const char *err = "Unable to parse MBSF User Data Ingest Session patch as JSON.";
                             ogs_error("%s", err);
@@ -2584,6 +2589,13 @@ static std::map<std::string, std::string> take_associated_session_id_strings(CJs
  * failure and reduced service area information the MBSF reports). A request body that carries them, or the stored
  * representation a PATCH is merged into, has them taken out before the body is read as a request: they describe what
  * the MBSF made of the session, not what is asked of it. */
+static void drop_requested_state(CJson &body)
+{
+    /* The attribute is for the response, so where the operator has it so a request that carries it is read without it.
+       Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.3. */
+    if (App::self().context()->requestedDistSessStateMode == requestedstate::Mode::IGNORE) body = requestedstate::withoutRequestedState(body);
+}
+
 static void strip_response_only_attributes(CJson &body)
 {
     static const char *const response_only[] = {"mbsUserServAnmt", "mbsUserServiceAnmt", "mbsUserServiceAnmtUrl",
