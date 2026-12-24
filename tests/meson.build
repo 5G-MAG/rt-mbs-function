@@ -633,3 +633,10 @@ t_requested_state_exe = executable('test_d03813f4b04a_requested_dist_sess_state_
     dependencies : [libmbsf_dep],
     install : false)
 test('test_d03813f4b04a_requested_dist_sess_state_ignored', t_requested_state_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+# conformanceprofile::conforms(), a Distribution Session Description without conformanceProfiles conforms to the Baseline profile, see the test's own file comment.
+t_8d930adf25fd_baseline_profile_exe = executable('test_8d930adf25fd_fdc04e13fe06_baseline_conformance_profile',
+    'test_8d930adf25fd_fdc04e13fe06_baseline_conformance_profile.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_8d930adf25fd_fdc04e13fe06_baseline_conformance_profile', t_8d930adf25fd_baseline_profile_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

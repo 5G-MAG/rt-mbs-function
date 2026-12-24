@@ -34,6 +34,7 @@
 #include "Context.hh"
 #include "AnnouncementBundleCoding.hh"
 #include "ConditionalRequest.hh"
+#include "ConformanceProfileRules.hh"
 #include "UserServiceDiscoveryHttp.hh"
 #include "MultipartMime.hh"
 #include "UserDataIngSession.hh"
@@ -143,11 +144,9 @@ bool UserServiceDiscoveryHandler::hasConformanceProfile(const std::shared_ptr<Us
         if (!user_service_desc || !user_service_desc->userServiceDescription()) continue;
         for (const auto &dsd : user_service_desc->userServiceDescription()->getDistributionSessionDescriptions()) {
             if (!dsd.has_value() || !dsd.value()) continue;
-            const auto &conformance_profiles = dsd.value()->getConformanceProfiles();
-            if (!conformance_profiles.has_value()) continue;
-            for (const auto &conf : conformance_profiles.value()) {
-                if (conf.has_value() && conf.value() == profile) return true;
-            }
+            // A Distribution Session Description that lists no profile conforms to the Baseline profile.
+            // Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.4.
+            if (conformanceprofile::conforms(dsd.value()->getConformanceProfiles(), profile)) return true;
         }
     }
     return false;
