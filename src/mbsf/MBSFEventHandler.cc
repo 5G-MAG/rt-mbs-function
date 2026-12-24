@@ -51,9 +51,10 @@ MBSF_NAMESPACE_START
 
 static bool mbsf_nnrf_handle_nf_discover(ogs_sbi_xact_t *xact, ogs_sbi_message_t *recvmsg);
 
-/** Answer a request to a service of the MBSF that the configuration redirects (mbsf.redirects) with a 307 or 308 to the same resource at another service
- * instance, in place of serving it. The notification endpoints, which receive the notifications of the MBSTF and the MB-SMF, and the NRF notifications are
- * not services of the MBSF that a consumer discovers, so they are not redirected.
+/** Answer a request to a service of the MBSF, or a notification that the MBSF receives from the MBSTF, that the configuration redirects (mbsf.redirects)
+ * with a 307 or 308 to the same resource at another instance, in place of serving it. An entry redirects the notifications when its key notification is true
+ * and the services otherwise. The notification endpoint is that of the notification listener, and the NRF notifications are not services of the MBSF that a
+ * consumer discovers, so they are not redirected.
  * Basis: 3GPP TS 29.500 V19.7.1, clause 6.10.9.1.
  * \return true when the request has been answered. */
 static bool redirect_request(Open5GSEvent &event)
@@ -75,9 +76,21 @@ static bool redirect_request(Open5GSEvent &event)
         return false;
     }
     const std::string service_name(message.serviceName());
-    if (service_name != "nmbsf-mbs-us" && service_name != "nmbsf-mbs-ud-ingest") return false;
 
-    const std::optional<redirect::Decision> decision(redirect::decide(entries, method, request_target));
+    /* A notification of the MBSTF is a POST to the notification listener, whose first path component is notify (Nmb2Handler). */
+    bool for_notification = false;
+    if (service_name == "notify" && method == OGS_SBI_HTTP_METHOD_POST) {
+        try {
+            Open5GSSBIStream listener_stream(OGS_POINTER_TO_UINT(reinterpret_cast<ogs_sbi_stream_t*>(event.sbiData())));
+            Open5GSSBIServer server(listener_stream.server());
+            for_notification = App::self().context()->serverIsType(server, Context::MBS_NOTIFICATION_LISTENER);
+        } catch (const std::exception &) {
+            return false;
+        }
+    }
+    if (!for_notification && service_name != "nmbsf-mbs-us" && service_name != "nmbsf-mbs-ud-ingest") return false;
+
+    const std::optional<redirect::Decision> decision(redirect::decide(entries, method, request_target, for_notification));
     if (!decision) return false;
 
     Open5GSSBIStream stream(OGS_POINTER_TO_UINT(reinterpret_cast<ogs_sbi_stream_t*>(event.sbiData())));

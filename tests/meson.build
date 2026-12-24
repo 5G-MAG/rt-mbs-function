@@ -584,6 +584,14 @@ t_b01_redirect_exe = executable('test_0a1e5e394157_35da534aee36_c9b33920a798_86d
     install : false)
 test('test_0a1e5e394157_35da534aee36_c9b33920a798_86d6b52599bf_redirect_producer_and_consumer', t_b01_redirect_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# redirect::decide() for the notifications of the MBSTF that the MBSF receives (mbsf.redirects with notification: true), see the test's own file comment.
+t_us01_notification_redirect_exe = executable('test_581a33703f68_0d508544fb81_2947b0156c46_264dcc4df8b7_notification_redirect',
+    'test_581a33703f68_0d508544fb81_2947b0156c46_264dcc4df8b7_notification_redirect.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_581a33703f68_0d508544fb81_2947b0156c46_264dcc4df8b7_notification_redirect', t_us01_notification_redirect_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
 # patchenh::, the entry of a Distribution Session in a PATCH body where MBSPatchEnh is negotiated, see the test's own file comment.
 t_patch_enh_entries_exe = executable('test_patch_enh_entries_need_not_repeat_mandatory_attributes',
     'test_patch_enh_entries_need_not_repeat_mandatory_attributes.cc',

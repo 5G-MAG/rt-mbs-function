@@ -758,6 +758,10 @@ void Context::parseRedirects(Open5GSYamlIter &iter) {
             if (!val.empty() && val[0] != '/') throw std::out_of_range("Bad configuration value at mbsf.redirects.path, it starts with a slash");
             while (val.size() > 1 && val.back() == '/') val.pop_back();
             entry.pathPrefix = val == "/" ? std::string() : val;
+        } else if (key == "notification") {
+            const std::optional<bool> flag(redirect::parseNotificationFlag(val));
+            if (!flag) throw std::out_of_range("Bad configuration value at mbsf.redirects.notification, it is true or false");
+            entry.notification = *flag;
         } else {
             ogs_warn("Unknown key `mbsf.redirects.%s` in configuration", key.c_str());
         }

@@ -57,6 +57,8 @@ struct Entry {
     std::optional<std::string> method;
     /** The requests redirected are those whose path is or lies below this one, every path when empty. */
     std::string pathPrefix;
+    /** The entry applies to the notifications that the MBSF receives (the StatusNotify of the MBSTF at Nmb2) and not to the requests to its services. */
+    bool notification = false;
 };
 
 /** The answer that redirects a request. */
@@ -164,16 +166,27 @@ inline std::optional<TargetNf> parseTargetNfId(const char *header)
     return target;
 }
 
+/** The value of the key notification of an entry of mbsf.redirects, nothing when it is neither true nor false. */
+inline std::optional<bool> parseNotificationFlag(const std::string &value)
+{
+    if (value == "true") return true;
+    if (value == "false") return false;
+    return std::nullopt;
+}
+
 /** How the request is redirected, nothing when no entry names it. The first entry that matches the method and the path of the request target decides.
  *
- * The Location is the request target at the apiRoot of the entry, the same resource at the alternative service instance.
+ * The Location is the request target at the apiRoot of the entry, the same resource at the alternative service instance. \p for_notification says whether the
+ * request is a notification that the MBSF receives, which only the entries that are for the notifications decide, or a request to one of its services, which
+ * only the others decide.
  *  Basis: 3GPP TS 29.500 V19.7.1, clause 6.10.9.1. */
-inline std::optional<Decision> decide(const std::vector<Entry> &entries, const std::string &method, const std::string &request_target)
+inline std::optional<Decision> decide(const std::vector<Entry> &entries, const std::string &method, const std::string &request_target, bool for_notification = false)
 {
     const std::string target(targetOf(request_target));
     if (target.empty()) return std::nullopt;
     const std::string path(target.substr(0, target.find('?')));
     for (const Entry &entry : entries) {
+        if (entry.notification != for_notification) continue;
         if (entry.method && !sameMethod(*entry.method, method)) continue;
         if (!underPath(path, entry.pathPrefix)) continue;
         return Decision{entry.status, entry.apiRoot + target, entry.target ? std::optional<std::string>(formatTargetNfId(*entry.target)) : std::nullopt};
