@@ -876,3 +876,11 @@ t_nf_peer_info_response_exe = executable('test_dd7eba51b822_nf_peer_info_respons
     install : false)
 test('test_dd7eba51b822_nf_peer_info_response', t_nf_peer_info_response_exe, suite: 'unit',
      args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# The verification of the Client Credentials Assertion, and the causes of TS 29.500 clause 6.7.5.2, see the test's own file comment.
+t_client_credentials_assertion_exe = executable('test_b5cae9f9a40d_client_credentials_assertion',
+    'test_b5cae9f9a40d_client_credentials_assertion.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep, dependency('openssl')],
+    install : false)
+test('test_b5cae9f9a40d_client_credentials_assertion', t_client_credentials_assertion_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
