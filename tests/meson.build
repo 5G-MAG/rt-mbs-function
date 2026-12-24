@@ -884,3 +884,10 @@ t_client_credentials_assertion_exe = executable('test_b5cae9f9a40d_client_creden
     dependencies : [libmbsf_dep, dependency('openssl')],
     install : false)
 test('test_b5cae9f9a40d_client_credentials_assertion', t_client_credentials_assertion_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The Client Credentials Assertion at the daemon: the 403 and the cause of each failure, and what is left alone, see the test's own file comment.
+t_client_credentials_daemon_exe = executable('test_b5cae9f9a40d_client_credentials_at_nmbsf',
+    'test_b5cae9f9a40d_client_credentials_at_nmbsf.cc',
+    dependencies : [dependency('openssl'), dependency('libcurl')],
+    install : false)
+test('test_b5cae9f9a40d_client_credentials_at_nmbsf', t_client_credentials_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
