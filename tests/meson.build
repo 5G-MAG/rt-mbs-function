@@ -891,3 +891,18 @@ t_client_credentials_daemon_exe = executable('test_b5cae9f9a40d_client_credentia
     dependencies : [dependency('openssl'), dependency('libcurl')],
     install : false)
 test('test_b5cae9f9a40d_client_credentials_at_nmbsf', t_client_credentials_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
+# The causes NF_FAILOVER and NF_SERVICE_FAILOVER, see the test's own file comment.
+t_unavailable_exe = executable('test_b5cae9f9a40d_unavailable_nf_and_services',
+    'test_b5cae9f9a40d_unavailable_nf_and_services.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_b5cae9f9a40d_unavailable_nf_and_services', t_unavailable_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The same at the daemon: the 500 and the cause of the NF or the service that mbsf.unavailable names, see the test's own file comment.
+t_unavailable_daemon_exe = executable('test_b5cae9f9a40d_unavailable_at_nmbsf',
+    'test_b5cae9f9a40d_unavailable_at_nmbsf.cc',
+    dependencies : [dependency('libcurl')],
+    install : false)
+test('test_b5cae9f9a40d_unavailable_at_nmbsf', t_unavailable_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')

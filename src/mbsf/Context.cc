@@ -70,6 +70,7 @@
 #include "openapi/model/MbsSessionId.h"
 
 #include "AdmissionRules.hh"
+#include "Availability.hh"
 #include "ClientCredentials.hh"
 #include "NfServerHeaderRules.hh"
 #include "ObjRepairIngestRules.hh"
@@ -282,6 +283,11 @@ bool Context::parseConfig()
                         if (!problem.empty()) throw std::runtime_error(std::format("mbsf.tlsCaFile \"{}\" {}", ca_file, problem));
                     }
                     Curl::setCaFile(ca_file);
+                } else if (mbsf_key == "unavailable") {
+                    /* A name that is neither the NF nor a service of the MBSF is refused at start, rather than leaving the service in service. */
+                    const std::string unavailable(mbsf_iter.value() ? mbsf_iter.value() : "");
+                    const std::string problem = availability::configure(unavailable);
+                    if (!problem.empty()) throw std::runtime_error(std::format("mbsf.unavailable {}", problem));
                 } else if (mbsf_key == "clientCredentialsTrustAnchors") {
                     /* A file that holds no certificate is refused at start, rather than showing as every Client Credentials Assertion failing to verify. */
                     const std::string anchors_file(mbsf_iter.value() ? mbsf_iter.value() : "");
