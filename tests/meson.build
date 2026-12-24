@@ -648,3 +648,19 @@ t_02adb1b52687_area_refusal_exe = executable('test_02adb1b52687_8916070b7dbe_ser
     dependencies : [libmbsf_dep],
     install : false)
 test('test_02adb1b52687_8916070b7dbe_service_area_refusal', t_02adb1b52687_area_refusal_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# pcfrules, the bodies of the requests to the PCF for the MBS Application Session Context and the answers read from it, see the test's own file comment.
+t_f768a276d80a_pcf_bodies_exe = executable('test_f768a276d80a_20228ae1721e_d4783e11850c_pcf_context_bodies',
+    'test_f768a276d80a_20228ae1721e_d4783e11850c_pcf_context_bodies.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_f768a276d80a_20228ae1721e_d4783e11850c_pcf_context_bodies', t_f768a276d80a_pcf_bodies_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# pcfflow::Context, the order of the steps with the TMGI allocation, the BSF and the PCF, see the test's own file comment.
+t_d7544f68143e_pcf_flow_exe = executable('test_d7544f68143e_91256aca94e1_48e2a9537e1f_pcf_flow',
+    'test_d7544f68143e_91256aca94e1_48e2a9537e1f_pcf_flow.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_d7544f68143e_91256aca94e1_48e2a9537e1f_pcf_flow', t_d7544f68143e_pcf_flow_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

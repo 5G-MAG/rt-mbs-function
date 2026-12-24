@@ -130,6 +130,8 @@ libmbsf_dist_sources = files('''
     IntendedServiceAreaRules.hh
     MbsSessionStatusRules.hh
     ConformanceProfileRules.hh
+    PcfFlow.hh
+    PcfRules.hh
     StatSubscEventRules.hh
     StatSubscCollectionRules.hh
     ServiceLanguage.hh
