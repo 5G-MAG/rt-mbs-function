@@ -197,6 +197,9 @@ public:
         int32_t backOffParametersRandomTimePeriod;
         std::optional<std::string > objectRepairBaseLocator;
         bool hostedByMbstf = false; /**< mbsf.objectRepairParameters.hostedBy: mbstf, the MBS AS is the one co-located with the MBSTF */
+        /** mbsf.objectRepairParameters.mbsAsIngestBaseUrl: the endpoint of the MBS AS to which the MBSTF pushes the objects it ingested, which the MBSF writes into the
+         * objRepairIngestBaseUrl of the Nmb2 requests of the Distribution Sessions that object repair is provisioned for. Not given: none is written. */
+        std::optional<std::string > mbsAsIngestBaseUrl;
         /* The parameters of the in-session repair (inSessionOffsetTime, inSessionRandomTimePeriod, inSessionRepairLimitPercentage of
            mbsf.objectRepairParameters), which are announced when at least one of them is given. */
         std::optional<int32_t> inSessionOffsetTime;

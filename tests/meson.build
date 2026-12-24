@@ -859,3 +859,11 @@ t_single_server_header_exe = executable('test_4769851e02b2_single_server_header'
     install : false)
 test('test_4769851e02b2_single_server_header', t_single_server_header_exe, suite: 'unit',
      args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# The repair base URLs that the MBSF puts into the Object Distribution Data at Nmb2, see the test's own file comment.
+t_repair_ingest_base_url_exe = executable('test_f03a40022abb_repair_ingest_base_url',
+    'test_f03a40022abb_repair_ingest_base_url.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_f03a40022abb_repair_ingest_base_url', t_repair_ingest_base_url_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

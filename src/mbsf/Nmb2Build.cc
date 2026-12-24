@@ -93,6 +93,7 @@
 // Header include for this class
 
 #include "Nmb2Build.hh"
+#include "ObjRepairIngestRules.hh"
 
 using fiveg_mag_reftools::CJson;
 using reftools::mbsf::CreateReqData;
@@ -658,6 +659,19 @@ static std::shared_ptr< DistSession > build_nmb2_create_dist_session(const std::
     std::shared_ptr<DistributionMethod> distribution_method = context_data_ptr->distributionSessionInfo->getDistributionMethod();
     if (distribution_method && distribution_method->getString() == "OBJECT") {
         mbstf_obj_distribution_data = populate_mbstf_obj_distribution_data(context_data_ptr->info);
+        /* The MBS AS ingest endpoint is part of the configuration of the MBSTF, and the exposure endpoint that the MBSTF assigned is kept by a replace of the whole document.
+           Basis: 3GPP TS 29.581 V19.3.0, clause 6.1.6.2.5. */
+        std::optional<std::string> mbstf_exposure_url;
+        if (!create_request && context_data_ptr->distSession) {
+            const auto &answered = context_data_ptr->distSession->getObjDistributionData();
+            if (answered && *answered) mbstf_exposure_url = (*answered)->getObjRepairExpBaseUrl();
+        }
+        const bool repair_provisioned = context_data_ptr->distributionSessionInfo &&
+            context_data_ptr->distributionSessionInfo->populateObjRepairParameters(ing_session->userDataIngSessionId(), context_data_ptr->distSessionInfoKey,
+                                                                                    std::optional<std::string>(context_data_ptr->mbstfDistSessionId)).has_value();
+        const objrepairingest::Urls repair_urls = objrepairingest::forRequest(App::self().context()->objectRepairParameters.mbsAsIngestBaseUrl, repair_provisioned, mbstf_exposure_url);
+        if (repair_urls.ingest) mbstf_obj_distribution_data->setObjRepairIngestBaseUrl(repair_urls.ingest);
+        if (repair_urls.exposure) mbstf_obj_distribution_data->setObjRepairExpBaseUrl(repair_urls.exposure);
     }
     if (distribution_method && distribution_method->getString() == "PACKET") {
         mbstf_pkt_distribution_data = populate_mbstf_pkt_distribution_data(context_data_ptr->info, create_request);
