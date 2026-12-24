@@ -90,6 +90,21 @@ inline fiveg_mag_reftools::CJson withoutRequestedState(const fiveg_mag_reftools:
     return result;
 }
 
+/** The body of the answer to a GET of an MBS User Data Ingest Session, or of the collection of them: the stored representation with the mbsDistSessState of every
+ * Distribution Session left out, as the attribute is for the response to the request that created or updated the session and for no other answer. @p body is
+ * the representation of one session, or the array of them.
+ * Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.3.
+ */
+inline fiveg_mag_reftools::CJson forRetrieval(const fiveg_mag_reftools::CJson &body)
+{
+    using fiveg_mag_reftools::CJson;
+
+    if (!body.isArray()) return withoutRequestedState(body);
+    CJson result(CJson::newArray());
+    for (std::size_t idx = 0; idx < body.arraySize(); idx++) result.append(withoutRequestedState(body.index(idx)));
+    return result;
+}
+
 } /* namespace requestedstate */
 
 MBSF_NAMESPACE_STOP

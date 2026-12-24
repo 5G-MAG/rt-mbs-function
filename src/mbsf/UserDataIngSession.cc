@@ -641,7 +641,9 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                             for (const auto &ing_sess : App::self().context()->allUserDataIngSessions()) {
                                 ing_sessions.append(ing_sess->json(false));
                             }
-                            std::string body(ing_sessions.serialise());
+                            /* The answer to a retrieval carries no mbsDistSessState, which is for the response to a creation or an update.
+                               Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.3. */
+                            std::string body(requestedstate::forRetrieval(ing_sessions).serialise());
                             ogs_debug("MBS User Data Ingest Sessions collection: %s", body.c_str());
                             std::shared_ptr<Open5GSSBIResponse> response(NfServer::newResponse(std::nullopt,
                                                     "application/json", std::nullopt, std::nullopt,
@@ -686,7 +688,9 @@ bool UserDataIngSession::processEvent(Open5GSEvent &event)
                                 break;
                             }
 
-                            CJson user_data_ing_session_json(user_data_ing_sess->json(false));
+                            /* The answer to a retrieval carries no mbsDistSessState, which is for the response to a creation or an update.
+                               Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.3. */
+                            CJson user_data_ing_session_json(requestedstate::forRetrieval(user_data_ing_sess->json(false)));
                             std::string body(user_data_ing_session_json.serialise());
                             ogs_debug("Parsed JSON: %s", body.c_str());
                             std::ostringstream location;
