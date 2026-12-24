@@ -914,3 +914,11 @@ t_replica_inactive_exe = executable('test_a869d7a1acf0_replica_inactive_at_creat
     dependencies : [libmbsf_dep],
     install : false)
 test('test_a869d7a1acf0_replica_inactive_at_create', t_replica_inactive_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The MBS Service Information of the members of a multiplex, combined, see the test's own file comment.
+t_multiplex_service_info_exe = executable('test_a67404ff1a6f_multiplex_service_info',
+    'test_a67404ff1a6f_multiplex_service_info.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_a67404ff1a6f_multiplex_service_info', t_multiplex_service_info_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
