@@ -155,6 +155,9 @@ public:
          * the answer to the provisioning says INACTIVE, and the entity moves to the state of the schedule when the replica is created (see EntityState.hh).
          * Guarded by m_distSessInfosMutex. */
         bool entityHeld = false;
+        /** The Associated Delivery Procedure Description (the XML text) that the clients of the Distribution Session were last given, by the announcement of the parameters
+         * of the object repair or by an ADPD sent in-band; empty before the replica is created. Guarded by m_distSessInfosMutex. */
+        std::string adpdSent;
         /** The state that the Application Provider gave with the Distribution Session when it provisioned it, where the MBSF takes one (mbsf.requestedDistSessState), which
          * the schedule is asked with while the entity is held. Guarded by m_distSessInfosMutex. */
         std::optional<std::shared_ptr<reftools::mbsf::DistSessionState>> askedState;
@@ -363,6 +366,11 @@ public:
      *  generation of the announcement makes on its own thread. Nothing is sent when the Distribution Session is not a download session that is ACTIVE by then.
      *  Basis: 3GPP TS 26.346 V19.3.0, clause 9.3.7.3. */
     void postInBandMetadata(const std::string &dist_session_key, const std::string &content_type, const std::string &content_location, const std::string &content);
+    /** The Associated Delivery Procedure Description of the Distribution Session, made from the parameters of its object repair: the first one, made when the replica is created,
+     *  is what the clients were announced; a later one that differs is sent in-band of the download session while the replica is ACTIVE, as the parameters of the
+     *  session changed.
+     *  Basis: 3GPP TS 26.346 V19.3.0, clause 9.2. */
+    void refreshAssociatedProcedureDescription(const std::shared_ptr<ContextData> &context_data);
     void sendLocalEventPatch(const std::optional<std::string>& key);
     void sendLocalEventCarouselObjectManifest(const std::optional<std::string>& key);
     bool sendNmbsfMbsUserDataIngestResponse(const std::shared_ptr<UserDataIngDistSessId> &ids);

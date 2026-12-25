@@ -997,3 +997,12 @@ t_1045702416d5_udm_exe = executable('test_1045702416d5_udm_authorization',
     dependencies : [libmbsf_dep],
     install : false)
 test('test_1045702416d5_udm_authorization', t_1045702416d5_udm_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The Associated Delivery Procedure Description made from the object repair parameters of a Distribution Session and sent in-band when they change, see the test's own file comment.
+t_de8633785b8c_adpd_exe = executable('test_de8633785b8c_associated_procedure_description',
+    'test_de8633785b8c_associated_procedure_description.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_de8633785b8c_associated_procedure_description', t_de8633785b8c_adpd_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')

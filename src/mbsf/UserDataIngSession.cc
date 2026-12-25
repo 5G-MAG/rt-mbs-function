@@ -37,6 +37,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <memory>
 #include <random>
@@ -147,7 +148,9 @@
 #include "RequestedStateRules.hh"
 #include "MbssfService.hh"
 #include "EntityState.hh"
+#include "AssociatedProcedureRules.hh"
 #include "InBandMetadataRules.hh"
+#include "ObjRepairParameters.hh"
 #include "ExpiryRules.hh"
 
 using fiveg_mag_reftools::CJson;
@@ -1488,12 +1491,82 @@ bool UserDataIngSession::sendInBandMetadata(const std::shared_ptr<ContextData> &
     /* A new version of the Session Description of a download session is sent in-band of that session, which is sending while it is ACTIVE.
        Basis: 3GPP TS 26.346 V19.3.0, clause 9.3.7.3. */
     if (!inbandmetadata::toSend(true, object_distribution, active)) {
-        ogs_debug("The new Session Description of MBS Distribution Session %s of Ingest Session %s is not sent in-band: it is not a download session that is ACTIVE",
+        ogs_debug("The file of MBS Distribution Session %s of Ingest Session %s is not sent in-band: it is not a download session that is ACTIVE",
                   request.distSessionKey.c_str(), request.ingSessionId.c_str());
         return false;
     }
     return sendAside(context_data, AsideRequest::IN_BAND_METADATA, Nmb2Build::buildNmb2InBandMetadata, std::string(), std::string(),
                      request.contentType, request.contentLocation, request.content);
+}
+
+/* The ADPD that the parameters of the object repair of the Distribution Session give: the repair after the session from the object repair base URL and its back-off
+   parameters, and the repair during the session from the in-session parameters. */
+static std::string associated_procedure_description_of(const std::shared_ptr<UserDataIngSession::ContextData> &context_data)
+{
+    adpd::Description description;
+    if (!context_data || !context_data->distributionSessionInfo) return adpd::generate(description);
+
+    auto number = [](const std::optional<int32_t> &value) -> std::optional<unsigned long> {
+        if (!value || *value < 0) return std::nullopt;
+        return static_cast<unsigned long>(*value);
+    };
+    const auto post = context_data->distributionSessionInfo->populateObjRepairParameters(context_data->ingSessionId, context_data->distSessionInfoKey);
+    if (post && post.value() && post.value()->objectRepairParameters()) {
+        const auto &model = post.value()->objectRepairParameters();
+        adpd::PostSessionRepair repair;
+        if (model->getObjectRepairBaseLocator()) repair.serviceUris.push_back(*model->getObjectRepairBaseLocator());
+        const auto &back_off = model->getBackOffParameters();
+        if (back_off && back_off.value()) {
+            repair.offsetTime = number(back_off.value()->getOffsetTime());
+            repair.randomTimePeriod = number(back_off.value()->getRandomTimePeriod()).value_or(0);
+        }
+        if (!repair.serviceUris.empty()) description.postFileRepair = repair;
+    }
+    const auto in_session = context_data->distributionSessionInfo->populateInSessionObjRepairParameters(context_data->ingSessionId, context_data->distSessionInfoKey);
+    if (in_session && in_session.value() && in_session.value()->objectRepairParameters()) {
+        const auto &model = in_session.value()->objectRepairParameters();
+        adpd::InSessionRepair repair;
+        repair.objectDistributionBaseLocator = model->getObjectDistributionBaseLocator();
+        if (model->getObjectRepairBaseLocator()) repair.objectRepairBaseLocators.push_back(*model->getObjectRepairBaseLocator());
+        const auto &back_off = model->getBackOffParameters();
+        if (back_off && back_off.value()) {
+            repair.offsetTime = number(back_off.value()->getOffsetTime());
+            repair.randomTimePeriod = number(back_off.value()->getRandomTimePeriod());
+        }
+        if (model->getRepairLimitPercentage() && *model->getRepairLimitPercentage() >= 0) repair.repairLimitPercentage = static_cast<unsigned long>(std::lround(*model->getRepairLimitPercentage()));
+        description.inSessionRepair = repair;
+    }
+    return adpd::generate(description);
+}
+
+void UserDataIngSession::refreshAssociatedProcedureDescription(const std::shared_ptr<ContextData> &context_data)
+{
+    if (!context_data || !context_data->info || isUserServiceAnnouncementChannel(context_data->distSessionInfoKey)) return;
+    const auto &method = context_data->info->getDistrMethod();
+    const bool object_distribution = method && method->getValue() == DistributionMethod::VAL_OBJECT;
+    if (!object_distribution) return;
+
+    const std::string now = associated_procedure_description_of(context_data);
+    std::string sent;
+    bool replica_active = false;
+    {
+        std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+        if (context_data->adpdSent.empty()) {
+            /* The first description is what the announcement of the parameters says, and is not sent. */
+            context_data->adpdSent = now;
+            return;
+        }
+        sent = context_data->adpdSent;
+        replica_active = context_data->last_reported_state.getValue() == DistSessionState::VAL_ACTIVE && !context_data->release.active();
+    }
+    /* The parameters of the session changed: the new description is sent in-band of the download session, where it overwrites what the clients had.
+       Basis: 3GPP TS 26.346 V19.3.0, clause 9.2. */
+    if (!adpd::toSend(object_distribution, replica_active, sent, now)) return;
+    const InBandRequest request{context_data->ingSessionId, context_data->distSessionInfoKey, adpd::mediaType(), adpd::location(context_data->distSessionInfoKey), now};
+    if (sendInBandMetadata(context_data, request)) {
+        std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+        context_data->adpdSent = now;
+    }
 }
 
 void UserDataIngSession::postInBandMetadata(const std::string &dist_session_key, const std::string &content_type, const std::string &content_location, const std::string &content)
@@ -1779,9 +1852,9 @@ void UserDataIngSession::handleMbstfAsideResponse(ogs_sbi_xact_t *xact, int stat
     {
         const inbandmetadata::Answer answer(inbandmetadata::readAnswer(status));
         if (answer.accepted) {
-            ogs_info("The MBSTF sends the new Session Description of MBS Distribution Session %s of Ingest Session %s in-band", ids->second.c_str(), ids->first.c_str());
+            ogs_info("The MBSTF sends the file given for MBS Distribution Session %s of Ingest Session %s in-band", ids->second.c_str(), ids->first.c_str());
         } else {
-            ogs_warn("The MBSTF did not take the new Session Description of MBS Distribution Session %s of Ingest Session %s to send in-band: %s",
+            ogs_warn("The MBSTF did not take the file given for MBS Distribution Session %s of Ingest Session %s to send in-band: %s",
                      ids->second.c_str(), ids->first.c_str(), answer.problem.c_str());
         }
         break;
@@ -2288,6 +2361,8 @@ void UserDataIngSession::moveReplicasToSchedule()
             entitystate::State entity_state = state_value(context_data->info->getMbsDistSessState());
             if (entitystate::moveToSchedule(context_data->entityHeld, entity_state, want.getValue(), true, false, false, peers)) moved_entities = true;
         }
+        /* The replica has been created: the parameters of the object repair that the clients are announced are the baseline of the descriptions that follow. */
+        refreshAssociatedProcedureDescription(context_data);
         if (!replicastate::needsMove(want.getValue(), context_data->last_requested_state.getValue())) continue;
         context_data->stateUpdate = true;
         SessionIdContainer session_id{context_data->mbstfDistSessionId, ids_ptr};
@@ -3978,6 +4053,15 @@ bool UserDataIngSession::sendNmbsfMbsUserDataIngestResponse(const std::shared_pt
            representation, not as an error. attachFailedDistSessions() is a no-op when the outcome was
            not mixed, so the wholly successful case is unchanged. */
         ing_sess->attachFailedDistSessions();
+
+        /* An update may change the parameters of the object repair of a Distribution Session that is sending, which are then sent in-band.
+           Basis: 3GPP TS 26.346 V19.3.0, clause 9.2. */
+        if (is_update) {
+            ing_sess->forEachDistributionSessionInfo([&ing_sess](const std::string &, const std::shared_ptr<ContextData> &context) -> bool {
+                ing_sess->refreshAssociatedProcedureDescription(context);
+                return true;
+            });
+        }
 
         /* A narrowed MBS Service Area belongs in an update response only.
            TS 29.580 V18.8.0 clause 6.2.6.2.2, redMbsServAreaInfo: “This attribute may be present only in a response to an MBS User Data Ingest Session update/modification request.”

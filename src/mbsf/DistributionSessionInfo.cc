@@ -853,9 +853,11 @@ void DistributionSessionInfo::validate() const
 void DistributionSessionInfo::contextReportedState(const std::shared_ptr<UserDataIngSession> &ing_sess,
                                                    DistSessionState::Enum state)
 {
-    ing_sess->forEachDistributionSessionInfo([this,state](const auto &id, const auto &context) -> bool {
+    ing_sess->forEachDistributionSessionInfo([this,state,ing_sess](const auto &id, const auto &context) -> bool {
         if (context->distributionSessionInfo.get() == this) {
             context->last_reported_state = state;
+            /* A replica that reports ACTIVE is sending: the parameters of the object repair may have changed since the clients were given them. */
+            if (state == DistSessionState::VAL_ACTIVE) ing_sess->refreshAssociatedProcedureDescription(context);
             return false;
         }
         return true;
