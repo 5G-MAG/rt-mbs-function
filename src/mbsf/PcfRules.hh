@@ -56,8 +56,8 @@ inline const char *areaSessPolicyFeature() { return "1"; }
 
 /** The MbsAppSessionCtxt that the MBSF sends to create the MBS Application Session Context.
  *
- * It holds the MBS session identifier, the MBS Service Information where there is one, and the supported features; and the DNN, the S-NSSAI, and the
- * request for a location dependent MBS session (with the AreaSessPolicy feature it needs) where there are those.
+ * It holds the MBS session identifier, the MBS Service Information where there is one, and the supported features (the AreaSessPolicy feature that the MBSF
+ * supports, always); and the DNN, the S-NSSAI, and the request for a location dependent MBS session where there are those.
  * @p mbs_session_id the MbsSessionId as JSON text, @p mbs_serv_info the MbsServiceInfo as JSON text, @p snssai the Snssai as JSON text, each empty for none.
  *
  * Basis: 3GPP TS 29.537 V19.4.0, clause 5.3.2.2.2.
@@ -75,10 +75,10 @@ inline std::string appSessionContext(const std::string &mbs_session_id, const st
     add_parsed("mbsServInfo", mbs_serv_info);
     if (!dnn.empty()) cJSON_AddStringToObject(ctxt, "dnn", dnn.c_str());
     add_parsed("snssai", snssai);
-    if (location_dependent) {
-        cJSON_AddBoolToObject(ctxt, "reqForLocDepMbs", true);
-        cJSON_AddStringToObject(ctxt, "suppFeat", areaSessPolicyFeature());
-    }
+    /* The MBSF supports the AreaSessPolicy feature, so feature negotiation takes place with every request, whether the MBS session is location dependent or not.
+       Basis: 3GPP TS 29.537 V19.4.0, clause 5.3.2.2.2. */
+    cJSON_AddStringToObject(ctxt, "suppFeat", areaSessPolicyFeature());
+    if (location_dependent) cJSON_AddBoolToObject(ctxt, "reqForLocDepMbs", true);
     std::string body(text(ctxt));
     cJSON_Delete(ctxt);
     return body;

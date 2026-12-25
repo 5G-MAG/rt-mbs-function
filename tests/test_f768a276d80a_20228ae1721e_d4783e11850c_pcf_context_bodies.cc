@@ -24,6 +24,8 @@
  *
  * TS 29.537 V19.4.0 clause 5.3.2.2.2: “the MBS Service Information, if available, within the "mbsServInfo" attribute; and”
  *
+ * TS 29.537 V19.4.0 clause 5.3.2.2.2: “the list of supported features, if feature negotiation needs to take place, within the "suppFeat" attribute;”
+ *
  * TS 29.537 V19.4.0 clause 5.3.2.2.2: “the "request for location-dependent MBS session" indication within the "reqForLocDepMbs" attribute, if the "AreaSessPolicy" feature is supported and the request corresponds to an MBS Session that is an instance of a location-dependent MBS service.”
  *
  * TS 29.537 V19.4.0 clause 5.3.2.2.2: “the PCF shall create a new "Individual MBS Application Session Context" resource and respond to the NF service consumer with an HTTP "201 Created" status code, including an HTTP Location header field containing the URI of the created "Individual MBS Application Session Context" resource and the response body containing a representation of the created resource within the MbsAppSessionCtxt data structure; and”
@@ -79,7 +81,7 @@ int main()
         CHECK(member(body, "dnn").empty(), "POST: no DNN is sent where there is none");
         CHECK(member(body, "snssai").empty(), "POST: no S-NSSAI is sent where there is none");
         CHECK(member(body, "reqForLocDepMbs").empty(), "POST: no request for a location dependent MBS session for one that is not");
-        CHECK(member(body, "suppFeat").empty(), "POST: no feature negotiation is needed for one that is not location dependent");
+        CHECK(member(body, "suppFeat") == "\"1\"", "POST: the feature that the MBSF supports is negotiated in suppFeat for one that is not location dependent as well");
     }
 
     /* POST: the context of an MBS session that is an instance of a location dependent MBS service, with the DNN and the S-NSSAI */
@@ -88,7 +90,7 @@ int main()
         CHECK(member(body, "dnn") == "\"mbs.example\"", "POST: the DNN is in the dnn attribute");
         CHECK(member(body, "snssai") == snssai, "POST: the S-NSSAI is in the snssai attribute");
         CHECK(member(body, "reqForLocDepMbs") == "true", "POST: a location dependent MBS session is requested with reqForLocDepMbs set to true");
-        CHECK(member(body, "suppFeat") == "\"1\"", "POST: the AreaSessPolicy feature (number 1) that the request needs is negotiated in suppFeat");
+        CHECK(member(body, "suppFeat") == "\"1\"", "POST: the AreaSessPolicy feature (number 1) is negotiated in suppFeat, which the request for a location dependent MBS session needs");
     }
 
     /* POST: an MBS session without MBS Service Information (it is optional, "if available") */
