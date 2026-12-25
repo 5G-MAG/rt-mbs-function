@@ -18,7 +18,10 @@
  * under the License.
  */
 
+#include <array>
 #include <chrono>
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -41,6 +44,43 @@ using Time = std::chrono::system_clock::time_point;
 
 /** The media type of a Session Description. */
 inline const char *sdpMediaType() { return "application/sdp"; }
+
+/** The media type of a MIKEY message, the IANA-registered type for MIKEY, which is the type of the object that carries an MTK in the download case.
+ * Basis: 3GPP TS 33.246 V19.0.0, clause 6.3.3.2.1. */
+inline const char *mikeyMediaType() { return "application/mikey"; }
+
+/** The URL that identifies the MIKEY message of the Distribution Session in the FLUTE session: its own object, with its own identifier in the File Delivery Table. */
+inline std::string mikeyLocation(const std::string &dist_session_info_key)
+{
+    return dist_session_info_key + ".mikey";
+}
+
+/** What names the keys that a MIKEY message carries: the MSK ID and the MTK ID, as hexadecimal text; the message is sent again when it changes. */
+inline std::string keyIdentity(const std::array<std::uint8_t, 4> &msk_id, const std::optional<std::array<std::uint8_t, 2>> &mtk_id)
+{
+    static const char digits[] = "0123456789abcdef";
+    std::string identity;
+    for (const std::uint8_t octet : msk_id) {
+        identity.push_back(digits[octet >> 4]);
+        identity.push_back(digits[octet & 0x0F]);
+    }
+    identity.push_back('-');
+    if (mtk_id) {
+        for (const std::uint8_t octet : *mtk_id) {
+            identity.push_back(digits[octet >> 4]);
+            identity.push_back(digits[octet & 0x0F]);
+        }
+    }
+    return identity;
+}
+
+/** Whether the MIKEY message of the MTK is sent in-band now: the Distribution Session is one of download whose replica is ACTIVE, the keys exist, and the message is not the one
+ * of the keys that were sent before (@p sent; empty when none has been sent), so it goes when the replica starts sending and each time the MTK or the MSK changes.
+ * Basis: 3GPP TS 33.246 V19.0.0, clause 6.3.3.2.1. */
+inline bool mikeyToSend(bool object_distribution, bool replica_active, const std::string &sent, const std::string &identity)
+{
+    return object_distribution && replica_active && !identity.empty() && sent != identity;
+}
 
 /** The path components of the in-band metadata of the Distribution Session that the MBSTF knows by @p dist_session_id. */
 inline std::vector<std::string> resource(const std::string &dist_session_id)

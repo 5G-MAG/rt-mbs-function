@@ -80,6 +80,11 @@ public:
      * \param packet_method  a PACKET Distribution Session (streaming, SRTP) and not an OBJECT one (download) */
     std::optional<mbssecuritycontext::KeyInfo> securityKeys(const std::string &session_key, const reftools::mbsf::MBSUserService::ExtServiceIdsType &service_ids, bool packet_method);
 
+    /** The MIKEY message of the current MTK of the protected Ingest Session, as bytes of a string (it is binary), made for a download session; nothing for a session that is not
+     * protected or has no keys. The message carries the MTK protected by the MSK.
+     * Basis: 3GPP TS 33.246 V19.0.0, clause 6.3.3.2.1. */
+    std::optional<std::string> mikeyMessage(const std::string &session_key);
+
     /** The current keys of an Ingest Session that is protected, nothing for one that is not. */
     std::optional<mbssecuritycontext::KeyInfo> currentSecurityKeys(const std::string &session_key) const;
 

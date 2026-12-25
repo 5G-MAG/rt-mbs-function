@@ -1006,3 +1006,12 @@ t_de8633785b8c_adpd_exe = executable('test_de8633785b8c_associated_procedure_des
     install : false)
 test('test_de8633785b8c_associated_procedure_description', t_de8633785b8c_adpd_exe, suite: 'unit',
      args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# The MIKEY message of the MTK of a download session, sent in-band through the MBSTF, see the test's own file comment.
+t_b8dcaf3cae8b_mikey_exe = executable('test_b8dcaf3cae8b_mikey_in_band',
+    'test_b8dcaf3cae8b_mikey_in_band.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_b8dcaf3cae8b_mikey_in_band', t_b8dcaf3cae8b_mikey_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')

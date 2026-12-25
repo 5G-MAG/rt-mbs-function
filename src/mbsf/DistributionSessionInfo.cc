@@ -857,7 +857,10 @@ void DistributionSessionInfo::contextReportedState(const std::shared_ptr<UserDat
         if (context->distributionSessionInfo.get() == this) {
             context->last_reported_state = state;
             /* A replica that reports ACTIVE is sending: the parameters of the object repair may have changed since the clients were given them. */
-            if (state == DistSessionState::VAL_ACTIVE) ing_sess->refreshAssociatedProcedureDescription(context);
+            if (state == DistSessionState::VAL_ACTIVE) {
+                ing_sess->refreshAssociatedProcedureDescription(context);
+                ing_sess->refreshMikeyInBand(context);
+            }
             return false;
         }
         return true;

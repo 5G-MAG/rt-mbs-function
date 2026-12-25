@@ -158,6 +158,8 @@ public:
         /** The Associated Delivery Procedure Description (the XML text) that the clients of the Distribution Session were last given, by the announcement of the parameters
          * of the object repair or by an ADPD sent in-band; empty before the replica is created. Guarded by m_distSessInfosMutex. */
         std::string adpdSent;
+        /** The keys (MSK ID and MTK ID) of the MIKEY message that was last sent in-band for the Distribution Session; empty when none was. Guarded by m_distSessInfosMutex. */
+        std::string mikeySent;
         /** The state that the Application Provider gave with the Distribution Session when it provisioned it, where the MBSF takes one (mbsf.requestedDistSessState), which
          * the schedule is asked with while the entity is held. Guarded by m_distSessInfosMutex. */
         std::optional<std::shared_ptr<reftools::mbsf::DistSessionState>> askedState;
@@ -371,6 +373,9 @@ public:
      *  session changed.
      *  Basis: 3GPP TS 26.346 V19.3.0, clause 9.2. */
     void refreshAssociatedProcedureDescription(const std::shared_ptr<ContextData> &context_data);
+    /** The MIKEY message that carries the current MTK is sent in-band of a download session that is protected, when its replica is ACTIVE and each time the MTK or the MSK changes.
+     *  Basis: 3GPP TS 33.246 V19.0.0, clause 6.3.3.2.1. */
+    void refreshMikeyInBand(const std::shared_ptr<ContextData> &context_data);
     void sendLocalEventPatch(const std::optional<std::string>& key);
     void sendLocalEventCarouselObjectManifest(const std::optional<std::string>& key);
     bool sendNmbsfMbsUserDataIngestResponse(const std::shared_ptr<UserDataIngDistSessId> &ids);

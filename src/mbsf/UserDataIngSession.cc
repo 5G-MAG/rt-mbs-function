@@ -1569,6 +1569,34 @@ void UserDataIngSession::refreshAssociatedProcedureDescription(const std::shared
     }
 }
 
+void UserDataIngSession::refreshMikeyInBand(const std::shared_ptr<ContextData> &context_data)
+{
+    if (!context_data || !context_data->info || isUserServiceAnnouncementChannel(context_data->distSessionInfoKey)) return;
+    const auto &method = context_data->info->getDistrMethod();
+    const bool object_distribution = method && method->getValue() == DistributionMethod::VAL_OBJECT;
+    if (!object_distribution) return;
+    const auto keys = MbssfService::self().currentSecurityKeys(m_UserDataIngSessionId);
+    if (!keys) return;
+
+    const std::string identity = inbandmetadata::keyIdentity(keys->mskId, keys->mtkId);
+    std::string sent;
+    bool replica_active = false;
+    {
+        std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+        sent = context_data->mikeySent;
+        replica_active = context_data->last_reported_state.getValue() == DistSessionState::VAL_ACTIVE && !context_data->release.active();
+    }
+    if (!inbandmetadata::mikeyToSend(object_distribution, replica_active, sent, identity)) return;
+    const auto message = MbssfService::self().mikeyMessage(m_UserDataIngSessionId);
+    if (!message) return;
+    const InBandRequest request{context_data->ingSessionId, context_data->distSessionInfoKey, inbandmetadata::mikeyMediaType(),
+                                inbandmetadata::mikeyLocation(context_data->distSessionInfoKey), *message};
+    if (sendInBandMetadata(context_data, request)) {
+        std::lock_guard<decltype(m_distSessInfosMutex)::element_type> lock(*m_distSessInfosMutex);
+        context_data->mikeySent = identity;
+    }
+}
+
 void UserDataIngSession::postInBandMetadata(const std::string &dist_session_key, const std::string &content_type, const std::string &content_location, const std::string &content)
 {
     sendLocalEvent(MBSF_LOCAL_SEND_IN_BAND_METADATA, new InBandRequest{m_UserDataIngSessionId, dist_session_key, content_type, content_location, content});
@@ -1691,6 +1719,14 @@ void UserDataIngSession::refreshSecurityKeys()
         for (const auto &session : sessions) {
             if (session->setSecurityKeys(*keys)) session->pushChanges();
         }
+        /* A download session of the Ingest Session is given the MIKEY message of the new MTK, in-band of the session.
+           Basis: 3GPP TS 33.246 V19.0.0, clause 6.3.3.2.1. */
+        std::vector<std::shared_ptr<ContextData>> contexts;
+        forEachDistributionSessionInfo([&contexts](const std::string &, const std::shared_ptr<ContextData> &context) -> bool {
+            if (context) contexts.push_back(context);
+            return true;
+        });
+        for (const auto &context : contexts) refreshMikeyInBand(context);
     }
     armSecurityKeysRefresh();
 }

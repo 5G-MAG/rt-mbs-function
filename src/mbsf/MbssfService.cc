@@ -239,6 +239,15 @@ std::optional<mbssecuritycontext::KeyInfo> MbssfService::securityKeys(const std:
     return mbssecuritycontext::makeKeyInfo(*msk, m_runtime->currentMtk(session_key));
 }
 
+std::optional<std::string> MbssfService::mikeyMessage(const std::string &session_key)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (!m_runtime || m_sessions.find(session_key) == m_sessions.end()) return std::nullopt;
+    const auto message = m_runtime->mtkMessage(session_key);
+    if (!message) return std::nullopt;
+    return std::string(message->begin(), message->end());
+}
+
 std::optional<mbssecuritycontext::KeyInfo> MbssfService::currentSecurityKeys(const std::string &session_key) const
 {
     std::lock_guard<std::mutex> lock(m_mutex);

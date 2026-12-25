@@ -419,7 +419,11 @@ ogs_sbi_request_t *Nmb2Build::buildNmb2InBandMetadata(void *context, void *data)
     if (!req) return nullptr;
     ogs_sbi_header_set(req->http.headers, OGS_SBI_CONTENT_TYPE, args->contentType.c_str());
     ogs_sbi_header_set(req->http.headers, "Content-Location", args->contentLocation.c_str());
-    req->http.content = ogs_strdup(args->content.c_str());
+    /* The body may be binary (a MIKEY message), so it is copied by its length and not as a string. */
+    req->http.content = static_cast<char*>(ogs_malloc(args->content.size() + 1));
+    ogs_assert(req->http.content);
+    memcpy(req->http.content, args->content.data(), args->content.size());
+    req->http.content[args->content.size()] = '\0';
     req->http.content_length = args->content.size();
     return req;
 }
