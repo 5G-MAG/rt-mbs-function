@@ -59,6 +59,10 @@ public:
                           const char *reason, const char *cause);
     static bool sendResponse(Open5GSSBIStream &stream, Open5GSSBIResponse &response);
 
+    /** The answer that sendError() sends: the ProblemDetails that the Open5GS library gives an error, the type and the instance named by the request when there is one,
+     * with the Server header of the MBSF in place of the one that the Open5GS server layer adds to an answer that has none. The caller sends it. */
+    static ogs_sbi_response_t *problemResponse(int status_code, std::optional<Open5GSSBIMessage> message, const char *title, const char *reason, const char *cause);
+
     operator bool() const { return !!m_ogsServer; };
 
     std::string makeUrl(Open5GSSBIHeader &header) const;

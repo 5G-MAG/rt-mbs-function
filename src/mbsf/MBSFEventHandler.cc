@@ -20,18 +20,27 @@
 #include "ogs-proto.h"
 #include "ogs-sbi.h"
 
+#include <algorithm>
+#include <map>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "common.hh"
 #include "App.hh"
 #include "MBSMFMBSSession.hh"
+#include "PcfClient.hh"
 #include "Nmb2Handler.hh"
 #include "Open5GSEvent.hh"
 #include "Open5GSFSM.hh"
 #include "NfServer.hh"
+#include "Open5GSSBIMessage.hh"
+#include "Open5GSSBIRequest.hh"
 #include "Open5GSSBIServer.hh"
 #include "Open5GSSBIStream.hh"
+#include "AdmissionRules.hh"
+#include "RedirectRules.hh"
 #include "UserService.hh"
 #include "UserServiceAnnChannel.hh"
 #include "UserDataIngSession.hh"
@@ -46,14 +55,166 @@ MBSF_NAMESPACE_START
 
 static bool mbsf_nnrf_handle_nf_discover(ogs_sbi_xact_t *xact, ogs_sbi_message_t *recvmsg);
 
+/** Answer a request to a service of the MBSF, or a notification that the MBSF receives from the MBSTF, that the configuration redirects (mbsf.redirects)
+ * with a 307 or 308 to the same resource at another instance, in place of serving it. An entry redirects the notifications when its key notification is true
+ * and the services otherwise. The notification endpoint is that of the notification listener, and the NRF notifications are not services of the MBSF that a
+ * consumer discovers, so they are not redirected.
+ * Basis: 3GPP TS 29.500 V19.7.1, clause 6.10.9.1.
+ * \return true when the request has been answered. */
+static bool redirect_request(Open5GSEvent &event)
+{
+    if (event.id() != OGS_EVENT_SBI_SERVER) return false;
+    const std::vector<redirect::Entry> &entries(App::self().context()->redirects());
+    if (entries.empty()) return false;
+
+    Open5GSSBIRequest request(event.sbiRequest());
+    if (!request.uri() || !request.method()) return false;
+    /* Taken before the header is parsed, which does not keep the request target. */
+    const std::string request_target(request.uri());
+    const std::string method(request.method());
+
+    Open5GSSBIMessage message;
+    try {
+        message.parseHeader(request);
+    } catch (std::exception &ex) {
+        return false;
+    }
+    const std::string service_name(message.serviceName());
+
+    /* A notification of the MBSTF is a POST to the notification listener, whose first path component is notify (Nmb2Handler). */
+    bool for_notification = false;
+    if (service_name == "notify" && method == OGS_SBI_HTTP_METHOD_POST) {
+        try {
+            Open5GSSBIStream listener_stream(OGS_POINTER_TO_UINT(reinterpret_cast<ogs_sbi_stream_t*>(event.sbiData())));
+            Open5GSSBIServer server(listener_stream.server());
+            for_notification = App::self().context()->serverIsType(server, Context::MBS_NOTIFICATION_LISTENER);
+        } catch (const std::exception &) {
+            return false;
+        }
+    }
+    if (!for_notification && service_name != "nmbsf-mbs-us" && service_name != "nmbsf-mbs-ud-ingest") return false;
+
+    const std::optional<redirect::Decision> decision(redirect::decide(entries, method, request_target, for_notification));
+    if (!decision) return false;
+
+    Open5GSSBIStream stream(OGS_POINTER_TO_UINT(reinterpret_cast<ogs_sbi_stream_t*>(event.sbiData())));
+    ogs_info("Redirecting %s %s with %d to %s", method.c_str(), request_target.c_str(), decision->status, decision->location.c_str());
+    ogs_assert(true == NfServer::sendRedirect(stream, decision->status, decision->location, decision->targetNfIdHeader, std::nullopt,
+                                              App::self().mbsfAppMetadata()));
+    return true;
+}
+
+/** Turn away a request to the Nmbsf_MBSUserService or the Nmbsf_MBSUserDataIngestSession API that is over a limit of mbsf.overloadControl (429 or 503 with the
+ * cause of the NF instance or the NF service instance), that has a Content-Length header field whose value is not the length of its content (411 INCORRECT_LENGTH)
+ * or that has a query parameter, when mbsf.unsupportedQueryParameters is reject (400 INVALID_QUERY_PARAM). The Nmbsf APIs define no query parameter.
+ * Basis: 3GPP TS 29.500 V19.7.1, clause 5.2.7.2.
+ * \return true when the request has been answered. */
+static bool admit_request(Open5GSEvent &event)
+{
+    if (event.id() != OGS_EVENT_SBI_SERVER) return false;
+
+    Open5GSSBIRequest request(event.sbiRequest());
+    if (!request.uri() || !request.method() || !request.ogsSBIRequest()) return false;
+    const std::string method(request.method());
+
+    Open5GSSBIMessage message;
+    try {
+        message.parseHeader(request);
+    } catch (std::exception &ex) {
+        return false;
+    }
+    if (!message.serviceName()) return false;
+    const std::optional<admission::Service> service(admission::serviceOf(message.serviceName()));
+    if (!service) return false;
+
+    admission::Controller &controller(admission::controller());
+    const NfServer::AppMetadata &app(App::self().mbsfAppMetadata());
+    size_t components = 0;
+    while (message.resourceComponent(components)) components++;
+    Open5GSSBIStream stream(OGS_POINTER_TO_UINT(reinterpret_cast<ogs_sbi_stream_t*>(event.sbiData())));
+
+    std::optional<admission::Rejection> rejection(controller.admitRequest(*service, admission::Controller::clock::now()));
+    std::string detail("The request rate is over the limit of the NF");
+    if (rejection && rejection->cause == admission::Cause::NF_SERVICE_CONGESTION_RISK) detail = "The request rate is over the limit of the NF service";
+    if (!rejection && controller.limits().hasCountLimit()) {
+        const admission::Creation creation(admission::creationOf(message.serviceName(), method,
+                                                                 message.resourceComponent(0) ? message.resourceComponent(0) : "",
+                                                                 message.resourceComponent(1) != nullptr));
+        if (creation != admission::Creation::NONE) {
+            admission::Counts held;
+            held.userServices = App::self().context()->UserServices.size();
+            held.ingestSessions = App::self().context()->allUserDataIngSessions().size();
+            held.statusSubscriptions = App::self().context()->userDataIngStatSubscs().size();
+            rejection = controller.admitCreation(creation, held);
+            detail = (rejection && rejection->cause == admission::Cause::NF_CONGESTION) ? "The NF holds as many resources as its limit"
+                                                                                       : "The NF service holds as many resources of this kind as its limit";
+        }
+    }
+    if (rejection) {
+        const fiveg_mag_reftools::ProblemCause &cause(admission::problemCause(rejection->cause));
+        ogs_info("Turning away %s %s with %d %s", method.c_str(), request.uri(), cause.statusCode(), cause.cause().c_str());
+        ogs_assert(true == NfServer::sendOverloadError(stream, cause, components, message, app, std::nullopt, detail, rejection->retryAfter));
+        return true;
+    }
+
+    static const std::string absent("\x01" "absent");
+    const std::string declared(request.headerValue("Content-Length", absent));
+    if (admission::contentLengthIncorrect(declared == absent ? std::optional<std::string>() : std::optional<std::string>(declared), request.contentLength())) {
+        ogs_error("Content-Length [%s] is not the length of the content [%zu]", declared.c_str(), request.contentLength());
+        ogs_assert(true == NfServer::sendError(stream, ProblemCause::INCORRECT_LENGTH, components, message, app, std::nullopt, std::nullopt,
+                                               "The Content-Length header field does not give the length of the content"));
+        return true;
+    }
+
+    /* An unsupported query parameter is rejected for a method that is not safe, and for a safe one as the configuration says.
+       Basis: 3GPP TS 29.500 V19.7.1, clause 5.2.9. */
+    if (admission::rejectsQueryParameters(method, controller.rejectUnsupportedQueryParameters()) && request.ogsSBIRequest()->http.params) {
+        std::vector<std::string> names;
+        for (auto hi = ogs_hash_first(request.ogsSBIRequest()->http.params); hi; hi = ogs_hash_next(hi)) {
+            names.emplace_back(reinterpret_cast<const char*>(ogs_hash_this_key(hi)));
+        }
+        std::sort(names.begin(), names.end());
+        const std::vector<std::string> unsupported(admission::unsupportedQueryParameters(names));
+        if (!unsupported.empty()) {
+            std::map<std::string, std::string> invalid_params;
+            for (const std::string &name : unsupported) invalid_params.emplace(name, "Unsupported query parameter");
+            ogs_error("Unsupported query parameter [%s]", unsupported.front().c_str());
+            /* the features that the service supports, as it announced them to the NRF, are listed with the rejection */
+            std::optional<fiveg_mag_reftools::CJson> problem_json;
+            const ogs_sbi_nf_service_t *nf_service = (ogs_sbi_self() && ogs_sbi_self()->nf_instance)
+                    ? ogs_sbi_nf_service_find_by_name(ogs_sbi_self()->nf_instance, OpenAPI_service_name_FromString(const_cast<char*>(message.serviceName()))) : nullptr;
+            const std::optional<std::string> features(admission::listedFeatures(nf_service ? nf_service->supported_features : nullptr));
+            if (features) {
+                problem_json = fiveg_mag_reftools::CJson::newObject();
+                problem_json->set("supportedFeatures", fiveg_mag_reftools::CJson::newString(*features));
+            }
+            ogs_assert(true == NfServer::sendError(stream, ProblemCause::INVALID_QUERY_PARAM, components, message, app, std::nullopt, std::nullopt,
+                                                   "The request has a query parameter, and this API has none", problem_json, invalid_params));
+            return true;
+        }
+    }
+
+    return false;
+}
+
 void MBSFEventHandler::dispatch(Open5GSFSM &fsm, Open5GSEvent &event)
 {
     // Handle Open5GS FSM events here
+    /* What the MB-SMF's delivery status of a Broadcast MBS Session gives rise to is known to the Ingest Session, which MBSMFMBSSession does not link. */
+    static const bool delivery_status_handled = (MBSMFMBSSession::setDeliveryStatusHandler(&UserDataIngSession::setMBSSessionDeliveryStatus), true);
+    (void)delivery_status_handled;
+    static const bool tmgi_first_handled = (MBSMFMBSSession::setTmgiAllocatedFirstHandler(&UserDataIngSession::tmgiAllocatedBeforeSession), true);
+    static const bool policy_failure_handled = (MBSMFMBSSession::setPolicyFailureHandler(&UserDataIngSession::setMBSSessionPolicyFailure), true);
+    (void)tmgi_first_handled;
+    (void)policy_failure_handled;
+    if (redirect_request(event)) return;
+    if (admit_request(event)) return;
 
     if (UserService::processEvent(event)) return;
     if (UserDataIngStatSubsc::processEvent(event)) return;
     if (UserDataIngSession::processEvent(event)) return;
     if (Nmb2Handler::processEvent(event)) return;
+    if (PcfClient::processEvent(event)) return;
     if (MBSMFMBSSession::processEvent(event)) return;
     if (UserServiceAnnChannel::processEvent(event)) return;
     if (mb_smf_sc_process_event(event.ogsEvent())) return;
@@ -210,6 +371,9 @@ void MBSFEventHandler::dispatch(Open5GSFSM &fsm, Open5GSEvent &event)
                                 UserDataIngSession::failParkedMbstfRequest(sbi_xact,
                                         std::string("the NRF answered the MBSTF discovery with status ")
                                         + std::to_string(message.resStatus()));
+                            } else {
+                                /* A request for the MBS Application Session Context is told that there is no instance to send it to. */
+                                PcfClient::discoveryFailed(sbi_xact);
                             }
                         }
 
@@ -344,6 +508,9 @@ void MBSFEventHandler::dispatch(Open5GSFSM &fsm, Open5GSEvent &event)
                           break;
                     }
 
+                    /* A request for the MBS Application Session Context that the BSF or the PCF never answered is an answer of none to the context. */
+                    if (PcfClient::requestTimedOut(sbi_xact, sbi_xact_id)) break;
+
                     /* An Nmb2 create that never gets an answer is the MBSF failing to establish the
                        Distribution Session at the MBSTF just as much as a rejected one is. The call
                        filters on the transaction's own request, so transactions for anything else
@@ -435,6 +602,8 @@ static bool mbsf_nnrf_handle_nf_discover(ogs_sbi_xact_t *xact, ogs_sbi_message_t
         ogs_error("No SearchResult");
         if (service_type == OpenAPI_service_name_nmbstf_distsession) {
             UserDataIngSession::failParkedMbstfRequest(xact, "the NRF's discovery answer carries no search result");
+        } else {
+            PcfClient::discoveryFailed(xact);
         }
         return false;
     }
@@ -450,6 +619,8 @@ static bool mbsf_nnrf_handle_nf_discover(ogs_sbi_xact_t *xact, ogs_sbi_message_t
         //return;
     }
     bool xact_consumed = false;
+    /* A request for the MBS Application Session Context is sent to the instance of the BSF or the PCF that was found. */
+    if (PcfClient::handleDiscover(nf_instance, xact, xact_consumed)) return xact_consumed;
     ogs_expect(true == UserDataIngSession::handleMbstfDiscover(nf_instance, xact, xact_consumed));
     return xact_consumed;
 }

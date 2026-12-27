@@ -25,7 +25,6 @@
 #include <netdb.h>
 
 // standard template library includes
-#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <exception>
@@ -55,12 +54,13 @@
 #include "DistributionSessionInfo.hh"
 #include "MBSFNetworkFunction.hh"
 #include "MBSMFMBSSession.hh"
-#include "MBSPlmnId.hh"
 #include "MBSProblemCause.hh"
 #include "NfServer.hh"
 #include "Nmb2Build.hh"
 #include "Open5GSEvent.hh"
 #include "QoSReq.hh"
+#include "InBandMetadataRules.hh"
+#include "ServiceNameDescRules.hh"
 #include "UserDataIngSession.hh"
 #include "UserService.hh"
 #include "UserServiceDesc.hh"
@@ -70,10 +70,11 @@
 #include "openapi/model/MbsSessionId.h"
 #include "openapi/model/ObjDistributionOperatingMode.h"
 #include "openapi/model/ObjAcquisitionMethod.h"
-#include "openapi/model/PlmnId.h"
-#include "openapi/model/Tmgi.h"
 
 #include "utilities.hh"
+#include "AnnouncementTmgiRules.hh"
+#include "openapi/model/Tmgi.h"
+#include "openapi/model/PlmnId.h"
 
 #include "UserServiceAnnBundle.hh"
 
@@ -83,10 +84,7 @@ using reftools::mbsf::MBSDistributionSessionInfo;
 using reftools::mbsf::MbsSessionId;
 using reftools::mbsf::ObjDistributionOperatingMode;
 using reftools::mbsf::ObjAcquisitionMethod;
-using reftools::mbsf::PlmnId;
-using reftools::mbsf::Tmgi;
 
-LIBRTSDP_NAMESPACE_USING(Attribute);
 LIBRTSDP_NAMESPACE_USING(SDP);
 LIBRTSDP_NAMESPACE_USING(ConnectionInformation);
 LIBRTSDP_NAMESPACE_USING(MediaDescription);
@@ -155,9 +153,10 @@ void UserServiceAnnBundle::worker()
         }
 
         user_data_ing_session->forEachDistributionSessionInfo([this](const auto &id, const auto &ctx) -> bool {
-            /* A Distribution Session the MBSF stopped after a severe error is no longer advertised, so its Session Description is not part of the bundle.
-               Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
-            if (ctx->severeErrorHold) return true;
+            /* Only the Distribution Sessions that the announcement describes have a Session Description in the bundle: not one that has yet to be ESTABLISHED,
+               nor one that the MBSF stopped after a severe error.
+               Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.6. */
+            if (!ctx->describedInAnnouncement()) return true;
             if (!writeServiceDescriptionProtocolDoc(ctx)) {
                 ogs_error("Unable to write SDP file");
             }
@@ -191,8 +190,7 @@ bool UserServiceAnnBundle::writeAnnouncement()
     if (!user_data_ing_session) return false;
     std::shared_ptr<UserServiceDesc> user_service_desc = user_data_ing_session->userServiceDesc();
     //const std::shared_ptr<reftools::mbsf::UserServiceDescription> &user_service_description = user_service_desc->userServiceDescription();
-    fiveg_mag_reftools::CJson json = user_service_desc->json(true);
-    std::string json_str(json.serialise());
+    std::string json_str(announcementDocument(user_service_desc));
 
     std::filesystem::path abs_directory_path{App::self().context()->userServiceAnnDocRoot()};
     try {
@@ -221,50 +219,6 @@ bool UserServiceAnnBundle::writeAnnouncement()
 
 }
 
-/* The value the mbs-servicetype attribute's tmgi field takes for this Distribution Session, or
-   nullopt if the session has no TMGI at all.
-
-   Either of two TMGIs can be the session's real one and both are read here: the TMGI MB-SMF
-   allocated in answer to a TMGI-allocation request (ContextData::tmgi), and the TMGI the AF itself
-   supplied in mbsSessionId.tmgi (ContextData::afSuppliedTmgi). The two are mutually exclusive by
-   construction -- createMbsSession() requests allocation only when the AF supplied none.
-
-   tmgi_announcement_value() (utilities.cc) does the encoding TS 26.517 cl.6.2.2.2 specifies. */
-static std::optional<uint64_t> announcement_tmgi(const std::shared_ptr<UserDataIngSession::ContextData> &dist_session_ctx)
-{
-    ogs_plmn_id_t plmn;
-    std::string mbs_service_id;
-
-    if (dist_session_ctx->tmgi) {
-        /* A TMGI object can exist before the MB-SMF has assigned an MBS Service ID to it: the
-           library documents mb_smf_sc_tmgi_new() as creating a TMGI that "has no mbs_service_id",
-           and the field is a char* that is then NULL. Building a std::string from a null pointer
-           is undefined and ended the process, losing every other session over one request that
-           arrived while a TMGI was still being assigned. The announcement simply omits the TMGI
-           until there is one to announce. */
-        if (!dist_session_ctx->tmgi->mbs_service_id || !*dist_session_ctx->tmgi->mbs_service_id) {
-            return std::nullopt;
-        }
-        plmn = dist_session_ctx->tmgi->plmn;
-        mbs_service_id = dist_session_ctx->tmgi->mbs_service_id;
-    } else if (dist_session_ctx->afSuppliedTmgi) {
-        const std::shared_ptr<PlmnId> &af_plmn_id = dist_session_ctx->afSuppliedTmgi->getPlmnId();
-        if (!af_plmn_id) {
-            ogs_error("AF supplied a TMGI with no plmnId, so no TMGI can be announced");
-            return std::nullopt;
-        }
-        MBSPlmnId mbs_plmn_id(af_plmn_id);
-        // mncLen() from the digit count of the provisioned string, not from the numeric value: a
-        // 3-digit MNC beginning with a zero is numerically below 100.
-        ogs_plmn_id_build(&plmn, mbs_plmn_id.mcc(), mbs_plmn_id.mnc(), mbs_plmn_id.mncLen());
-        mbs_service_id = dist_session_ctx->afSuppliedTmgi->getMbsServiceId();
-    } else {
-        return std::nullopt;
-    }
-
-    return tmgi_announcement_value(plmn, mbs_service_id);
-}
-
 bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_ptr<UserDataIngSession::ContextData> &dist_session_ctx)
 {
     auto user_data_ing_session = m_userDataIngSession.lock();
@@ -282,8 +236,10 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
     // std::optional<std::shared_ptr<...>>, and front() being present says nothing about whether
     // front()'s own optional is empty; hence the check below.
     const auto &serv_name_descs = user_data_ing_session->mbsUserService()->getMBSUserService()->getServNameDescs();
+    // The session name is the name of the first entry, or its description where the entry gives no name.
+    // Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.7.
     std::string session_name = (!serv_name_descs.empty() && serv_name_descs.front().has_value())
-        ? serv_name_descs.front().value()->getServName().value_or(std::string("-"))
+        ? servicenamedesc::announcedName(servicenamedesc::Entry{serv_name_descs.front().value()->getServName(), serv_name_descs.front().value()->getServDescrip()}).value_or(std::string("-"))
         : std::string("-");
 
     auto [start_time, end_time] = user_data_ing_session->activeTimeRange();
@@ -291,7 +247,6 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
                                                             end_time.value_or(TimingInformation::NO_TIMESTAMP));
 
     int family = AF_UNSPEC;
-    std::string svc_str;
     std::string ssm_source;
     std::string ssm_dest;
     std::string ssm_proto;
@@ -363,37 +318,46 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
        service's own type is already carried per Distribution Session for exactly this kind of
        decision (see UserDataIngSession.cc's own BROADCAST test), so use it, and fall back to the
        address-shape guess only where the type is unknown. */
+    announcementtmgi::ServiceType service_type = dist_session_ctx->ssm ? announcementtmgi::ServiceType::MULTICAST
+                                                                       : announcementtmgi::ServiceType::BROADCAST;
     if (!dist_session_ctx->userServType.empty()) {
-        svc_str = (ogs_strcasecmp(dist_session_ctx->userServType.c_str(), "BROADCAST") == 0)
-                      ? "broadcast" : "multicast";
-    } else if (svc_str.empty()) {
-        svc_str = dist_session_ctx->ssm ? "multicast" : "broadcast";
+        service_type = (ogs_strcasecmp(dist_session_ctx->userServType.c_str(), "BROADCAST") == 0)
+                           ? announcementtmgi::ServiceType::BROADCAST : announcementtmgi::ServiceType::MULTICAST;
     }
 
-    /* The attribute is written only for the cases the specification defines it for, and only in the
-       form its own syntax allows.
+    /* The TMGI is the one of the MBS Session where the MB-SMF has allocated it, and the one in the mbsSessionId of the Distribution Session where the
+       Application Provider nominated it, or the MBSF allocated it before the MBS Session. A TMGI object can exist before the MB-SMF has assigned an MBS
+       Service ID to it (the library documents mb_smf_sc_tmgi_new() as creating a TMGI that "has no mbs_service_id", and the field is then NULL), which is no
+       TMGI to announce yet.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 6.2.2.2. */
+    std::optional<uint64_t> tmgi_number;
+    if (dist_session_ctx->tmgi && dist_session_ctx->tmgi->mbs_service_id && *dist_session_ctx->tmgi->mbs_service_id) {
+        tmgi_number = tmgi_announcement_value(dist_session_ctx->tmgi->plmn, dist_session_ctx->tmgi->mbs_service_id);
+    } else if (dist_session_ctx->info) {
+        const std::optional<std::shared_ptr<MbsSessionId> > &session_id = dist_session_ctx->info->getMbsSessionId();
+        if (session_id.has_value() && session_id.value() && session_id.value()->getTmgi().has_value() && session_id.value()->getTmgi().value() &&
+                session_id.value()->getTmgi().value()->getPlmnId()) {
+            const auto &tmgi = session_id.value()->getTmgi().value();
+            tmgi_number = announcementtmgi::tmgiDecimal(tmgi->getMbsServiceId(), tmgi->getPlmnId()->getMcc(), tmgi->getPlmnId()->getMnc());
+        }
+    }
+    if (!tmgi_number) {
+        const bool tmgi_known = (dist_session_ctx->tmgi && dist_session_ctx->tmgi->mbs_service_id) ||
+                                (dist_session_ctx->info && dist_session_ctx->info->getMbsSessionId().has_value() &&
+                                 dist_session_ctx->info->getMbsSessionId().value() && dist_session_ctx->info->getMbsSessionId().value()->getTmgi().has_value());
+        if (tmgi_known) ogs_error("The TMGI of %s is not an MBS Service ID and a PLMN, omitting the MBS service type from the announcement",
+                                  dist_session_ctx->distSessionInfoKey.c_str());
+    }
 
-       TS 26.517 V18.6.0 clause 6.2.2.1, Extensions: "When an MBS Session is of MBS Service Type
-       Broadcast or when the Multicast MBS Session Type uses a TMGI as MBS Session ID, the MBS service
-       type of MBS Session declaration attribute as defined in clause 6.2.2.2 shall be present in the
-       Session Description."
-
-       Clause 6.2.2.2 gives the line no TMGI-less form: "mbs-service-type-declaration-line =
-       "a=mbs-servicetype:" ("broadcast"/"multicast" SP tmgi) CRLF". So a Multicast MBS Session
-       identified by an SSM alone -- which TS 29.580 neither allocates a TMGI for nor requires one of
-       (its table 6.2.6.2.3-1 NOTE 2 asks for allocation only when locationDependent is also true) --
-       carries no such attribute, rather than a truncated one that no receiver can parse.
-
-       A Broadcast session always reaches a TMGI, supplied or allocated, so the missing-TMGI case
-       there is an error to report rather than a shape to emit. */
-    std::optional<std::string> mbs_servicetype;
-    const std::optional<uint64_t> tmgi_val = announcement_tmgi(dist_session_ctx);
-    if (tmgi_val.has_value()) {
-        mbs_servicetype = std::format("{} {}", svc_str, tmgi_val.value());
-    } else if (svc_str == "broadcast") {
-        ogs_error("No TMGI for Broadcast Distribution Session %s, so %s cannot carry the mbs-servicetype"
-                  " attribute TS 26.517 cl.6.2.2.1 requires of it",
-                  dist_session_ctx->distSessionInfoKey.c_str(), sdp_filename.string().c_str());
+    /* A Multicast MBS Session that is identified by an SSM address has no TMGI and no attribute, as the attribute has no form without a TMGI.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 6.2.2.1. */
+    std::optional<std::string> service_type_value;
+    if (announcementtmgi::attributeRequired(service_type, tmgi_number.has_value())) {
+        service_type_value = announcementtmgi::attributeValue(service_type, tmgi_number);
+        if (!service_type_value) {
+            ogs_warn("The Broadcast MBS Session of %s has no TMGI yet, the MBS service type is not in the announcement until it has",
+                     dist_session_ctx->distSessionInfoKey.c_str());
+        }
     }
 
 
@@ -554,6 +518,20 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
                                      object_distribution ? "0" : "octet-stream", {}));
     }
 
+    /* What the Session Description said before this update, for the new version of it that an extended end time makes.
+       Basis: 3GPP TS 26.346 V19.3.0, clause 9.3.7.3. */
+    std::string sdp_before;
+    TimingInformation::timestamp_type old_end_time = TimingInformation::NO_TIMESTAMP;
+    if (dist_session_ctx->sdp) {
+        try {
+            sdp_before = std::format("{}", *dist_session_ctx->sdp);
+        } catch (const std::out_of_range &) {
+            sdp_before.clear();
+        }
+        if (!dist_session_ctx->sdp->timingInformations().empty()) old_end_time = dist_session_ctx->sdp->timingInformations().front()->endTime();
+    }
+    const bool end_extended = dist_session_ctx->sdp && inbandmetadata::endExtended(old_end_time, timings->endTime(), TimingInformation::NO_TIMESTAMP);
+
     if (dist_session_ctx->sdp) {
         // Update existing SDP
         if (dist_session_ctx->sdp->sessionName() != session_name) dist_session_ctx->sdp->sessionName(session_name);
@@ -592,9 +570,7 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
     }
 
 
-    if (mbs_servicetype.has_value()) {
-        dist_session_ctx->sdp->sessionAttributeAdd("mbs-servicetype", mbs_servicetype.value());
-    }
+    if (service_type_value) dist_session_ctx->sdp->sessionAttributeAdd("mbs-servicetype", *service_type_value);
 
     // TS 26.346 V18.2.0 clause 7.3.2.8 gives the shape of this attribute, and an example of it:
     /* Declared only for a session that has FEC. TS 26.346 V18.2.0 clause 7.3.2.8: "This attribute
@@ -649,8 +625,12 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
     // SSM address family, so the announcement document is not written and the caller is told; uncaught
     // it would end the MBSF process on every BROADCAST activation using PUSH or SINGLE.
     std::string sdp_content;
+    bool new_sdp_version = false;
     try {
         sdp_content = std::format("{}", *dist_session_ctx->sdp);
+        /* A Session Description that says something other than the one before is a new version of it, whose origin the library has moved with the changes made to it.
+           Basis: 3GPP TS 26.346 V19.3.0, clause 9.3.7.3. */
+        new_sdp_version = inbandmetadata::newVersion(sdp_before, sdp_content);
     } catch (const std::out_of_range &ex) {
         ogs_error("Failed to serialise SDP for %s: %s", sdp_filename.string().c_str(), ex.what());
         return false;
@@ -661,6 +641,12 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
         rv = writeToFile(metadata_dir.string(), sdp_filename.string(), "Content-Type: application/sdp\r\n", err);
         if (rv) {
             addToServingFiles(sdp_filename.string());
+            /* When the end time was extended the new version is sent in-band of the download session, which the MBSTF does for the file that it is given.
+               Basis: 3GPP TS 26.346 V19.3.0, clause 9.3.7.3. */
+            if (new_sdp_version && end_extended) {
+                user_data_ing_session->postInBandMetadata(dist_session_ctx->distSessionInfoKey, inbandmetadata::sdpMediaType(),
+                                                          inbandmetadata::sessionDescriptionLocation(dist_session_ctx->distSessionInfoKey), sdp_content);
+            }
         } else {
             ogs_error("Failed to write metadata for %s, Error: %s", sdp_filename.string().c_str(), err.c_str());
         }

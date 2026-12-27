@@ -39,14 +39,17 @@
 #include "openapi/model/UserServiceDescription.h"
 #include "openapi/model/UserServiceDescription_descriptions_inner.h"
 #include "openapi/model/UserServiceDescription_names_inner.h"
+#include "openapi/model/UserServiceDescriptions.h"
 
 // Header include for this class
+#include "ServiceLanguage.hh"
 #include "UserServiceDesc.hh"
 
 using fiveg_mag_reftools::CJson;
 using reftools::mbsf::UserServiceDescription;
 using reftools::mbsf::UserServiceDescription_descriptions_inner;
 using reftools::mbsf::UserServiceDescription_names_inner;
+using reftools::mbsf::UserServiceDescriptions;
 using fiveg_mag_reftools::ModelException;
 
 MBSF_NAMESPACE_START
@@ -90,6 +93,19 @@ CJson UserServiceDesc::json(bool as_request = false) const
     return m_userServiceDescription->toJSON(as_request);
 }
 
+CJson UserServiceDesc::descriptionsDocument(const std::vector<std::shared_ptr<UserServiceDescription>> &descriptions)
+{
+    UserServiceDescriptions document;
+    bool any = false;
+    for (const auto &description : descriptions) {
+        if (!description) continue;
+        document.addUserServiceDescriptions(description);
+        any = true;
+    }
+    if (!any) throw std::invalid_argument("a User Service Descriptions document conveys one or more User Service Description objects");
+    return document.toJSON(false);
+}
+
 UserServiceDesc &UserServiceDesc::populateAndSetDistributionSessionDescriptions(const std::list<std::shared_ptr<DistributionSessionDesc>> &distribution_session_descs)
 {
     for(const auto &distribution_session_desc : distribution_session_descs) {
@@ -119,10 +135,14 @@ UserServiceDesc &UserServiceDesc::populateAndSetNames(const std::list<std::share
      for(const auto &name: names) {
         std::shared_ptr<reftools::mbsf::UserServiceDescription_names_inner> user_service_description_names = nullptr;
         if (!name) continue;
+        /* The language of an entry is an ISO 639-2 alpha-3 code, and the property is mandatory, so an entry whose language is not one is not announced.
+           Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.3. */
+        const auto language = servicelang::announced(name->second);
+        if (!language) continue;
 
         user_service_description_names.reset(new UserServiceDescription_names_inner());
         user_service_description_names->setName(name->first);
-        user_service_description_names->setLang(name->second);
+        user_service_description_names->setLang(*language);
 
         m_userServiceDescription->addNames(std::move(user_service_description_names));
     }
@@ -134,10 +154,14 @@ UserServiceDesc &UserServiceDesc::populateAndSetDescriptions(const std::list<std
      for(const auto &description: descriptions) {
         std::shared_ptr<reftools::mbsf::UserServiceDescription_descriptions_inner> user_service_description_descriptions = nullptr;
         if (!description) continue;
+        /* The language of an entry is an ISO 639-2 alpha-3 code, and the property is mandatory, so an entry whose language is not one is not announced.
+           Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.3. */
+        const auto language = servicelang::announced(description->second);
+        if (!language) continue;
 
         user_service_description_descriptions.reset(new UserServiceDescription_descriptions_inner());
         user_service_description_descriptions->setDescription(description->first);
-        user_service_description_descriptions->setLang(description->second);
+        user_service_description_descriptions->setLang(*language);
 
         m_userServiceDescription->addDescriptions(std::move(user_service_description_descriptions));
     }

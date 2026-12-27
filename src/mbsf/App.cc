@@ -26,6 +26,7 @@
 #include "mbsf-version.h"
 #include "MBSFEventHandler.hh"
 #include "MBSFNetworkFunction.hh"
+#include "NfServerHeaderRules.hh"
 #include "Open5GSFSM.hh"
 #include "Open5GSEvent.hh"
 #include "Open5GSSockAddr.hh"
@@ -122,6 +123,8 @@ void App::initialise()
     std::string nf_name("MBSF-");
     nf_name += m_app->serverName();
     m_appMetadata.serverName(nf_name);
+    /* The answers of the layers below the API handlers name the same product. */
+    nfserverheader::product(nf_name);
 
     if (!m_app->sbiOpen()) {
         throw std::runtime_error("Open SBI servers failed!");

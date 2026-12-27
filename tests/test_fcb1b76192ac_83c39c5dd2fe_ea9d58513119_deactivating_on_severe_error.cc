@@ -54,7 +54,8 @@
  *
  * TS 26.502 V19.6.0 clause 4.6.1: “3. At the provisioned start date–time of the parent MBS User Data Ingest Session (or immediately if the start date–time is in the past at the point of provisioning) the MBS Distribution Session shall transition into the ACTIVE state.”
  *
- * Steps 4c and 4d, the release in the MBSTF and at the MB-SMF, are not part of this change: after the deactivation has been sent the state is INACTIVE.
+ * Steps 4c and 4d, the release in the MBSTF and at the MB-SMF, which end DEACTIVATING, are covered by test_80dfb60d20ab_09081d7e0aed_release_and_reestablish.cc.
+ * What is simulated here is the decisions of the schedule, which end in INACTIVE once the deactivation has been issued, as they do once the release is done.
  */
 
 #include <cstdio>
@@ -133,7 +134,7 @@ struct Session {
         hold = true;
         info = severeerror::STATE_ON_SEVERE_ERROR;                       /* DEACTIVATING: 4a and 4b are carried out */
         send(severeerror::effectiveState(schedule(), hold));             /* 4b: the deactivation to the MBSTF */
-        info = severeerror::STATE_ONCE_DEACTIVATION_ISSUED;              /* 4c and 4d are not taken: INACTIVE */
+        info = severeerror::STATE_ONCE_DEACTIVATION_ISSUED;              /* 4c and 4d done: INACTIVE (the release is not simulated here) */
     }
 };
 

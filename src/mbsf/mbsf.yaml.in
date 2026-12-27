@@ -26,6 +26,19 @@ mbsf:
     - addr: 127.0.0.67
       port: 7777
 
+  # OAuth 2.0 access tokens (TS 33.501 clause 13.4.1, TS 29.500 clause 6.7.3, TS 29.580 clauses 6.1.9 and 6.2.9). All of it is off unless set, and the check
+  # and the requests for tokens are those of the Open5GS SBI library, the one of the NRF of Open5GS.
+  #  o require_token: the MBSF rejects a request to the Nmbsf_MBSUserService or the Nmbsf_MBSUserDataIngestSession API that has no valid access token, with 401
+  #    (no token or an invalid one) or 403 (not the audience, or the scope of the API is missing) and the WWW-Authenticate challenge. The scope of an API is the
+  #    name of its service (nmbsf-mbs-us, nmbsf-mbs-ud-ingest). The notifications that the MBSF receives are not protected. The MBSF checks the ES256 signature
+  #    with the public key (or the certificate) of the NRF, a PEM file; it stops at start if it is set to require a token and the key cannot be used.
+  #  o use_token: the MBSF asks the NRF (sbi.client.nrf above) for an access token before a request to the Nmbstf-distsession or the Nmbsmf_MBSSession API.
+  #oauth2:
+  #  require_token: true
+  #  issuer: 5a0e0d8a-0000-4000-8000-000000000001                   # the NF instance id of the NRF
+  #  issuer_public_key: @sysconfdir@/open5gs/oauth2/nrf-ec-public.pem
+  #  use_token: true
+
   # The max-age, in seconds, of the Cache-Control header of the answers (TS 26.517 V18.6.0 clause 8.2.3.4).
   # defaultMaxAge applies to every resource that has no value of its own below, 60 where it is not set.
   # A value is a whole number of seconds from 0 to 2147483647 (RFC 9111 section 1.2.2); anything else is reported
@@ -88,9 +101,97 @@ mbsf:
   #    freqBandIndicator: 78
   #    aRFCNValue: 641280
 
+  # How the MBS Client keeps its clock for an announced MBS Distribution Session (TS 26.517 V19.3.0 clause 5.2.11). Whether the NR SIB9 is transmitted
+  # is a property of the radio network and the time service is hosted by the MBS AS, and the specifications do not say how the MBSF learns either, so
+  # they are listed here; this key is this implementation's own configuration, not a specified interface. When set, ranTimeTransmitted (default false)
+  # says that SIB9 is transmitted, and timeServiceEndpoints, in order of precedence (the first has the highest priority), are the endpoints of the MBS AS
+  # time service. protocolScheme is one of urn:mpeg:dash:utc:sntp:2014 and urn:mpeg:dash:utc:http-xsdate:2014 (clause C.3); accuracy is optional, a
+  # positive number of milliseconds.
+  # Where no endpoint is listed and ranTimeTransmitted is not true, the endpoint is the time service of the MBS AS co-located with the MBSTF, which
+  # answers a GET of /time on its address, when the MBSF knows that address: the objectRepairBaseLocator of objectRepairParameters with hostedBy: mbstf.
+  # It is announced with the scheme urn:mpeg:dash:utc:http-xsdate:2014 and no accuracy, the clock of that MBS AS being the one of its host. To rely on
+  # SIB9 alone set ranTimeTransmitted: true and list none. Where there is no such address and the key is not set, the description of a Distribution
+  # Session has no timeSynchronizationParameters, which clause 5.2.4 reads as the use of SIB9; where it is set with neither an endpoint nor
+  # ranTimeTransmitted: true the MBSF is refused at start.
+  #timeSynchronization:
+  #  ranTimeTransmitted: false
+  #  timeServiceEndpoints:
+  #    - protocolScheme: urn:mpeg:dash:utc:http-xsdate:2014
+  #      endpoint: https://time.example.org/now
+  #      accuracy: 100
+
+  # The MBS AS ingest endpoint for push-based ingest at MBS-12 (TS 26.502 V19.6.0 clause 4.3.4: "The MBS AS ingest endpoint is included in the
+  # configuration provided to the MBSTF at reference point Nmb2."): mbsAsIngestBaseUrl of objectRepairParameters, an absolute http or https URL without a query or
+  # a fragment, which the MBSF writes into objRepairIngestBaseUrl of the Object Distribution Data of the Nmb2 requests (create and update) of every Distribution
+  # Session that object repair is provisioned for, and then no objRepairExpBaseUrl (TS 29.581 table 6.1.6.2.5-1 NOTE 6: the two are mutually exclusive). The
+  # specifications do not say how the MBSF learns the MBS AS, so the operator gives it. Not set (the default): none is written, and the objects that the MBSTF
+  # exposes for pull-based ingest are the way the MBS AS gets them. This key sits with the other objectRepairParameters, which are not repeated here.
+  #objectRepairParameters:
+  #  mbsAsIngestBaseUrl: https://mbs-as.example.org/ingest
+
+  # The certificates that the MBSF trusts for the HTTPS servers it calls, among them the MBSTF's object manifest push endpoint (Nmb2) when that is
+  # served over HTTPS (TS 26.517 V19.3.0 clause 8.2.1.1: "TLS [24] shall be supported on these interfaces"): a PEM file, given to libcurl in place of
+  # its default bundle file for every HTTPS request the MBSF makes. Not set: libcurl's defaults. A file that cannot be read, is a directory or holds no PEM certificate stops the MBSF at start.
+  #tlsCaFile: /etc/open5gs/tls/ca.pem
   activeDistributionSessionsSoftLimit: 1000
   activeUserServicesSoftLimit: 50
   actPeriodGoToEstablishedState: 60
+
+# The MBS Security Function (MBSSF, TS 26.502 clause 4.3.4A) as a module of the MBSF: the key management server of reference point MBS-10 (TS 33.246 Annex G,
+# HTTP Digest with the keys of GBA or AKMA), the delivery of the MSK in MIKEY messages over UDP, the rotation of the MSK and the MTK, and the
+# SecurityDescription (TS 26.517 clause 5.2.10) that each protected Distribution Session is announced with. This root key is this implementation's own
+# configuration, not a specified interface; without it the MBSF protects nothing and announces no SecurityDescription.
+# Whether the Distribution Sessions are protected is set here because the flag of the Application Provider has no attribute in the OpenAPI of
+# Nmbsf_MBSUserDataIngestSession: protection is all (the default) or none. The MBSSF answers 504 to the UEs that authenticate when no BSF (gba) or AAnF (akma)
+# is configured to ask for their credentials. A UE that says in its User-Agent that it supports AKMA (the product token 3gpp-akma) is asked to authenticate with
+# AKMA when akma is set, and with GBA otherwise.
+#mbssf:
+#  protection: all
+#  keyDomain:                       # the Key Domain ID of the MSKs is the MCC and the MNC of the operator
+#    mcc: "001"
+#    mnc: "01"
+#  keyManagement:                   # what the SecurityDescription announces
+#    addresses:                     # the key management servers, absolute URLs; the host of the first is the FQDN of the NAF (nafFqdn can set another)
+#      - https://mbssf.example.org:8443
+#    uiccKeyManagement: false       # UICC based key management is required
+#    gba2gAllowed: false            # 2G GBA is permitted
+#    backOff:                       # the back-off of the MBSF Client before its first MSK request, in seconds (at least one of the two)
+#      offsetTime: 10
+#      randomTimePeriod: 30
+#  server:                          # where the key management endpoint listens
+#    address: 0.0.0.0
+#    port: 8443
+#    tls:                           # PEM files; without them the endpoint is served over cleartext HTTP (TS 26.517 clause 8.2.1.1)
+#      privateKey: /etc/open5gs/tls/mbssf-key.pem
+#      certificate: /etc/open5gs/tls/mbssf-cert.pem
+#  mikey:                           # the delivery of the MSK to the UE
+#    bindPort: 2269                 # the UDP port that the verification messages of the UEs come to
+#    uePort: 2269                   # the UDP port of the UEs (TS 33.246 clause 6.4.1)
+#    requestAck: true
+#    retransmitInterval: 5          # seconds
+#    maxAttempts: 4
+#  keys:
+#    mskLifetime: 86400             # seconds; none given: the MSK does not expire
+#    mtkLifetime: 600               # seconds; none given: the MTK is not renewed with time
+#  gba:                             # the BSF that the keys of the UEs come from (the MBSSF is the NAF); without it GBA is not offered
+#    bsfUrl: http://bsf.example.org:7777   # the apiRoot of Nbsp_GBA (TS 29.309)
+#    uaSecurityProtocolId: "0100000001"    # five octets as ten hexadecimal characters, the Ua security protocol of TS 33.246 (TS 33.220 annex H.3)
+#    maxCacheAge: 30                # seconds that the keys of a B-TID are kept at most (never past the key expiry time of the BSF)
+#    timeout: 5                     # seconds to wait for the BSF
+#    http2PriorKnowledge: false     # HTTP/2 without an upgrade, for a BSF that is served over cleartext
+#    caFile: /etc/open5gs/tls/ca.pem   # the certificates trusted for an https BSF; the system ones when not given
+#  akma:                            # the AAnF that KAF comes from (the MBSSF is the AF); without it AKMA is not offered
+#    aanfUrl: http://aanf.example.org:7777   # the apiRoot of Naanf_AKMA (TS 29.535)
+#    uaSecurityProtocolId: "0100000001"      # the second part of the AfId, as for gba
+#    maxCacheAge: 30                # seconds that the key of an A-KID is kept at most (never past the expiry time of KAF)
+#    timeout: 5                     # seconds to wait for the AAnF
+#    http2PriorKnowledge: false
+#    caFile: /etc/open5gs/tls/ca.pem
+#  users:                           # who may register for which user service (the user identity is the IMPI of GBA or the GPSI of AKMA)
+#    allowAll: false
+#    list:
+#      - user: impi-1@ims.example.org
+#        services: [urn:3gpp:mbms:example:service:1]
 
 mbsaf:
   server:
@@ -100,6 +201,21 @@ mbsaf:
 #      port: 8888
 #    - addr: 10.0.45.1   # MBS-5 (to MBSF Client in UE)
 #      port: 8888
+#
+#   TLS (TS 26.517 V19.3.0 clause 8.2.1.1: "TLS [24] shall be supported on these interfaces"). Add a tls block to an entry to serve
+#   HTTPS, and only HTTPS, on that address: "pem" is the certificate file (followed by any intermediates), "key" the file of its private
+#   key, "password" the password of the key if it is encrypted. Files that cannot be used (unreadable, a directory, empty, not PEM, a key that is not the
+#   certificate's, or an encrypted key that does not open with the password) stop the MBSF at start with an error naming the file, whether or not
+#   another entry could be served; it never falls back to cleartext. A password for a key that is not encrypted is warned about and not used. The URLs announced for the first server
+#   are then https URLs, with the address of the entry as their host unless "advertise" gives a name, which has to be one that the
+#   certificate carries. The object locator that the MBSTF is given (MBS-11) names the server that the MBSTF reaches, with that
+#   entry's address, port and scheme, so entries of different schemes can be mixed. The MBSTF and the clients have to trust the certificate.
+#    - addr: 127.0.0.67
+#      port: 8443
+#      advertise: mbsf.example.org
+#      tls:
+#        pem: /etc/open5gs/tls/mbsf.crt
+#        key: /etc/open5gs/tls/mbsf.key
 
 ################################################################################
 # SBI Server

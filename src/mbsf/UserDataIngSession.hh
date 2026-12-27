@@ -49,6 +49,7 @@
 #include "ActivePeriods.hh"
 #include "ActivePeriodsRepRule.hh"
 #include "DistributionSessionInfo.hh"
+#include "SessionRelease.hh"
 #include "SubscribedEvents.hh"
 
 namespace fiveg_mag_reftools {
@@ -95,6 +96,14 @@ public:
         std::string ingSessionId;
         reftools::mbsf::DistSessionState::Enum state;
     };
+    /** A file that the MBSTF is to send in-band in the FLUTE session of a Distribution Session (see InBandMetadataRules.hh). */
+    struct InBandRequest {
+        std::string ingSessionId;
+        std::string distSessionKey;
+        std::string contentType;
+        std::string contentLocation;
+        std::string content;
+    };
 
     enum class MBSSessionState {
         NO = 0,       // no session
@@ -130,7 +139,30 @@ public:
         // The MBSTF reported an error while this Distribution Session was ACTIVE and the MBSF stopped it (see SevereErrorHold.hh). Kept until the schedule
         // is no longer ACTIVE, so that the schedule does not put the Distribution Session back to ACTIVE in the same active period. Guarded by m_distSessInfosMutex.
         bool severeErrorHold = false;
+        // Where the Distribution Session is in the release after a severe error and the establishment at the next active period (see SessionRelease.hh).
+        // Guarded by m_distSessInfosMutex.
+        sessionrelease::ReleaseCycle release;
+        /** Whether the Distribution Session is left out of the announcement: it was stopped by a severe error, or it is being released or established. */
+        bool advertisementWithheld() const { return severeErrorHold || release.active(); }
+        /** The Distribution Session has been ESTABLISHED or ACTIVE and not withheld at some time, so the announcement describes it from then on (SessionAnnouncementRules.hh).
+         * Guarded by m_distSessInfosMutex. */
+        bool announcedBefore = false;
+        /** Whether the announcement describes the Distribution Session now; it records that the Distribution Session is announced once it is advertised.
+         * The caller holds m_distSessInfosMutex. */
+        bool describedInAnnouncement();
         bool markForDeletion = false;
+        /** The entity of the Distribution Session is held INACTIVE: it was provisioned by the Application Provider and the MBSTF has not created its replica yet, so
+         * the answer to the provisioning says INACTIVE, and the entity moves to the state of the schedule when the replica is created (see EntityState.hh).
+         * Guarded by m_distSessInfosMutex. */
+        bool entityHeld = false;
+        /** The Associated Delivery Procedure Description (the XML text) that the clients of the Distribution Session were last given, by the announcement of the parameters
+         * of the object repair or by an ADPD sent in-band; empty before the replica is created. Guarded by m_distSessInfosMutex. */
+        std::string adpdSent;
+        /** The keys (MSK ID and MTK ID) of the MIKEY message that was last sent in-band for the Distribution Session; empty when none was. Guarded by m_distSessInfosMutex. */
+        std::string mikeySent;
+        /** The state that the Application Provider gave with the Distribution Session when it provisioned it, where the MBSF takes one (mbsf.requestedDistSessState), which
+         * the schedule is asked with while the entity is held. Guarded by m_distSessInfosMutex. */
+        std::optional<std::shared_ptr<reftools::mbsf::DistSessionState>> askedState;
         std::string distSessionId = std::string{};
         bool MBSTFDistSessionDeleted = false;
         std::string mbstfNFInstanceId = std::string{};
@@ -148,7 +180,19 @@ public:
         // mb-smf-service-consumer library's own contract (mbs-session.h's own documented
         // contract for mb_smf_sc_mbs_session_set_tmgi()).
         std::shared_ptr<reftools::mbsf::Tmgi> afSuppliedTmgi = nullptr;
+        // The TMGI of this Distribution Session is one that the MB-SMF allocated at the request of the MBSF, with the MBS Session (TS 29.580 V19.6.0
+        // clause 5.3.2.2.2). It stays set when the MBS Session is created again under that TMGI, and tells the MBSF the TMGI is its own to de-allocate.
+        bool tmgiRequestedFromMbsmf = false;
         std::string mbstfNotificationUrl = std::string{};
+        // The subscription that the MBSF made at the MBSTF with a StatusSubscribe request of its own (mbsf.mbstfStatusSubscription "separate"), as the MBSTF
+        // identified it, for the StatusUnsubscribe. Empty when there is none. Guarded by m_distSessInfosMutex.
+        std::string mbstfSubscriptionId = std::string{};
+        // When the MBSTF gave the subscription an expiry time: the time after which the subscription becomes invalid, the lifetime that the MBSTF granted, when the
+        // MBSF renews it and whether a renewal is in flight. Guarded by m_distSessInfosMutex.
+        std::optional<std::chrono::system_clock::time_point> mbstfSubscriptionExpiry = std::nullopt;
+        std::chrono::seconds mbstfSubscriptionLifetime = std::chrono::seconds(0);
+        std::chrono::system_clock::time_point mbstfSubscriptionRenewAt = std::chrono::system_clock::time_point{};
+        bool mbstfSubscriptionRenewing = false;
         uint64_t tsi;
         reftools::mbsf::DistSessionState last_requested_state;
         reftools::mbsf::DistSessionState last_reported_state;
@@ -185,7 +229,9 @@ public:
         MBSF_LOCAL_SEND_MBSTF_PATCH_ROLLBACK,
         MBSF_LOCAL_SEND_MBSTF_PATCH_BUILD,
         MBSF_LOCAL_SEND_MBSTF_CAROUSE_OBJECT_MANIFEST_BUILD,
-        MBSF_LOCAL_SET_DIST_SESSION_STATE
+        MBSF_LOCAL_SET_DIST_SESSION_STATE,
+        MBSF_LOCAL_PROGRESS_RELEASE,
+        MBSF_LOCAL_SEND_IN_BAND_METADATA
     };
 
     const std::string &userDataIngSessionId() const { return m_UserDataIngSessionId; };
@@ -200,6 +246,39 @@ public:
     const bool isIncludedInCarouselObjectManifest() const { return m_includedInCarouselObjectManifest;};
     ogs_sbi_xact_t *nmbstfDiscoverOnly(const std::shared_ptr<ContextData> &data);
     ogs_sbi_xact_t *nmbstfDiscoverAndSend(const std::shared_ptr<UserDataIngDistSessId> &ids, ogs_sbi_build_f build, void *context, void *data);
+
+    /** The requests that the MBSF makes at the MBSTF next to the creation, update and release of the Distribution Session. None of them is what a step of the
+     *  Ingest Session waits for: what they ask is not tracked with the requests that are (see hasMbstfRequestInFlight()), and a failure of one is reported in
+     *  the log and nowhere else. */
+    enum class AsideRequest {
+        SUBSCRIBE,   ///< Nmbstf_MBSDistributionSession_StatusSubscribe, a POST to the subscriptions of the Distribution Session
+        UPDATE,      ///< Nmbstf_MBSDistributionSession_StatusSubscribe to update the subscription, a PATCH of it
+        UNSUBSCRIBE, ///< Nmbstf_MBSDistributionSession_StatusUnsubscribe, a DELETE of the subscription
+        RETRIEVE,    ///< Nmbstf_MBSDistributionSession_Retrieve, a GET of the Distribution Session
+        IN_BAND_METADATA ///< a POST of a file to send in-band in the FLUTE session, the new version of the Session Description of a download session
+    };
+    /** Subscribe to the events of the Distribution Session at the MBSTF with a request of its own, once the MBSTF has created it. Done only when the MBSF is
+     *  configured for it (mbsf.mbstfStatusSubscription "separate"), otherwise the subscription is in the creation of the Distribution Session.
+     *  Basis: 3GPP TS 26.502 V19.6.0, clause 5.3 step 12; 3GPP TS 29.581 V19.3.0, clause 5.2.2.6.2. */
+    bool subscribeToMbstfStatus(const std::shared_ptr<ContextData> &context_data);
+    /** Extend the subscriptions whose expiry time is near, before they become invalid, by the lifetime that the MBSTF granted to them: the timer of the Ingest
+     *  Session calls it. The subscription that the MBSTF no longer holds is made again.
+     *  Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.6.3. */
+    void renewMbstfSubscriptions();
+    /** Remove the subscription that subscribeToMbstfStatus() made, as the Distribution Session is released.
+     *  Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.7.1. */
+    void unsubscribeFromMbstfStatus(const std::shared_ptr<ContextData> &context_data);
+    /** Read the Distribution Session at the MBSTF, to learn the state it holds after an update that the MBSTF did not answer or refused.
+     *  Basis: 3GPP TS 29.581 V19.3.0, clause 5.2.2.5.1. */
+    bool retrieveFromMbstf(const std::shared_ptr<ContextData> &context_data);
+    /** What an MBSTF transaction is, when it is one of the requests above. */
+    static std::optional<AsideRequest> asideRequest(ogs_sbi_xact_t *xact);
+    /** The MBSTF answered a request of the kind above: @p status, the Location header and the content of the answer. */
+    static void handleMbstfAsideResponse(ogs_sbi_xact_t *xact, int status, const char *location, const std::string &content);
+    /** The MBSTF answered a request of the transaction with a 308 that names another MBSTF instance (3gpp-Sbi-Target-Nf-Id): the requests that follow for the
+     * Distribution Session are made to that instance, when the MBSF knows it.
+     *  Basis: 3GPP TS 29.500 V19.7.1, clause 6.10.9.1. */
+    static void mbstfMovedPermanently(ogs_sbi_xact_t *xact, const std::string &nf_instance_id);
     UserDataIngSession &setNFInstance(OpenAPI_service_name_e service_type, ogs_sbi_nf_instance_t *nf_instance);
 
     UserDataIngSession &alwaysActive() {m_activePeriods.reset(new AlwaysActive(m_UserDataIngSessionId)); return *this;};
@@ -217,14 +296,30 @@ public:
     UserDataIngSession &createTimer();
     UserDataIngSession &createCurrentStateTimer();
     bool startTimer();
+    /** The end of the last active period of actPeriods has passed: release the Ingest Session and delete it, as when the Application Provider deletes it,
+     * once its Distribution Sessions are created and nothing is outstanding for them, or try again shortly.
+     * Basis: 3GPP TS 29.580 V19.6.0, clause 5.3.2.2.2. */
+    void expire();
     const reftools::mbsf::DistSessionState &getDistSessionState(const std::optional<std::shared_ptr<reftools::mbsf::DistSessionState> > &user_state) const;
     /** The state to apply to a Distribution Session: the one the schedule gives, except that a Distribution Session held back by a severe error is not
      *  ACTIVE. Every place that wants the state from the schedule asks here, so that the schedule alone never puts such a session back to ACTIVE.
      *  @p context_data may be null, for a Distribution Session with no context yet. */
     reftools::mbsf::DistSessionState wantedDistSessionState(const std::shared_ptr<ContextData> &context_data,
                                                             const std::optional<std::shared_ptr<reftools::mbsf::DistSessionState> > &user_state) const;
+    /** The state that the replica of a Distribution Session has in the body of its creation in the MBSTF: INACTIVE for one that an Application Provider provisioned,
+     *  which the MBSF moves to the state of the schedule once the MBSTF has answered (moveReplicasToSchedule()), and the state of the schedule for the Distribution
+     *  Session of the announcement channel (see ReplicaState.hh). */
+    reftools::mbsf::DistSessionState stateAtMbstfCreate(const std::shared_ptr<ContextData> &context_data);
+    /** The entity of a Distribution Session that was held INACTIVE moves to the state of the schedule when the MBSTF has created its replica (the MB-SMF is given its activity
+     *  status and the subscribers are told), and the MBSF moves the replica of a Distribution Session to the state of the schedule, with an update to the MBSTF, when it was
+     *  created in another state. See EntityState.hh. */
+    void moveReplicasToSchedule();
+    /** The state that the entity of the Distribution Session is to hold when the schedule wants @p user_state: INACTIVE while the entity is held (see EntityState.hh). */
+    reftools::mbsf::DistSessionState storedDistSessionState(const std::shared_ptr<ContextData> &context_data,
+                                                            const std::optional<std::shared_ptr<reftools::mbsf::DistSessionState> > &user_state) const;
     /** The MBSTF reported an error severe enough that the Distribution Session cannot continue: DEACTIVATING, stop advertising it, tell the MB-SMF and the
-     *  MBSTF, then INACTIVE. Steps 4c and 4d of the life-cycle (the release at the MBSTF and at the MB-SMF) are not taken. */
+     *  MBSTF (steps 4a and 4b), release it in the MBSTF and at the MB-SMF (steps 4c and 4d), after which it is INACTIVE, still provisioned and established
+     *  again at the next active period (see SessionRelease.hh). */
     void deactivateOnSevereError(const std::shared_ptr<ContextData> &context_data);
 
     void processUserDataIngSessionUpdate(ogs_pool_id_t stream_id, const std::shared_ptr<Open5GSSBIRequest> &request, fiveg_mag_reftools::CJson &json,
@@ -232,6 +327,8 @@ public:
     void processDistributionSessionInfo(ogs_pool_id_t stream_id, const std::shared_ptr<Open5GSSBIRequest> &request);
     void handleUserDataIngSessionUpdate(ogs_pool_id_t stream_id, const std::shared_ptr<Open5GSSBIRequest> &request);
     void updateMbstfRemovedDistSession();
+    /** Whether the Distribution Session of @p context_data, marked for deletion or not as @p marked says, is deactivated before it is removed. */
+    bool needsDeactivationBeforeRemoval(const std::shared_ptr<ContextData> &context_data, bool marked);
     const std::shared_ptr<ServiceScheduleDesc> &findServiceScheduleDesc(const std::string &id) const;
     void addToDistributionSessionInfos(const std::string &key, const std::shared_ptr<ContextData> &context);
     std::shared_ptr< UserDataIngSession::ContextData > getDistributionSessionInfoData(const std::string &key) const;
@@ -250,12 +347,35 @@ public:
      */
     std::size_t sendMbstfDelRequests(const std::optional<std::string>& key = std::nullopt);
 
+    /** Whether a Distribution Session of this Ingest Session is ACTIVE and has to be deactivated before it is released, because the Application Provider destroys
+     * the Ingest Session or the Distribution Session earlier than the provisioned end date-time, see expiry::deactivatesBeforeRemoval(). */
+    bool needsDeactivationBeforeRemoval();
+
+    /** As sendMbstfDelRequests() for the whole Ingest Session, except that the Distribution Sessions that need it are deactivated first (steps 4a and 4b of the
+     * life-cycle), and released at the MBSTF and at the MB-SMF (steps 4c and 4d) once the MBSTF has answered; call requestRemoval() or queue the response of the
+     * DELETE before, as the teardown is what ends the release.
+     *
+     * \return how many Distribution Sessions will report that they are removed. Zero means there was nothing left registered to tear down. */
+    std::size_t sendMbstfDelRequestsAfterDeactivation();
+
     /** Mark the whole Ingest Session as being removed on behalf of its parent MBS User Service. */
     void requestRemoval() { m_removalRequested = true; }
 
     void sendMbstfPatchRollbackRequests();
 
     void sendLocalEvent(OgsExtendedEventId event_id, void *data);
+    /** Ask for the file to be given to the MBSTF for the Distribution Session @p dist_session_key, from the event loop: the new version of its Session Description, which the
+     *  generation of the announcement makes on its own thread. Nothing is sent when the Distribution Session is not a download session that is ACTIVE by then.
+     *  Basis: 3GPP TS 26.346 V19.3.0, clause 9.3.7.3. */
+    void postInBandMetadata(const std::string &dist_session_key, const std::string &content_type, const std::string &content_location, const std::string &content);
+    /** The Associated Delivery Procedure Description of the Distribution Session, made from the parameters of its object repair: the first one, made when the replica is created,
+     *  is what the clients were announced; a later one that differs is sent in-band of the download session while the replica is ACTIVE, as the parameters of the
+     *  session changed.
+     *  Basis: 3GPP TS 26.346 V19.3.0, clause 9.2. */
+    void refreshAssociatedProcedureDescription(const std::shared_ptr<ContextData> &context_data);
+    /** The MIKEY message that carries the current MTK is sent in-band of a download session that is protected, when its replica is ACTIVE and each time the MTK or the MSK changes.
+     *  Basis: 3GPP TS 33.246 V19.0.0, clause 6.3.3.2.1. */
+    void refreshMikeyInBand(const std::shared_ptr<ContextData> &context_data);
     void sendLocalEventPatch(const std::optional<std::string>& key);
     void sendLocalEventCarouselObjectManifest(const std::optional<std::string>& key);
     bool sendNmbsfMbsUserDataIngestResponse(const std::shared_ptr<UserDataIngDistSessId> &ids);
@@ -340,6 +460,8 @@ public:
                                                          const std::string &dist_session_id);
     static void setMBSSessionFlag(const UserDataIngDistSessId &ids);
     static void setMBSSessionDeleted(const UserDataIngDistSessId &ids);
+    /** The MB-SMF reported the delivery status of the Broadcast MBS Session of this Distribution Session: raises the events it gives rise to. */
+    static void setMBSSessionDeliveryStatus(const UserDataIngDistSessId &ids, bool started);
     static void setMBSTFDistSessionDeletedFlag(const std::string &dist_session_id);
     static bool processEvent(Open5GSEvent &event);
     static bool handleMbstfDiscover(ogs_sbi_nf_instance_t *nf_instance, ogs_sbi_xact_t *xact, bool &xact_consumed);
@@ -352,6 +474,8 @@ public:
     static std::optional<std::string> getObjectDistributionUrl(const std::shared_ptr<reftools::mbsf::MBSDistributionSessionInfo> &info);
     static std::list<std::optional<std::string>, fiveg_mag_reftools::OgsAllocator<std::optional<std::string>>> getObjectAcquisitionIds(const std::shared_ptr<reftools::mbsf::MBSDistributionSessionInfo> &info);
     static bool tmgi(mb_smf_sc_tmgi_t *tmgi, const UserDataIngDistSessId &ids);
+    /** The TMGI of the MBS Session of the Distribution Session is the one that the MBSF allocated before it, with Nmbsmf_TMGI_Allocate (mbsf.tmgiAllocation first). */
+    static bool tmgiAllocatedBeforeSession(const UserDataIngDistSessId &ids);
     static std::optional<std::string> getObjectIngestBaseUrl(const std::shared_ptr<reftools::mbsf::DistSession> &session);
 
     static void removeDistributionSessionInfos(const UserDataIngDistSessId &ids);
@@ -422,6 +546,8 @@ public:
     void pushNotificationsEvent() const;
 
     bool checkIfAllMBSDistributionSessionsEstablishedOrActive();
+    /** Whether at least one Distribution Session is ESTABLISHED or ACTIVE and not withheld, so that the announcement is made or made again. */
+    bool checkIfAnyMBSDistributionSessionAdvertised();
     const std::shared_ptr<UserService> &mbsUserService();
 
     bool distributionSessionInfoHasMbstfandMbsSession(const std::string &key);
@@ -443,6 +569,10 @@ public:
     void resetCarouselObject();
     /** The MBS-1 URL of the announcement bundle, when there is one to announce (TS 26.517 V19.2.0 clause 8A.2). */
     void forEachMbs1AnnouncementUrl(std::function<void(const std::string &)> fn) const;
+    /** The URLs of the announcement bundle that the USER_SER_AD notification gives: the MBS-1 URL (option 4a) and the MBS-5 URL of a VIA_MBS_5 service (option 4b),
+     * each when there is one to announce, in that order.
+     *  Basis: 3GPP TS 26.502 V19.6.0, clause 5.2. */
+    void forEachAnnouncementUrl(std::function<void(const std::string &)> fn) const;
     /** Have every status subscription on this session report the User Service Announcement again.
      *
      * Called where the announcement is (re)configured. The state itself lives on each subscription,
@@ -455,9 +585,14 @@ public:
     void requiresUserServiceAnnouncement();
 
     static void changeDistSessionState(void *data);
+    static void renewMbstfSubscriptionsTimer(void *data);
+    static void securityKeysTimer(void *data);
     static void currentDistSessionState(const UserDataIngDistSessId &ids);
 
     static void setMBSSessionFailureFlag(const UserDataIngDistSessId &ids, const std::optional<fiveg_mag_reftools::ProblemCause> &cause = std::nullopt, const std::optional<fiveg_mag_reftools::CJson> &problem_detail_json = std::nullopt);
+    /** The PCF refused the MBS Application Session Context of the MBS Session of the Distribution Session, or did not answer: as setMBSSessionFailureFlag(), with
+     * the policy control failure of the Distribution Session as the event that is registered. */
+    static void setMBSSessionPolicyFailure(const UserDataIngDistSessId &ids, const std::optional<fiveg_mag_reftools::ProblemCause> &cause = std::nullopt, const std::optional<fiveg_mag_reftools::CJson> &problem_detail_json = std::nullopt);
     /* The MB-SMF's answer to an update of an existing MBS Session: no cause for success, otherwise the
        cause and detail its refusal is reported with. */
     static void setMBSSessionUpdateResult(const UserDataIngDistSessId &ids, const std::optional<fiveg_mag_reftools::ProblemCause> &cause, const std::optional<fiveg_mag_reftools::CJson> &problem_detail_json);
@@ -518,18 +653,52 @@ public:
     static void removeXact(ogs_sbi_xact_t* xact, ogs_pool_id_t xact_id);
     static int numberOfDistributionSessions();
 
-    static void clearRegistries() { std::lock_guard<std::recursive_mutex> lock(s_registry_mutex); s_xactRegistry.clear(); s_distSessionIdRegistry.clear(); };
+    static void clearRegistries() { std::lock_guard<std::recursive_mutex> lock(s_registry_mutex); s_xactRegistry.clear(); s_asideXacts.clear(); s_distSessionIdRegistry.clear(); };
 
 private:
+    static void recordMbsSessionFailure(const UserDataIngDistSessId &ids, const std::optional<fiveg_mag_reftools::ProblemCause> &cause,
+                                        const std::optional<fiveg_mag_reftools::CJson> &problem_detail_json,
+                                        SubscribedEvents::EventTypeBitMask failure_event, const std::string &failure_info);
     void updateContexts(ogs_pool_id_t stream_id, const std::shared_ptr<Open5GSSBIRequest> &request);
     void _changeDistSessionState();
     void stopAdvertisingAfterSevereError();
+    /** The peers of the release cycle of a Distribution Session: the MBSTF and the MB-SMF as this MBSF reaches them. */
+    std::unique_ptr<sessionrelease::Peers> releasePeers(const std::shared_ptr<ContextData> &context_data);
+    /** A request to the MBSTF for the Distribution Session has ended: go on with the release if it was waiting for that. Queued as an event so that the
+     *  request is gone from the registry when it is looked at. */
+    void queueReleaseProgress(const std::shared_ptr<ContextData> &context_data);
+    void releaseMbstfEnded(const std::shared_ptr<ContextData> &context_data);
+    void mbsSessionReleased(const std::shared_ptr<ContextData> &context_data);
+    /** Whether this Ingest Session is being removed, by its Application Provider or with its MBS User Service: then the whole teardown has the Distribution
+     *  Sessions, and a release in progress gives way to it. */
+    bool teardownRequested();
+    /** The MB-SMF answered the creation of the MBS Session of a Distribution Session that is being established again. */
+    void reestablishMbsSessionResult(const std::shared_ptr<ContextData> &context_data, bool created);
+    void reestablishMbstfResult(const std::shared_ptr<ContextData> &context_data, bool created);
     UserDataIngSession &setUserServiceAnnBundler();
+    bool sendAside(const std::shared_ptr<ContextData> &context_data, AsideRequest kind, ogs_sbi_build_f build, const std::string &subscription_id,
+                   const std::string &expiry_time = std::string(), const std::string &content_type = std::string(), const std::string &content_location = std::string(),
+                   const std::string &content = std::string());
+    /** Give the MBSTF the file of @p request to send in-band in the FLUTE session of the Distribution Session, where that is one of download that is ACTIVE.
+     *  Basis: 3GPP TS 26.346 V19.3.0, clause 9.3.7.3. */
+    bool sendInBandMetadata(const std::shared_ptr<ContextData> &context_data, const InBandRequest &request);
+    /** Takes the expiry time that the MBSTF gave to the subscription of @p context_data (nothing when it gave none), and arms the renewal. */
+    void noteMbstfSubscriptionExpiry(const std::shared_ptr<ContextData> &context_data, const std::optional<std::string> &expiry_time);
+    /** Starts the timer of the renewals at the earliest of the times at which a subscription is renewed, and stops it when there is none. */
+    void armMbstfSubscriptionRenewal();
+    /** Give the MB-SMF the multicast session security context of the keys that the MBSSF module has in use now, in an Update of each multicast MBS Session that has not
+     *  been given them, and arm the timer for the next change of the keys.
+     *  Basis: 3GPP TS 23.247 V19.3.0, clause 6.13. */
+    void refreshSecurityKeys();
+    /** Starts the timer that looks for new keys a little after the keys of the Ingest Session are due to change, and stops it for keys that do not expire. */
+    void armSecurityKeysRefresh();
     void populateCarouselObject(const std::shared_ptr<Open5GSSBINFInstance> &nf_instance);
-    void populateObjectCarousel(const std::string &user_serv_ann_server_addr);
+    void populateObjectCarousel(const std::string &object_locator);
 
     static std::recursive_mutex s_registry_mutex;
     static std::map<ogs_sbi_xact_t*, std::shared_ptr<UserDataIngDistSessId>> s_xactRegistry;
+    // The transactions of s_xactRegistry that are an AsideRequest, and which one. Guarded by s_registry_mutex.
+    static std::map<ogs_sbi_xact_t*, AsideRequest> s_asideXacts;
     static std::map<std::string, std::shared_ptr<UserDataIngDistSessId>> s_distSessionIdRegistry;
 
     std::shared_ptr<reftools::mbsf::MBSUserDataIngSession> m_MBSUserDataIngSession;
@@ -544,13 +713,21 @@ private:
     std::string m_UserDataIngSessionId;
     std::shared_ptr<ActivePeriodsBase> m_activePeriods;
     std::unique_ptr<Open5GSTimer> m_activePeriodsTimer;
+    // The timer of the renewals of the subscriptions at the MBSTF. Guarded by the event loop, as the timer is.
+    std::unique_ptr<Open5GSTimer> m_subscriptionRenewalTimer;
+    // The timer of the refresh of the multicast session security context at the MB-SMF. Guarded by the event loop, as the timer is.
+    std::unique_ptr<Open5GSTimer> m_securityKeysTimer;
     bool m_startTimer;
+    // The timer is waiting to release the Ingest Session at the end of its schedule, not to move its Distribution Sessions to another state. Guarded by the event loop, as the timer is.
+    bool m_expiryArmed = false;
     int32_t m_serviceScheduleDescriptionVersion; // next ver no.
     std::shared_ptr<UserServiceAnnBundle> m_userServiceAnnBundle;
     std::shared_ptr<std::recursive_mutex> m_carouselObjectMutex;
     std::shared_ptr<CarouselObject> m_carouselObject;
     // The MBS-1 URL of the bundle of a PASSED_BACK service, which needs no carousel object. Guarded by m_carouselObjectMutex.
     std::optional<std::string> m_passedBackMbs1Url;
+    // The MBS-5 URL of the announcement of a VIA_MBS_5 service once its bundle is available, which the USER_SER_AD notification gives. Guarded by m_carouselObjectMutex.
+    std::optional<std::string> m_viaMbs5Url;
     bool m_userServiceAnnBundleAvailable;
     bool m_includedInCarouselObjectManifest;
     //std::shared_ptr<ObjManifest> m_carouselObjectManifest;

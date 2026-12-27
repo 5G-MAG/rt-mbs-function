@@ -115,6 +115,13 @@ test_service_announcement_media_types_exe = executable('test_service_announcemen
     install : false)
 test('test_service_announcement_media_types', test_service_announcement_media_types_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# The User Service Descriptions document that is the root part of the bundles of the MBSF (announcement.json, MBS-5), see the test's own file comment.
+test_user_service_descriptions_document_exe = executable('test_user_service_descriptions_document', 'test_user_service_descriptions_document.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_user_service_descriptions_document', test_user_service_descriptions_document_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
 # The GeographicArea model, an anyOf of seven shapes, see the test's own file comment.
 test_geographic_area_exe = executable('test_geographic_area', 'test_geographic_area.cc',
     include_directories : [libmbsf_libinc, libinc],
@@ -169,6 +176,40 @@ test_announcement_bundle_url_exe = executable('test_announcement_bundle_url', 't
     dependencies : [libmbsf_dep],
     install : false)
 test('test_announcement_bundle_url', test_announcement_bundle_url_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# startUserServAnnServer(): the server of the co-located MBS AF is HTTPS when given a certificate and is not started, not even as cleartext,
+# when the certificate cannot be used, see the test's own file comment.
+test_user_serv_ann_server_exe = executable('test_user_serv_ann_server', 'test_user_serv_ann_server.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_user_serv_ann_server', test_user_serv_ann_server_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# Context::userServAnnObjectLocatorForRemote(): the MBS-11 object locator names one server of the co-located MBS AF, with the scheme that this server
+# serves, when the servers of mbsf.mbsaf.server differ in scheme, see the test's own file comment. Exit code 77 (skipped) without IPv6 on the loopback.
+test_user_serv_ann_locator_exe = executable('test_user_serv_ann_locator', 'test_user_serv_ann_locator.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_user_serv_ann_locator', test_user_serv_ann_locator_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# checkTlsFiles() and caFileProblem(): whether the TLS settings of a server, and the CA file, can be used, see the test's own file comment.
+test_tls_check_exe = executable('test_tls_check', 'test_tls_check.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_tls_check', test_tls_check_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# open5gs-mbsfd started with TLS settings that cannot be used: it stops at start, see the test's own file comment.
+test_tls_startup_exe = executable('test_tls_startup', 'test_tls_startup.cc', install : false)
+test('test_tls_startup', test_tls_startup_exe, args : [mbsfd_exe], suite: 'unit', timeout: 600, protocol: 'exitcode')
+
+# Curl::setCaFile(): the certificates that the MBSF verifies the HTTPS servers it calls against, see the test's own file comment.
+test_curl_tls_exe = executable('test_curl_tls', 'test_curl_tls.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_curl_tls', test_curl_tls_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
 # Which announcement modes need the bundle written, and which services are for the application provider only, see the test's own file comment.
 test_announcement_modes_exe = executable('test_announcement_modes', 'test_announcement_modes.cc',
@@ -263,6 +304,90 @@ test_1207c35df965_af_ssm_only_in_create_exe = executable('test_1207c35df965_af_s
     install : false)
 test('test_1207c35df965_af_ssm_only_in_create', test_1207c35df965_af_ssm_only_in_create_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# The suppFeat of an MBS User Service: the Nmbsf_MBSUserService API defines no optional feature, see the test's own file comment.
+test_78e0c449dadb_user_service_supp_feat_exe = executable('test_78e0c449dadb_user_service_supp_feat',
+    'test_78e0c449dadb_user_service_supp_feat.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_78e0c449dadb_user_service_supp_feat', test_78e0c449dadb_user_service_supp_feat_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# sessionrelease::ReleaseCycle, the release of a Distribution Session after a severe error and its establishment at the next active period, with a fake MBSTF
+# and a fake MB-SMF, see the test's own file comment.
+test_80dfb60d20ab_09081d7e0aed_release_and_reestablish_exe = executable('test_80dfb60d20ab_09081d7e0aed_release_and_reestablish',
+    'test_80dfb60d20ab_09081d7e0aed_release_and_reestablish.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_80dfb60d20ab_09081d7e0aed_release_and_reestablish', test_80dfb60d20ab_09081d7e0aed_release_and_reestablish_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# userservicepatch::removals() and remove(), the PATCH of an MBS User Service is a JSON Merge Patch in which null removes an attribute, see the test's own file comment.
+test_5adf6f1194ab_user_service_patch_removals_exe = executable('test_5adf6f1194ab_user_service_patch_removals',
+    'test_5adf6f1194ab_user_service_patch_removals.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_5adf6f1194ab_user_service_patch_removals', test_5adf6f1194ab_user_service_patch_removals_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# notifyoutcome::classify(), what the answer of a notification receiver means for the status subscription, see the test's own file comment.
+test_90305113d728_notify_subscription_gone_exe = executable('test_90305113d728_notify_subscription_gone',
+    'test_90305113d728_notify_subscription_gone.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_90305113d728_notify_subscription_gone', test_90305113d728_notify_subscription_gone_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# servicelang::announced(), the main service language that the announcement carries as serviceLanguage, see the test's own file comment.
+test_757bc680a51d_3998dd7a7878_service_language_exe = executable('test_757bc680a51d_3998dd7a7878_service_language',
+    'test_757bc680a51d_3998dd7a7878_service_language.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_757bc680a51d_3998dd7a7878_service_language', test_757bc680a51d_3998dd7a7878_service_language_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# open5gs-mbsfd with the oauth2 section: the Nmbsf APIs accept a request without an access token unless told to require one, then check the token
+# (signature, issuer, expiry, audience, the scope of the API) and answer 401 or 403 as TS 29.500 clause 6.7.3 says, see the test's own file comment.
+test_oauth2_token_exe = executable('test_a6c4d78c06b3_ef838733cd77_cf6ff5c9adfb_25cadd2178e3_access_token_at_nmbsf',
+    'test_a6c4d78c06b3_ef838733cd77_cf6ff5c9adfb_25cadd2178e3_access_token_at_nmbsf.cc',
+    dependencies : [dependency('openssl'), dependency('libcurl')],
+    install : false)
+test('test_a6c4d78c06b3_ef838733cd77_cf6ff5c9adfb_25cadd2178e3_access_token_at_nmbsf', test_oauth2_token_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
+# tmgirelease::deallocateAtDeletion() and MBSMFMBSSession::armTmgiDeallocation(), whether the MBSF has the TMGI of a deleted MBS Session de-allocated at the
+# MB-SMF, see the test's own file comment.
+test_tmgi_deallocation_exe = executable('test_ca479c49e90c_4baa58b7fa24_tmgi_deallocation',
+    'test_ca479c49e90c_4baa58b7fa24_tmgi_deallocation.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_ca479c49e90c_4baa58b7fa24_tmgi_deallocation', test_tmgi_deallocation_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# MBSMFMBSSession::setNrRedCapUeInfo(), the NR RedCap UE information of a Distribution Session given to the MB-SMF, see the test's own file comment.
+test_nr_redcap_ue_info_to_mbsmf_exe = executable('test_fbeff621123b_f2dcfda99bf8_nr_redcap_ue_info_to_mbsmf',
+    'test_fbeff621123b_f2dcfda99bf8_nr_redcap_ue_info_to_mbsmf.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_fbeff621123b_f2dcfda99bf8_nr_redcap_ue_info_to_mbsmf', test_nr_redcap_ue_info_to_mbsmf_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# AvailabilityInfo::setNrRedCapUeInfo(), the Target UE classes of an announced broadcast Distribution Session, see the test's own file comment.
+test_availability_nr_redcap_ue_info_exe = executable('test_66c7d69c4d94_availability_nr_redcap_ue_info',
+    'test_66c7d69c4d94_availability_nr_redcap_ue_info.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_66c7d69c4d94_availability_nr_redcap_ue_info', test_availability_nr_redcap_ue_info_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# userdataingfeat::negotiate(), the features of the Nmbsf_MBSUserDataIngestSession API that the MBSF supports, see the test's own file comment.
+test_user_data_ing_supp_feat_exe = executable('test_640952c0bc4b_15ebac29f9da_user_data_ing_supp_feat',
+    'test_640952c0bc4b_15ebac29f9da_user_data_ing_supp_feat.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_640952c0bc4b_15ebac29f9da_user_data_ing_supp_feat', test_user_data_ing_supp_feat_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
 # MBSMFMBSSession::setActiveTimeRange(), the MBS activation time and termination time of an MBS Session given to the MB-SMF, see the test's own file comment.
 test_activation_termination_time_to_mbsmf_exe = executable('test_b3c22b396f3d_activation_termination_time_to_mbsmf',
     'test_b3c22b396f3d_activation_termination_time_to_mbsmf.cc',
@@ -280,6 +405,118 @@ test_dist_session_update_unchanged_when_active_exe = executable('test_dist_sessi
     install : false)
 test('test_dist_session_update_unchanged_when_active', test_dist_session_update_unchanged_when_active_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# timesync::violation() and timesync::model(), the Time Synchronization Parameters of an announced Distribution Session, see the test's own file comment.
+test_time_synchronization_parameters_exe = executable('test_85f9c0e1ce31_2197d748783c_time_synchronization_parameters',
+    'test_85f9c0e1ce31_2197d748783c_time_synchronization_parameters.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_85f9c0e1ce31_2197d748783c_time_synchronization_parameters', test_time_synchronization_parameters_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# expiry::due() and expiry::canBeReleased(), the release of an Ingest Session at the end of its last active period, see the test's own file comment.
+test_expiry_of_ingest_session_exe = executable('test_2b5559a1375d_e9c637c989dd_f7ea1a9aedf6_expiry_of_ingest_session',
+    'test_2b5559a1375d_e9c637c989dd_f7ea1a9aedf6_expiry_of_ingest_session.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_2b5559a1375d_e9c637c989dd_f7ea1a9aedf6_expiry_of_ingest_session', test_expiry_of_ingest_session_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# eventnotification::make(), the MBS Session Identifier that an EventNotification carries beside the Distribution Session it names, see the test's own file comment.
+test_event_notification_mbs_session_id_exe = executable('test_14c5e7a794a0_event_notification_mbs_session_id',
+    'test_14c5e7a794a0_event_notification_mbs_session_id.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_14c5e7a794a0_event_notification_mbs_session_id', test_event_notification_mbs_session_id_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# timesync::mbsAsTimeService() and timesync::announced(), the time service endpoint of the MBS AS that an announcement carries by default, see the test's own file comment.
+test_mbs_as_time_service_endpoint_exe = executable('test_85f9c0e1ce31_2197d748783c_mbs_as_time_service_endpoint',
+    'test_85f9c0e1ce31_2197d748783c_mbs_as_time_service_endpoint.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_85f9c0e1ce31_2197d748783c_mbs_as_time_service_endpoint', test_mbs_as_time_service_endpoint_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# distsessionsubscription::make(), the status subscription that the MBSF makes at the MBSTF with a Distribution Session, see the test's own file comment.
+test_dist_session_subscription_nfc_instance_id_exe = executable('test_1290d368927a_dist_session_subscription_nfc_instance_id',
+    'test_1290d368927a_dist_session_subscription_nfc_instance_id.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_1290d368927a_dist_session_subscription_nfc_instance_id', test_dist_session_subscription_nfc_instance_id_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# mbssessionid::check(), the MBS Session Identifiers of the Distribution Sessions of an Ingest Session once an update is applied, see the test's own file comment.
+t_eaec96b74e87_7df127ba8ecd_6fd7a1bc360a_mbs_session_id_rules_exe = executable('test_eaec96b74e87_7df127ba8ecd_6fd7a1bc360a_mbs_session_id_rules',
+    'test_eaec96b74e87_7df127ba8ecd_6fd7a1bc360a_mbs_session_id_rules.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_eaec96b74e87_7df127ba8ecd_6fd7a1bc360a_mbs_session_id_rules', t_eaec96b74e87_7df127ba8ecd_6fd7a1bc360a_mbs_session_id_rules_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# the in-session Object Repair Parameters of an announced Distribution Session, see the test's own file comment.
+t_49eab36061aa_in_session_object_repair_parameters_exe = executable('test_49eab36061aa_in_session_object_repair_parameters',
+    'test_49eab36061aa_in_session_object_repair_parameters.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_49eab36061aa_in_session_object_repair_parameters', t_49eab36061aa_in_session_object_repair_parameters_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# the Application Service Entry Point documents of an announced Distribution Session and their content type, see the test's own file comment.
+t_70dea6ff521f_197d5219279a_application_service_entry_points_exe = executable('test_70dea6ff521f_197d5219279a_application_service_entry_points',
+    'test_70dea6ff521f_197d5219279a_application_service_entry_points.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_70dea6ff521f_197d5219279a_application_service_entry_points', t_70dea6ff521f_197d5219279a_application_service_entry_points_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# the language of the names and descriptions of an announced MBS User Service, see the test's own file comment.
+t_ca0ecf5e1799_71652aa99bbc_description_and_name_language_exe = executable('test_ca0ecf5e1799_71652aa99bbc_description_and_name_language',
+    'test_ca0ecf5e1799_71652aa99bbc_description_and_name_language.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_ca0ecf5e1799_71652aa99bbc_description_and_name_language', t_ca0ecf5e1799_71652aa99bbc_description_and_name_language_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# the identifier of the Service Schedule Description of each active window, see the test's own file comment.
+t_6e1e79e7c04f_service_schedule_ids_exe = executable('test_6e1e79e7c04f_service_schedule_ids',
+    'test_6e1e79e7c04f_service_schedule_ids.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_6e1e79e7c04f_service_schedule_ids', t_6e1e79e7c04f_service_schedule_ids_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# the 3gpp-Sbi-Callback header of a StatusNotify request, see the test's own file comment.
+t_dd7eba51b822_status_notify_callback_header_exe = executable('test_dd7eba51b822_status_notify_callback_header',
+    'test_dd7eba51b822_status_notify_callback_header.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_dd7eba51b822_status_notify_callback_header', t_dd7eba51b822_status_notify_callback_header_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# open5gs-mbsfd without a configured maximum for the body of a request: a JSON body of more than 16 million octets is refused with 413 and the cause
+# MAX_JSON_SIZE_EXCEEDED at the three Nmbsf APIs, see the test's own file comment.
+test_b5cae9f9a40d_request_limits_exe = executable('test_b5cae9f9a40d_request_limits',
+    'test_b5cae9f9a40d_request_limits.cc',
+    dependencies : [dependency('libcurl')],
+    install : false)
+test('test_b5cae9f9a40d_request_limits', test_b5cae9f9a40d_request_limits_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
+# the object repair base URL (objRepairUri) of a Distribution Session is answered, never taken from a request, see the test's own file comment.
+t_fd5e5a1ffa0b_obj_repair_uri_exe = executable('test_fd5e5a1ffa0b_obj_repair_uri',
+    'test_fd5e5a1ffa0b_obj_repair_uri.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_fd5e5a1ffa0b_obj_repair_uri', t_fd5e5a1ffa0b_obj_repair_uri_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# the SDP attributes that the Session Description of a Packet Distribution Session is not announced with, see the test's own file comment.
+t_packet_sdp_restrictions_exe = executable('test_87a3811a86bd_05ef86e505cc_2c3e13f03c03_7a2467edcdcd_packet_sdp_restrictions',
+    'test_87a3811a86bd_05ef86e505cc_2c3e13f03c03_7a2467edcdcd_packet_sdp_restrictions.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_87a3811a86bd_05ef86e505cc_2c3e13f03c03_7a2467edcdcd_packet_sdp_restrictions', t_packet_sdp_restrictions_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
 # anyueind::give(), the indication that any UE may join given to the MB-SMF for a Multicast MBS Session, see the test's own file comment.
 t_8fd4be68efe1_any_ue_ind_exe = executable('test_8fd4be68efe1_any_ue_ind_of_multicast_session',
     'test_8fd4be68efe1_any_ue_ind_of_multicast_session.cc',
@@ -287,4 +524,501 @@ t_8fd4be68efe1_any_ue_ind_exe = executable('test_8fd4be68efe1_any_ue_ind_of_mult
     dependencies : [libmbsf_dep],
     install : false)
 test('test_8fd4be68efe1_any_ue_ind_of_multicast_session', t_8fd4be68efe1_any_ue_ind_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# statsubscevents::requireDistSessionIds(), a subscription to an event of a Distribution Session names the Distribution Session, see the test's own file comment.
+t_ead995474ece_event_needs_id_exe = executable('test_ead995474ece_dist_session_event_needs_id',
+    'test_ead995474ece_dist_session_event_needs_id.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_ead995474ece_dist_session_event_needs_id', t_ead995474ece_event_needs_id_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# statsubsccollection::inactive(), the collection of the status subscriptions lists the active ones, see the test's own file comment.
+t_270eb102d9e4_collection_exe = executable('test_270eb102d9e4_status_subscriptions_collection',
+    'test_270eb102d9e4_status_subscriptions_collection.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_270eb102d9e4_status_subscriptions_collection', t_270eb102d9e4_collection_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# provisionedbitrate::provision(), the bit rate an Object Distribution Session is provisioned for at the MBSTF, see the test's own file comment.
+t_33ac47bd82f5_provisioned_bit_rate_exe = executable('test_33ac47bd82f5_provisioned_bit_rate',
+    'test_33ac47bd82f5_provisioned_bit_rate.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_33ac47bd82f5_provisioned_bit_rate', t_33ac47bd82f5_provisioned_bit_rate_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# contentcoding:: and the gzip answer of bundleresponse::, see the test's own file comment.
+t_58f43b7537f1_gzip_exe = executable('test_58f43b7537f1_f7e70b1aab1e_gzip_content_coding',
+    'test_58f43b7537f1_f7e70b1aab1e_gzip_content_coding.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_58f43b7537f1_f7e70b1aab1e_gzip_content_coding', t_58f43b7537f1_gzip_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# intendedservicearea::, the Intended Service Areas of a Broadcast MBS session in the announcement, see the test's own file comment.
+t_3f111c4c47de_isa_exe = executable('test_3f111c4c47de_intended_service_areas',
+    'test_3f111c4c47de_intended_service_areas.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_3f111c4c47de_intended_service_areas', t_3f111c4c47de_isa_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# mbssessionstatus:: and the delivery status subscription of a Broadcast MBS Session, see the test's own file comment.
+t_d743edf18cff_status_events_exe = executable('test_d743edf18cff_mbs_session_status_events',
+    'test_d743edf18cff_mbs_session_status_events.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_d743edf18cff_mbs_session_status_events', t_d743edf18cff_status_events_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# mbstfstatussubscription::, the MBSF as consumer of the Nmbstf StatusSubscribe, StatusUnsubscribe and Retrieve operations, see the test's own file comment.
+t_a04_mbstf_status_subscription_exe = executable('test_2949c6cf4a4d_30078b417184_a0140d3e0b48_50212b4d1702_mbstf_status_subscription',
+    'test_2949c6cf4a4d_30078b417184_a0140d3e0b48_50212b4d1702_mbstf_status_subscription.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_2949c6cf4a4d_30078b417184_a0140d3e0b48_50212b4d1702_mbstf_status_subscription', t_a04_mbstf_status_subscription_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# redirect::, the redirection of a service request (307, 308) as the MBSF produces it and follows it, see the test's own file comment.
+t_b01_redirect_exe = executable('test_0a1e5e394157_35da534aee36_c9b33920a798_86d6b52599bf_redirect_producer_and_consumer',
+    'test_0a1e5e394157_35da534aee36_c9b33920a798_86d6b52599bf_redirect_producer_and_consumer.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_0a1e5e394157_35da534aee36_c9b33920a798_86d6b52599bf_redirect_producer_and_consumer', t_b01_redirect_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# redirect::decide() for the notifications of the MBSTF that the MBSF receives (mbsf.redirects with notification: true), see the test's own file comment.
+t_us01_notification_redirect_exe = executable('test_581a33703f68_0d508544fb81_2947b0156c46_264dcc4df8b7_notification_redirect',
+    'test_581a33703f68_0d508544fb81_2947b0156c46_264dcc4df8b7_notification_redirect.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_581a33703f68_0d508544fb81_2947b0156c46_264dcc4df8b7_notification_redirect', t_us01_notification_redirect_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# mbstfstatussubscription::, the update of a subscription at the MBSTF with a PATCH and its renewal before it expires, see the test's own file comment.
+t_us02_mbstf_subscription_update_exe = executable('test_f474c983f7c9_3a39589deb8b_793f78ca25b1_mbstf_subscription_update',
+    'test_f474c983f7c9_3a39589deb8b_793f78ca25b1_mbstf_subscription_update.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_f474c983f7c9_3a39589deb8b_793f78ca25b1_mbstf_subscription_update', t_us02_mbstf_subscription_update_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# pcfrules::, the requests to the BSF and the PCF and the SBA binding indication of the BSF, see the test's own file comment.
+t_us03_pcf_requests_exe = executable('test_d957f8104333_pcf_requests_and_binding',
+    'test_d957f8104333_pcf_requests_and_binding.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_d957f8104333_pcf_requests_and_binding', t_us03_pcf_requests_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# pcfglue::, what the MBSF takes from an MBS Session for its context at the PCF, see the test's own file comment.
+t_us03_pcf_glue_exe = executable('test_f768a276d80a_d7544f68143e_pcf_create_glue',
+    'test_f768a276d80a_d7544f68143e_pcf_create_glue.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_f768a276d80a_d7544f68143e_pcf_create_glue', t_us03_pcf_glue_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# MBSMFMBSSession::expectPolicy(), the MBS Session that waits for its context at the PCF, see the test's own file comment.
+t_us03_pcf_gating_exe = executable('test_f768a276d80a_d7544f68143e_pcf_session_gating',
+    'test_f768a276d80a_d7544f68143e_pcf_session_gating.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_f768a276d80a_d7544f68143e_pcf_session_gating', t_us03_pcf_gating_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# patchenh::, the entry of a Distribution Session in a PATCH body where MBSPatchEnh is negotiated, see the test's own file comment.
+t_patch_enh_entries_exe = executable('test_patch_enh_entries_need_not_repeat_mandatory_attributes',
+    'test_patch_enh_entries_need_not_repeat_mandatory_attributes.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_patch_enh_entries_need_not_repeat_mandatory_attributes', t_patch_enh_entries_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# updateresponse::, the 200 or 204 answer to a PUT or PATCH that succeeded, see the test's own file comment.
+t_update_response_exe = executable('test_562e46dfb98a_b294c1fea13b_1ca53eb7ea98_d193e0d16db6_update_response_204',
+    'test_562e46dfb98a_b294c1fea13b_1ca53eb7ea98_d193e0d16db6_update_response_204.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_562e46dfb98a_b294c1fea13b_1ca53eb7ea98_d193e0d16db6_update_response_204', t_update_response_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# bundleurl::mbs5Url() and notificationUrls(), the URLs of the USER_SER_AD notification, see the test's own file comment.
+t_user_ser_ad_mbs5_exe = executable('test_bc10a06218b8_user_ser_ad_notification_mbs5_url',
+    'test_bc10a06218b8_user_ser_ad_notification_mbs5_url.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_bc10a06218b8_user_ser_ad_notification_mbs5_url', t_user_ser_ad_mbs5_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# tmgiallocation::allocateFirst() and the rules about the wait for the answer and the TMGI given back, and MBSMFMBSSession::expectTmgiFirst(), see the test's own file comment.
+t_tmgi_allocate_exe = executable('test_1dc2e205383c_tmgi_allocate_before_session',
+    'test_1dc2e205383c_tmgi_allocate_before_session.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_1dc2e205383c_tmgi_allocate_before_session', t_tmgi_allocate_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# announcementtmgi::tmgiDecimal(), attributeRequired() and attributeValue(), the TMGI in the mbs-servicetype attribute of the Session Description, see the test's own
+# file comment.
+t_announcement_tmgi_exe = executable('test_03c38e7e1863_be0fbaf01ee0_1e5da92c7a8c_498e58fea442_announcement_tmgi',
+    'test_03c38e7e1863_be0fbaf01ee0_1e5da92c7a8c_498e58fea442_announcement_tmgi.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_03c38e7e1863_be0fbaf01ee0_1e5da92c7a8c_498e58fea442_announcement_tmgi', t_announcement_tmgi_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# requestedstate::withoutRequestedState(), the mbsDistSessState that a request of an Application Provider carries, see the test's own file comment.
+t_requested_state_exe = executable('test_d03813f4b04a_requested_dist_sess_state_ignored',
+    'test_d03813f4b04a_requested_dist_sess_state_ignored.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_d03813f4b04a_requested_dist_sess_state_ignored', t_requested_state_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+# conformanceprofile::conforms(), a Distribution Session Description without conformanceProfiles conforms to the Baseline profile, see the test's own file comment.
+t_8d930adf25fd_baseline_profile_exe = executable('test_8d930adf25fd_fdc04e13fe06_baseline_conformance_profile',
+    'test_8d930adf25fd_fdc04e13fe06_baseline_conformance_profile.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_8d930adf25fd_fdc04e13fe06_baseline_conformance_profile', t_8d930adf25fd_baseline_profile_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# MBSProblemCause::lookup(), the refusals of an MBS service area that the library of the MB-SMF consumer reports are relayed, see the test's own file comment.
+t_02adb1b52687_area_refusal_exe = executable('test_02adb1b52687_8916070b7dbe_service_area_refusal',
+    'test_02adb1b52687_8916070b7dbe_service_area_refusal.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_02adb1b52687_8916070b7dbe_service_area_refusal', t_02adb1b52687_area_refusal_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# pcfrules, the bodies of the requests to the PCF for the MBS Application Session Context and the answers read from it, see the test's own file comment.
+t_f768a276d80a_pcf_bodies_exe = executable('test_f768a276d80a_20228ae1721e_d4783e11850c_pcf_context_bodies',
+    'test_f768a276d80a_20228ae1721e_d4783e11850c_pcf_context_bodies.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_f768a276d80a_20228ae1721e_d4783e11850c_pcf_context_bodies', t_f768a276d80a_pcf_bodies_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# pcfflow::Context, the order of the steps with the TMGI allocation, the BSF and the PCF, see the test's own file comment.
+t_d7544f68143e_pcf_flow_exe = executable('test_d7544f68143e_91256aca94e1_48e2a9537e1f_pcf_flow',
+    'test_d7544f68143e_91256aca94e1_48e2a9537e1f_pcf_flow.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_d7544f68143e_91256aca94e1_48e2a9537e1f_pcf_flow', t_d7544f68143e_pcf_flow_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+# MBSSF key identifiers and the generation and rotation of the MSK and the MTK, see the test's own file comment.
+t_3303a6f542ba_msk_and_mtk_exe = executable('test_3303a6f542ba_msk_and_mtk_generation',
+    'test_3303a6f542ba_msk_and_mtk_generation.cc',
+    dependencies : [libmbssf_dep],
+    install : false)
+test('test_3303a6f542ba_msk_and_mtk_generation', t_3303a6f542ba_msk_and_mtk_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# MBSSF MIKEY messages of the MSK and the MTK, against vectors that tests/data/mikey_known_answers.py builds independently, see the test's own file comment.
+t_12c76a2b22c6_mikey_exe = executable('test_12c76a2b22c6_1d458929b4da_mikey_messages',
+    'test_12c76a2b22c6_1d458929b4da_mikey_messages.cc',
+    dependencies : [libmbssf_dep],
+    install : false)
+test('test_12c76a2b22c6_1d458929b4da_mikey_messages', t_12c76a2b22c6_mikey_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# MBSSF endpoint of the MBS-10 reference point: registration, MSK request and deregistration with HTTP Digest, see the test's own file comment.
+t_58b08a7d4262_mbs10_exe = executable('test_58b08a7d4262_mbs10_key_management',
+    'test_58b08a7d4262_mbs10_key_management.cc',
+    dependencies : [libmbssf_dep],
+    install : false)
+test('test_58b08a7d4262_mbs10_key_management', t_58b08a7d4262_mbs10_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# MBSSF delivery of the MSK to the UE in MIKEY messages over UDP, with the verification message and the retransmission, see the test's own file comment.
+t_1d458929b4da_mikey_delivery_exe = executable('test_1d458929b4da_mikey_delivery_to_ue',
+    'test_1d458929b4da_mikey_delivery_to_ue.cc',
+    dependencies : [libmbssf_dep],
+    install : false)
+test('test_1d458929b4da_mikey_delivery_to_ue', t_1d458929b4da_mikey_delivery_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# MBSSF HTTP server of the MBS-10 reference point: libcurl as the Digest client, the Server header, the order of the response and the deliveries, TLS and the address of the peer, see the test's own file comment.
+t_58b08a7d4262_8f401d02072e_http_exe = executable('test_58b08a7d4262_8f401d02072e_mbs10_http_server',
+    'test_58b08a7d4262_8f401d02072e_mbs10_http_server.cc',
+    dependencies : [libmbssf_dep, dependency('libcurl'), dependency('openssl')],
+    install : false)
+test('test_58b08a7d4262_8f401d02072e_mbs10_http_server', t_58b08a7d4262_8f401d02072e_http_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# securitydesc::violation() and securitydesc::model(), the SecurityDescription of a protected Distribution Session, see the test's own file comment.
+t_84166cca5464_security_description_exe = executable('test_84166cca5464_038c663edb59_security_description',
+    'test_84166cca5464_038c663edb59_security_description.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_84166cca5464_038c663edb59_security_description', t_84166cca5464_security_description_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# MBSSF as the NAF of GBA: the keys of the UEs from the BSF (Nbsp_GBA, TS 29.309), MUK and MRK from them, against the MRK that tests/data/gba_known_answers.py makes, see the test's own file comment.
+t_6ab7ab06af8e_gba_exe = executable('test_6ab7ab06af8e_gba_credentials',
+    'test_6ab7ab06af8e_gba_credentials.cc',
+    dependencies : [libmbssf_dep, dependency('libcurl')],
+    install : false)
+test('test_6ab7ab06af8e_gba_credentials', t_6ab7ab06af8e_gba_exe, suite: 'unit', timeout: 120, protocol: 'exitcode')
+
+# MBSSF as the AF of AKMA: KAF from the AAnF (Naanf_AKMA, TS 29.535), MUK and MRK from it, the realm of AKMA next to that of GBA, against the MRK that tests/data/akma_known_answers.py makes, see the test's own file comment.
+t_6ab7ab06af8e_akma_exe = executable('test_6ab7ab06af8e_akma_credentials',
+    'test_6ab7ab06af8e_akma_credentials.cc',
+    dependencies : [libmbssf_dep, dependency('libcurl')],
+    install : false)
+test('test_6ab7ab06af8e_akma_credentials', t_6ab7ab06af8e_akma_exe, suite: 'unit', timeout: 120, protocol: 'exitcode')
+
+# MBSSF as one running unit: the endpoint, the MSK delivery to the UE, the rotation of the keys that are due and the MIKEY message of the MTK for the MBSTF, see the test's own file comment.
+t_0a6439b11b51_runtime_exe = executable('test_0a6439b11b51_mbssf_runtime',
+    'test_0a6439b11b51_mbssf_runtime.cc',
+    dependencies : [libmbssf_dep, dependency('libcurl')],
+    install : false)
+test('test_0a6439b11b51_mbssf_runtime', t_0a6439b11b51_runtime_exe, suite: 'unit', timeout: 120, protocol: 'exitcode')
+
+# mbssfconfig::parse() and the MbssfService module: the configuration of the mbssf root key, the protection of a Distribution Session and the Server header, see the test's own file comment.
+t_84166cca5464_8f401d02072e_mbssf_module_exe = executable('test_84166cca5464_8f401d02072e_mbssf_module',
+    'test_84166cca5464_8f401d02072e_mbssf_module.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep, dependency('libcurl')],
+    install : false)
+test('test_84166cca5464_8f401d02072e_mbssf_module', t_84166cca5464_8f401d02072e_mbssf_module_exe, suite: 'unit', timeout: 120, protocol: 'exitcode')
+
+# updateresponse::subscriptionAnswer(), the 200 or 204 answer to a PUT or PATCH of a Status Subscription that succeeded, see the test's own file comment.
+t_fc8841c6f089_1a55a21f0511_exe = executable('test_fc8841c6f089_1a55a21f0511_status_subscription_update_204',
+    'test_fc8841c6f089_1a55a21f0511_status_subscription_update_204.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_fc8841c6f089_1a55a21f0511_status_subscription_update_204', t_fc8841c6f089_1a55a21f0511_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# admission::, the overload control and the checks of the Content-Length and the query parameters of a request, see the test's own file comment.
+t_b5cae9f9a40d_admission_exe = executable('test_b5cae9f9a40d_admission_control_and_request_checks',
+    'test_b5cae9f9a40d_admission_control_and_request_checks.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_b5cae9f9a40d_admission_control_and_request_checks', t_b5cae9f9a40d_admission_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# nfserverheader::value(), the Server header of a response of the Nmbsf APIs, see the test's own file comment.
+t_4769851e02b2_server_header_exe = executable('test_4769851e02b2_nf_server_header',
+    'test_4769851e02b2_nf_server_header.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_4769851e02b2_nf_server_header', t_4769851e02b2_server_header_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# expiry::deactivatesAtEnd() and expiry::progress(), an ACTIVE Distribution Session is DEACTIVATING at the end of the schedule and a released one does not hold the release back, see the test's own file comment.
+t_f7ea1a9aedf6_deactivating_exe = executable('test_f7ea1a9aedf6_deactivating_at_end_of_schedule',
+    'test_f7ea1a9aedf6_deactivating_at_end_of_schedule.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_f7ea1a9aedf6_deactivating_at_end_of_schedule', t_f7ea1a9aedf6_deactivating_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# expiry::deactivatesBeforeRemoval(), an ACTIVE Distribution Session that the Application Provider destroys is deactivated first, see the test's own file comment.
+t_f7ea1a9aedf6_before_removal_exe = executable('test_f7ea1a9aedf6_deactivating_before_removal',
+    'test_f7ea1a9aedf6_deactivating_before_removal.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_f7ea1a9aedf6_deactivating_before_removal', t_f7ea1a9aedf6_before_removal_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# areagroups::carriesGroups() and reducedAreaOf(), and MBSMFMBSSession::getRefusedAreaGroups(): the groups of an MBS Service Area that no single MB-SMF covers, see the
+# test's own file comment.
+t_area_groups_exe = executable('test_02adb1b52687_8916070b7dbe_area_groups',
+    'test_02adb1b52687_8916070b7dbe_area_groups.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_02adb1b52687_8916070b7dbe_area_groups', t_area_groups_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# redirect::requiredTarget(), the NF instance that every redirection of mbsf.redirects names, see the test's own file comment.
+t_redirect_target_exe = executable('test_54b7da23c023_redirect_target_required',
+    'test_54b7da23c023_redirect_target_required.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_54b7da23c023_redirect_target_required', t_redirect_target_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# mbstfstatussubscription::suggestedExpiryTime() and the expiryTime of the DistSessionSubscription of the StatusSubscribe, see the test's own file comment.
+t_status_subscribe_expiry_exe = executable('test_04e4b002ceaf_status_subscribe_expiry_time',
+    'test_04e4b002ceaf_status_subscribe_expiry_time.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_04e4b002ceaf_status_subscribe_expiry_time', t_status_subscribe_expiry_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The User-Agent header of the requests that the MBSF makes to the MBSTF at Nmb2, see the test's own file comment.
+t_nmb2_user_agent_exe = executable('test_9ac1a99d79f7_nmb2_user_agent',
+    'test_9ac1a99d79f7_nmb2_user_agent.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_9ac1a99d79f7_nmb2_user_agent', t_nmb2_user_agent_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# The response of the MBSF carries exactly one Server header, see the test's own file comment.
+t_single_server_header_exe = executable('test_4769851e02b2_single_server_header',
+    'test_4769851e02b2_single_server_header.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_4769851e02b2_single_server_header', t_single_server_header_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# The repair base URLs that the MBSF puts into the Object Distribution Data at Nmb2, see the test's own file comment.
+t_repair_ingest_base_url_exe = executable('test_f03a40022abb_repair_ingest_base_url',
+    'test_f03a40022abb_repair_ingest_base_url.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_f03a40022abb_repair_ingest_base_url', t_repair_ingest_base_url_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The 3gpp-Sbi-NF-Peer-Info header of the responses of the MBSF, see the test's own file comment.
+t_nf_peer_info_response_exe = executable('test_dd7eba51b822_nf_peer_info_response',
+    'test_dd7eba51b822_nf_peer_info_response.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_dd7eba51b822_nf_peer_info_response', t_nf_peer_info_response_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# The verification of the Client Credentials Assertion, and the causes of TS 29.500 clause 6.7.5.2, see the test's own file comment.
+t_client_credentials_assertion_exe = executable('test_b5cae9f9a40d_client_credentials_assertion',
+    'test_b5cae9f9a40d_client_credentials_assertion.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep, dependency('openssl')],
+    install : false)
+test('test_b5cae9f9a40d_client_credentials_assertion', t_client_credentials_assertion_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The Client Credentials Assertion at the daemon: the 403 and the cause of each failure, and what is left alone, see the test's own file comment.
+t_client_credentials_daemon_exe = executable('test_b5cae9f9a40d_client_credentials_at_nmbsf',
+    'test_b5cae9f9a40d_client_credentials_at_nmbsf.cc',
+    dependencies : [dependency('openssl'), dependency('libcurl')],
+    install : false)
+test('test_b5cae9f9a40d_client_credentials_at_nmbsf', t_client_credentials_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
+# The causes NF_FAILOVER and NF_SERVICE_FAILOVER, see the test's own file comment.
+t_unavailable_exe = executable('test_b5cae9f9a40d_unavailable_nf_and_services',
+    'test_b5cae9f9a40d_unavailable_nf_and_services.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_b5cae9f9a40d_unavailable_nf_and_services', t_unavailable_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The same at the daemon: the 500 and the cause of the NF or the service that mbsf.unavailable names, see the test's own file comment.
+t_unavailable_daemon_exe = executable('test_b5cae9f9a40d_unavailable_at_nmbsf',
+    'test_b5cae9f9a40d_unavailable_at_nmbsf.cc',
+    dependencies : [dependency('libcurl')],
+    install : false)
+test('test_b5cae9f9a40d_unavailable_at_nmbsf', t_unavailable_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
+# The state of the replica of a Distribution Session when it is created in the MBSTF, see the test's own file comment.
+t_replica_inactive_exe = executable('test_a869d7a1acf0_replica_inactive_at_create',
+    'test_a869d7a1acf0_replica_inactive_at_create.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_a869d7a1acf0_replica_inactive_at_create', t_replica_inactive_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The MBS Service Information of the members of a multiplex, combined, see the test's own file comment.
+t_multiplex_service_info_exe = executable('test_a67404ff1a6f_multiplex_service_info',
+    'test_a67404ff1a6f_multiplex_service_info.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_a67404ff1a6f_multiplex_service_info', t_multiplex_service_info_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The MBS Session of a multiplex has the combination of what its members give, see the test's own file comment.
+t_multiplex_session_service_info_exe = executable('test_a67404ff1a6f_multiplex_session_service_info',
+    'test_a67404ff1a6f_multiplex_session_service_info.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_a67404ff1a6f_multiplex_session_service_info', t_multiplex_session_service_info_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# Which Distribution Sessions the announcement of an Ingest Session describes, see the test's own file comment.
+t_session_announced_exe = executable('test_74efeee59d3d_session_announced_when_established',
+    'test_74efeee59d3d_session_announced_when_established.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_74efeee59d3d_session_announced_when_established', t_session_announced_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# What the members of a multiplex are compared on, and the FSA identifier and the restricted membership flag that their MBS Session takes, see the test's own file comment.
+t_a67404ff1a6f_members_differ_exe = executable('test_a67404ff1a6f_multiplex_members_differ',
+    'test_a67404ff1a6f_multiplex_members_differ.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_a67404ff1a6f_multiplex_members_differ', t_a67404ff1a6f_members_differ_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# An entry of servNameDescs with a name only or a description only still gives a complete announcement, see the test's own file comment.
+t_8643b60e94e0_name_or_description_exe = executable('test_8643b60e94e0_02c052fc5d09_name_or_description_only',
+    'test_8643b60e94e0_02c052fc5d09_name_or_description_only.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_8643b60e94e0_02c052fc5d09_name_or_description_only', t_8643b60e94e0_name_or_description_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The term identifiers of the conformance profiles that the MBSF lists are URNs or URLs and writable as an encodedv, see the test's own file comment.
+t_9180cb58f712_term_identifiers_exe = executable('test_9180cb58f712_a13f3bde3451_profile_term_identifiers',
+    'test_9180cb58f712_a13f3bde3451_profile_term_identifiers.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_9180cb58f712_a13f3bde3451_profile_term_identifiers', t_9180cb58f712_term_identifiers_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The multicast session security context that the MBSF gives the MB-SMF, from the MSK and the MTK of the MBSSF module, see the test's own file comment.
+test_684141351170_mbs_security_context_exe = executable('test_684141351170_mbs_security_context_to_mbsmf',
+    'test_684141351170_mbs_security_context_to_mbsmf.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_684141351170_mbs_security_context_to_mbsmf', test_684141351170_mbs_security_context_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# The entity of a provisioned Distribution Session is INACTIVE until the MBSTF has created its replica, and then moves to the state of the schedule, see the test's own file comment.
+t_a869d7a1acf0_entity_state_exe = executable('test_a869d7a1acf0_entity_inactive_until_replica_created',
+    'test_a869d7a1acf0_entity_inactive_until_replica_created.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_a869d7a1acf0_entity_inactive_until_replica_created', t_a869d7a1acf0_entity_state_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The new version of the Session Description with an extended end time, sent in-band through the MBSTF, see the test's own file comment.
+t_3194f883acdc_in_band_sd_exe = executable('test_3194f883acdc_fa8442653463_in_band_session_description',
+    'test_3194f883acdc_fa8442653463_in_band_session_description.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_3194f883acdc_fa8442653463_in_band_session_description', t_3194f883acdc_in_band_sd_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# The authorization of a UE to the user services by the local configuration or, where it has no rule for the user, by the UDM, see the test's own file comment.
+t_1045702416d5_udm_exe = executable('test_1045702416d5_udm_authorization',
+    'test_1045702416d5_udm_authorization.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_1045702416d5_udm_authorization', t_1045702416d5_udm_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The Associated Delivery Procedure Description made from the object repair parameters of a Distribution Session and sent in-band when they change, see the test's own file comment.
+t_de8633785b8c_adpd_exe = executable('test_de8633785b8c_associated_procedure_description',
+    'test_de8633785b8c_associated_procedure_description.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_de8633785b8c_associated_procedure_description', t_de8633785b8c_adpd_exe, suite: 'unit',
+     args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# The MIKEY message of the MTK of a download session, sent in-band through the MBSTF, see the test's own file comment.
+t_b8dcaf3cae8b_mikey_exe = executable('test_b8dcaf3cae8b_mikey_in_band',
+    'test_b8dcaf3cae8b_mikey_in_band.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_b8dcaf3cae8b_mikey_in_band', t_b8dcaf3cae8b_mikey_exe, suite: 'unit',
      args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')

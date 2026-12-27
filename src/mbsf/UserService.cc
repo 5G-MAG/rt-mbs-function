@@ -45,9 +45,11 @@
 #include "Open5GSYamlDocument.hh"
 #include "Open5GSNetworkFunction.hh"
 #include "UserServiceDesc.hh"
+#include "ServiceNameDescRules.hh"
 #include "UserDataIngSession.hh"
 #include "openapi/model/MBSUserService.h"
 #include "openapi/model/MBSUserServicePatch.h"
+#include "UserServicePatch.hh"
 #include "openapi/model/CreateReqData.h"
 #include "openapi/model/TunnelAddress.h"
 #include "openapi/model/MbsServiceType.h"
@@ -58,6 +60,9 @@
 
 // Header include for this class
 #include "UserService.hh"
+#include "UpdateResponseRules.hh"
+#include "UserServiceFeatures.hh"
+#include "RequestLimitRules.hh"
 
 using fiveg_mag_reftools::CJson;
 using fiveg_mag_reftools::ModelException;
@@ -94,6 +99,7 @@ UserService::UserService(CJson &json, bool as_request)
     ,m_userDataIngSessions()
     ,m_postDeleteEvent(nullptr)
 {
+    userservicefeat::negotiate(*m_MBSUserService);
     validate_serv_name_descs(m_MBSUserService);
 
     ogs_uuid_t uuid;
@@ -164,26 +170,23 @@ static std::string serv_type_of(const std::shared_ptr<MBSUserService> &service)
     return mbs_service_type ? mbs_service_type->getString() : std::string();
 }
 
-/* TS 29.500 V18.10.0 cl.5.2.7.2/table 5.2.7.1-1: 413 (Payload Too Large) is mandatory for PATCH and
- * POST; its own table 5.2.7.2-1 defines no named cause for it, so this constructs the numeric status
- * directly, the same pattern as the 405/406/415/501 direct-dispatch checks already in this file.
- * Returns true (and has already sent the 413 response) only when App::self().context()->
- * maxRequestBodySize is configured and the request exceeds it. Does not close the requirement for a
- * body genuinely exceeding the shared open5gs SBI server's own OGS_MAX_SDU_LEN -- see
+/* TS 29.500 V19.7.1 cl.5.2.7.2/table 5.2.7.1-1: 413 (Content Too Large) is mandatory for PATCH and POST, with the cause MAX_JSON_SIZE_EXCEEDED of its
+ * table 5.2.7.2-1 for a JSON body over the limit of TS 29.501 V19.5.0 cl.6.2, 16 million octets. That is the limit when mbsf.maxRequestBodySize is not
+ * configured (RequestLimitRules.hh). Returns true (and has already sent the 413 response) only when the request exceeds it. Does not close the
+ * requirement for a body genuinely exceeding the shared open5gs SBI server's own OGS_MAX_SDU_LEN -- see
  * rt-mbs-transport-function.md's own M8 entry for that residual gap, which this repository shares. */
 static bool request_too_large(Open5GSSBIRequest &request, Open5GSSBIStream &stream, int path_segments,
                               Open5GSSBIMessage &message, const NfServer::AppMetadata &app_meta,
                               const std::optional<NfServer::InterfaceMetadata> &api)
 {
-    const auto &max_size = App::self().context()->maxRequestBodySize;
-    if (!max_size || request.contentLength() <= *max_size) return false;
+    const std::size_t max_size = requestlimit::maximum(App::self().context()->maxRequestBodySize);
+    if (request.contentLength() <= max_size) return false;
 
     std::ostringstream err;
-    err << "Request body of " << request.contentLength() << " bytes exceeds the configured maximum of "
-        << *max_size << " bytes";
+    err << "Request body of " << request.contentLength() << " bytes exceeds the maximum of " << max_size << " bytes";
     ogs_error("%s", err.str().c_str());
-    ogs_assert(true == NfServer::sendError(stream, OGS_SBI_HTTP_STATUS_PAYLOAD_TOO_LARGE, path_segments, message,
-                                            app_meta, api, "Payload Too Large", err.str()));
+    ogs_assert(true == NfServer::sendError(stream, requestlimit::maxJsonSizeExceeded(), path_segments, message,
+                                            app_meta, api, std::nullopt, err.str()));
     return true;
 }
 
@@ -198,6 +201,7 @@ void UserService::update(CJson &json, bool as_request)
                               fiveg_mag_reftools::ProblemCause::MANDATORY_IE_INCORRECT);
     }
     validate_serv_name_descs(new_service);
+    userservicefeat::negotiate(*new_service);
     m_MBSUserService = std::move(new_service);
 }
 
@@ -214,11 +218,8 @@ void UserService::modify(CJson &json, bool as_request)
        reached from here. servType is deliberately absent from that table, which is the same rule
        update() enforces for a PUT.
 
-       An attribute the patch does not mention is left alone. Explicitly removing an attribute by
-       sending null, which RFC 7396 also defines, is not reachable through this type: its accessors
-       report presence, not an explicit null, and every attribute in the table is optional with no
-       stated removal semantics. Anything beyond replacement therefore needs the model to
-       distinguish the two, and is not attempted here rather than guessed at. */
+       An attribute the patch does not mention is left alone, one it gives as null is removed (RFC 7396), see userservicepatch::removals().
+       Basis: 3GPP TS 29.580 V19.6.0, clause 6.1.2.2.2. */
     if (!m_MBSUserService) {
         throw ModelException("No MBS User Service to modify", "MBSUserService", std::string(),
                               fiveg_mag_reftools::ProblemCause::SYSTEM_FAILURE);
@@ -239,6 +240,10 @@ void UserService::modify(CJson &json, bool as_request)
         }
     }
 
+    /* An attribute that the patch gives as null is removed, which the type of the patch below does not see, and a required one cannot be: that is refused
+       here, before the patch changes anything. */
+    const std::set<std::string> removed(userservicepatch::removals(json));
+
     MBSUserServicePatch patch(json, as_request);
 
     if (patch.getExtServiceIds().has_value()) m_MBSUserService->setExtServiceIds(patch.getExtServiceIds().value());
@@ -248,6 +253,8 @@ void UserService::modify(CJson &json, bool as_request)
     if (patch.getMainServLang().has_value()) m_MBSUserService->setMainServLang(patch.getMainServLang().value());
 
     validate_serv_name_descs(m_MBSUserService);
+
+    userservicepatch::remove(*m_MBSUserService, removed);
 }
 
 const std::shared_ptr<UserService> &UserService::find(const std::string &id)
@@ -279,12 +286,12 @@ std::list<std::shared_ptr<UserServiceDesc::serviceNameLanguageDescription>> User
     for (const auto &service_name_description : service_name_descriptions) {
         if (service_name_description.has_value()) {
             std::shared_ptr< ServiceNameDescription > service_name_desc = service_name_description.value();
-            // The guard tests getServDescrip(), the same field read below. TS 29.580's
-            // ServiceNameDescription is anyOf(servName, servDescrip), so an entry carrying only servName is a
-            // legitimate request and .value() on the empty servDescrip optional would end the process. The
-            // sibling UserServiceDescriptionNames() below guards and reads getServName() the same way.
-            if (!service_name_desc->getServDescrip().has_value()) continue;
-            std::shared_ptr<UserServiceDesc::serviceNameLanguageDescription> desc(new UserServiceDesc::serviceNameLanguageDescription(service_name_desc->getServDescrip().value(), service_name_desc->getLanguage()));
+            // An entry may give servName only or servDescrip only, so the one that is given stands for both in the announcement.
+            // Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.7.
+            const servicenamedesc::Entry entry{service_name_desc->getServName(), service_name_desc->getServDescrip()};
+            const auto announced = servicenamedesc::announcedDescription(entry);
+            if (!announced.has_value()) continue;
+            std::shared_ptr<UserServiceDesc::serviceNameLanguageDescription> desc(new UserServiceDesc::serviceNameLanguageDescription(announced.value(), service_name_desc->getLanguage()));
             user_service_description_descs.push_back(std::move(desc));
         }
     }
@@ -298,8 +305,10 @@ std::list<std::shared_ptr<UserServiceDesc::serviceNameLanguageDescription>> User
     for (const auto &service_name_description : service_name_descriptions) {
         if (service_name_description.has_value()) {
             std::shared_ptr< ServiceNameDescription > service_name_desc = service_name_description.value();
-            if (!service_name_desc->getServName().has_value()) continue;
-            std::shared_ptr<UserServiceDesc::serviceNameLanguageDescription> name(new UserServiceDesc::serviceNameLanguageDescription(service_name_desc->getServName().value(), service_name_desc->getLanguage()));
+            const servicenamedesc::Entry entry{service_name_desc->getServName(), service_name_desc->getServDescrip()};
+            const auto announced = servicenamedesc::announcedName(entry);
+            if (!announced.has_value()) continue;
+            std::shared_ptr<UserServiceDesc::serviceNameLanguageDescription> name(new UserServiceDesc::serviceNameLanguageDescription(announced.value(), service_name_desc->getLanguage()));
             user_service_description_names.push_back(std::move(name));
         }
     }
@@ -435,7 +444,7 @@ bool UserService::processEvent(Open5GSEvent &event)
                         //ogs_debug("Request " OGS_SBI_CONTENT_TYPE ": %s", request.headerValue(OGS_SBI_CONTENT_TYPE, std::string()).c_str());
                         /* A body in a coding this NF cannot decode is refused before it is read, so the
                            encoded octets never reach the JSON parser and get blamed on the document. */
-                        if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api)) return true;
+                        if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api, requestlimit::maximum(App::self().context()->maxRequestBodySize))) return true;
                         if (request.headerValue(OGS_SBI_CONTENT_TYPE, std::string()) != "application/json") {
                             ogs_assert(true == NfServer::sendError(stream, OGS_SBI_HTTP_STATUS_UNSUPPORTED_MEDIA_TYPE,
                                                                    3, message, app_meta, api, "Unsupported Media Type",
@@ -695,7 +704,7 @@ bool UserService::processEvent(Open5GSEvent &event)
 
                          /* A body in a coding this NF cannot decode is refused before it is read, so the
                             encoded octets never reach the JSON parser and get blamed on the document. */
-                         if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api)) return true;
+                         if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api, requestlimit::maximum(App::self().context()->maxRequestBodySize))) return true;
                          if (request.headerValue(OGS_SBI_CONTENT_TYPE, std::string()) != "application/json") {
                             ogs_assert(true == NfServer::sendError(stream, OGS_SBI_HTTP_STATUS_UNSUPPORTED_MEDIA_TYPE,
                                                                    3, message, app_meta, api, "Unsupported Media Type",
@@ -751,14 +760,17 @@ bool UserService::processEvent(Open5GSEvent &event)
                             ogs_debug("Parsed JSON: %s", body.c_str());
                             std::ostringstream location;
                             location << request.uri() << "/" << user_service->userServiceId();
+                            /* The update succeeded, and is answered with the representation or with no content, as configured or asked for. */
+                            const updateresponse::Answer answer(updateresponse::answer(App::self().context()->updateResponseStyle, request.headerValue("Prefer", std::string()),
+                                                                                       response_code, false));
                             std::shared_ptr<Open5GSSBIResponse> response(NfServer::newResponse(std::string(request.uri())/*location.str()*/,
-                                                    body.empty()?nullptr:"application/json",
+                                                    (body.empty() || !answer.withContent) ? std::optional<std::string>() : std::optional<std::string>("application/json"),
                                                     user_service->generated(),
                                                     user_service->hash().c_str(),
                                                     App::self().context()->cacheControl.MBSUserServiceMaxAge,
                                                     std::nullopt/*nullptr*/, api, app_meta));
                             ogs_assert(response);
-                            NfServer::populateResponse(response, body, response_code);
+                            NfServer::populateUpdateResponse(response, body, answer);
                             ogs_assert(true == Open5GSSBIServer::sendResponse(stream, *response));
                         } catch (const std::out_of_range &e) {
                             std::ostringstream err;
@@ -805,7 +817,7 @@ bool UserService::processEvent(Open5GSEvent &event)
                            TS 29.500 V18.10.0 answers a content format it does not support with 415. */
                         /* A body in a coding this NF cannot decode is refused before it is read, so the
                            encoded octets never reach the JSON parser and get blamed on the document. */
-                        if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api)) return true;
+                        if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api, requestlimit::maximum(App::self().context()->maxRequestBodySize))) return true;
                         /* Answers 415 naming the patch document this NF applies, which clause
                            5.2.7.2 requires on this refusal. */
                         if (NfServer::refuseUnsupportedPatchDocument(request, stream, 3, message, app_meta, api)) return true;
@@ -832,13 +844,15 @@ bool UserService::processEvent(Open5GSEvent &event)
 
                             CJson user_service_json(user_service->json(false));
                             std::string body(user_service_json.serialise());
+                            const updateresponse::Answer answer(updateresponse::answer(App::self().context()->updateResponseStyle, request.headerValue("Prefer", std::string()),
+                                                                                       OGS_SBI_HTTP_STATUS_OK, false));
                             std::shared_ptr<Open5GSSBIResponse> response(NfServer::newResponse(std::string(request.uri()),
-                                                    body.empty()?nullptr:"application/json",
+                                                    (body.empty() || !answer.withContent) ? std::optional<std::string>() : std::optional<std::string>("application/json"),
                                                     user_service->generated(), user_service->hash().c_str(),
                                                     App::self().context()->cacheControl.MBSUserServiceMaxAge,
                                                     std::nullopt, api, app_meta));
                             ogs_assert(response);
-                            NfServer::populateResponse(response, body, 200);
+                            NfServer::populateUpdateResponse(response, body, answer);
                             ogs_assert(true == Open5GSSBIServer::sendResponse(stream, *response));
                         } catch (const std::out_of_range &e) {
                             std::ostringstream err;
@@ -1010,7 +1024,7 @@ void UserService::removeUserDataIngSession(const std::string &userIngSessionId)
     auto it = m_userDataIngSessions.find(userIngSessionId);
     if (it != m_userDataIngSessions.end()) {
         it->second->requestRemoval();
-        it->second->sendMbstfDelRequests();
+        it->second->sendMbstfDelRequestsAfterDeactivation();
     } else {
         throw std::out_of_range("MBSF: User Ingest Session to be removed is not found");
     }
@@ -1030,7 +1044,9 @@ void UserService::removeAllUserDataIngSessions()
         std::vector<std::string> nothing_to_tear_down;
         for (auto &[user_data_ing_sess_id, user_data_ing_sess] : m_userDataIngSessions) {
             user_data_ing_sess->requestRemoval();
-            if (user_data_ing_sess->sendMbstfDelRequests() == 0) nothing_to_tear_down.push_back(user_data_ing_sess_id);
+            /* The ACTIVE Distribution Sessions are deactivated before they are released.
+               Basis: 3GPP TS 26.502 V19.6.0, clause 4.6.1. */
+            if (user_data_ing_sess->sendMbstfDelRequestsAfterDeactivation() == 0) nothing_to_tear_down.push_back(user_data_ing_sess_id);
         }
         for (const auto &id : nothing_to_tear_down) {
             App::self().context()->deleteUserDataIngSession(id);

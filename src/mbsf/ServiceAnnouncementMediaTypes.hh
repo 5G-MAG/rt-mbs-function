@@ -23,8 +23,11 @@
    spelled with 17 in its third field also in the Release 19 document. */
 #define USER_SERVICE_DESCRIPTIONS_MEDIA_TYPE "application/3gpp-mbs-user-service-descriptions+json"
 #define BASELINE_DISTRIBUTION_SESSION_PROFILE "urn:3GPP:26517:17:baseline"
+/* The profiles parameter is a pro-simple or a pro-fancy production of RFC 6381 clause 4.5 (TS 26.517 annex E.2.2). A URN has colons, which are not token characters, so
+   it is not an unencodedv, and the parameter is the pro-fancy profiles* with the identifier percent-encoded (an encodedv with the empty charset and language). */
+#define BASELINE_DISTRIBUTION_SESSION_PROFILE_ENCODED "urn%3A3GPP%3A26517%3A17%3Abaseline"
 #define USER_SERVICE_DESCRIPTIONS_MIME_TYPE \
-    USER_SERVICE_DESCRIPTIONS_MEDIA_TYPE ";profiles=\"" BASELINE_DISTRIBUTION_SESSION_PROFILE "\";version=\"Rel19\""
+    USER_SERVICE_DESCRIPTIONS_MEDIA_TYPE ";profiles*=''" BASELINE_DISTRIBUTION_SESSION_PROFILE_ENCODED ";version=\"Rel19\""
 
 /* vim:ts=8:sts=4:sw=4:expandtab:
  */

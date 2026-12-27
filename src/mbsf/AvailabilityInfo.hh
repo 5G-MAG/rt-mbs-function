@@ -55,7 +55,9 @@ public:
     fiveg_mag_reftools::CJson json(bool as_request) const;
 
     AvailabilityInfo &addServiceArea(const std::shared_ptr< ServiceArea > &service_area);
+    AvailabilityInfo &addTargetServiceArea(const std::shared_ptr<reftools::mbsf::TargetServiceArea> &target_service_area);
     AvailabilityInfo &addNrParameters(int32_t freq_band_indicator, int32_t arfcn_value);
+    AvailabilityInfo &setNrRedCapUeInfo(const std::optional<std::shared_ptr<reftools::mbsf::NrRedCapUeInfo> > &nr_red_cap_ue_info);
 
     const std::shared_ptr<reftools::mbsf::AvailabilityInformation> &availabilityInformation() const {return m_availabilityInformation;};
     const reftools::mbsf::AvailabilityInformation::TargetServiceAreasType &targetServiceAreas() const {return m_availabilityInformation->getTargetServiceAreas();};

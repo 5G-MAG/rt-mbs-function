@@ -32,6 +32,7 @@
 #include "common.hh"
 
 #include "utilities.hh"
+#include "AnnouncementTmgiRules.hh"
 
 MBSF_NAMESPACE_START
 
@@ -120,30 +121,16 @@ bool validate_mbr(const std::string &mbr) {
 
 std::optional<uint64_t> tmgi_announcement_value(const ogs_plmn_id_t &plmn, const std::string &mbs_service_id)
 {
-    uint64_t mbs_service_id_val;
-
-    try {
-        std::size_t consumed = 0;
-        mbs_service_id_val = std::stoull(mbs_service_id, &consumed, 16);
-        if (consumed != mbs_service_id.length()) throw std::invalid_argument("trailing characters");
-    } catch (const std::exception &ex) {
-        ogs_error("TMGI MBS Service ID [%s] is not a hexadecimal value: %s", mbs_service_id.c_str(), ex.what());
-        return std::nullopt;
-    }
-
-    /* The MBS Service ID is octets 3 to 5 and the PLMN digits octets 6 to 8, with octet 3 the most
-       significant, so the octets go in in the order ogs_plmn_id_t itself stores them:
-
-         octet 6 = (mcc2 << 4) | mcc1
-         octet 7 = (mnc1 << 4) | mcc3
-         octet 8 = (mnc3 << 4) | mnc2
-
-       ogs_plmn_id_t (open5gs lib/proto/types.h) is the encoded three octets, not the digits in
-       reading order: its mnc1 field is the octet-7 nibble, which TS 24.008 calls MNC digit 3 and
-       which ogs_plmn_id_build() fills with 0xF for a two-digit MNC. Reading mnc1/mnc2/mnc3 as MNC
-       digits 1/2/3 puts the MNC in the wrong nibbles of the announced TMGI. */
-    return (mbs_service_id_val << 24) + (plmn.mcc2 << 20) + (plmn.mcc1 << 16) +
-           (plmn.mnc1 << 12) + (plmn.mcc3 << 8) + (plmn.mnc3 << 4) + plmn.mnc2;
+    /* ogs_plmn_id_t is the three encoded octets of the PLMN, not its digits in reading order (its mnc1 field is the nibble that TS 24.008 calls MNC digit 3,
+       which ogs_plmn_id_build() fills with 0xF for a two-digit MNC), so the digits are read with the functions of the library, which know that, and the
+       encoding is the one of announcementtmgi::tmgiDecimal(), which takes the digits. */
+    char *mcc = ogs_plmn_id_mcc_string(&plmn);
+    char *mnc = ogs_plmn_id_mnc_string(&plmn);
+    const std::optional<uint64_t> value = announcementtmgi::tmgiDecimal(mbs_service_id, mcc ? mcc : "", mnc ? mnc : "");
+    if (mcc) ogs_free(mcc);
+    if (mnc) ogs_free(mnc);
+    if (!value) ogs_error("TMGI MBS Service ID [%s] is not a six digit hexadecimal value", mbs_service_id.c_str());
+    return value;
 }
 
 

@@ -27,6 +27,7 @@
 #include "common.hh"
 #include "openapi/model/CJson.hh"
 #include "openapi/model/ProblemCause.hh"
+#include "UpdateResponseRules.hh"
 
 MBSF_NAMESPACE_START
 
@@ -146,16 +147,18 @@ public:
 
     static std::shared_ptr<Open5GSSBIResponse> populateResponse(std::shared_ptr<Open5GSSBIResponse> &response, const std::string &content, int status);
 
-    /** Refuse a request whose Content-Encoding names a coding this NF does not decode.
+    /** Decode a request body in the gzip coding, and refuse one in a coding this NF does not decode.
      *
-     * Answers 415 with an Accept-Encoding header naming what would have been accepted, and
-     * returns true. Returns false, having sent nothing, when the request carries no content
-     * coding or names the identity coding.
+     * A request whose Content-Encoding is gzip has its body decoded in place (and the field removed), up to @p max_body_size octets; it returns false
+     * and the handler reads the document as it would one sent without a coding. Answers 413 for a gzip body that decodes to more than that, 400 for
+     * one that is not gzip, and 415 with an Accept-Encoding header naming what would have been accepted for any other coding, and returns true.
+     * Returns false, having sent nothing, when the request carries no content coding or names the identity coding.
      */
     static bool refuseUnsupportedContentCoding(Open5GSSBIRequest &request, Open5GSSBIStream &stream,
                                                size_t number_of_components, Open5GSSBIMessage &message,
                                                const AppMetadata &app,
-                                               const std::optional<InterfaceMetadata> &interface);
+                                               const std::optional<InterfaceMetadata> &interface,
+                                               size_t max_body_size);
 
     /** Refuse a PATCH whose request body is not a patch document this NF applies.
      *
@@ -175,6 +178,40 @@ public:
                                                size_t number_of_components, Open5GSSBIMessage &message,
                                                const AppMetadata &app,
                                                const std::optional<InterfaceMetadata> &interface);
+
+    /** Turn a request away for an overload, with the 429 or the 503 of the cause and the ProblemDetails that names it.
+     *
+     * \param cause       NF_CONGESTION_RISK, NF_SERVICE_CONGESTION_RISK, NF_CONGESTION or NF_SERVICE_CONGESTION.
+     * \param detail      The reason, for the detail of the ProblemDetails.
+     * \param retry_after The seconds for the Retry-After header field, which is left out when there are none.
+     * \return true when the answer was sent.
+     *  Basis: 3GPP TS 29.500 V19.7.1, clause 6.4.2.1. */
+    static bool sendOverloadError(Open5GSSBIStream &stream, const fiveg_mag_reftools::ProblemCause &cause, size_t number_of_components,
+                                  const Open5GSSBIMessage &message, const AppMetadata &app, const std::optional<InterfaceMetadata> &interface,
+                                  const std::string &detail, const std::optional<unsigned> &retry_after);
+
+    /** Redirect a request to the same resource at another service instance, with a 307 or a 308.
+     *
+     * The answer carries the Location header with the URI of the resource at that instance, the 3gpp-Sbi-Target-Nf-Id header when that instance is named, and a
+     * RedirectResponse that holds no attribute (the cause of the RedirectResponse is for the redirection of an SCP or a SEPP).
+     *
+     * \param stream               The stream the request arrived on.
+     * \param status               307 (Temporary Redirect) or 308 (Permanent Redirect).
+     * \param location             The URI of the resource at the other instance.
+     * \param target_nf_id_header  The value of the 3gpp-Sbi-Target-Nf-Id header that names the other instance, when it is known (redirect::formatTargetNfId()).
+     * \param interface            The API the request belongs to.
+     * \param app                  The application, for the server header.
+     * \return true when the answer was sent.
+     */
+    static bool sendRedirect(Open5GSSBIStream &stream, int status, const std::string &location, const std::optional<std::string> &target_nf_id_header,
+                             const std::optional<InterfaceMetadata> &interface, const AppMetadata &app);
+
+    /** Fill in the response to an update (PUT or PATCH) that succeeded, as the answer says: the representation with its status code, or no content with 204, and
+     * the Preference-Applied header field when the request's Prefer header field was applied, see UpdateResponseRules.hh.
+     * \param response The response, made with a content type only where @p answer has the content.
+     * \param body     The representation.
+     * \param answer   From updateresponse::answer(). */
+    static void populateUpdateResponse(std::shared_ptr<Open5GSSBIResponse> &response, const std::string &body, const updateresponse::Answer &answer);
 
     static std::map<std::string, std::string> makeInvalidParams(const std::string &param, const std::string &reason);
 

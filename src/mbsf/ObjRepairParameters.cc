@@ -67,6 +67,11 @@ ObjRepairParameters::ObjRepairParameters(const std::optional<std::string > &obje
 
 }
 
+ObjRepairParameters::ObjRepairParameters(const objectrepair::InSession &in_session)
+    :m_objectRepairParameters(objectrepair::model(in_session))
+{
+}
+
 ObjRepairParameters::ObjRepairParameters(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key, const std::optional<std::string > &object_distribution_base_locator, const std::string &mbstf_distribution_session_id)
     :m_objectRepairParameters(new ObjectRepairParameters())
 {

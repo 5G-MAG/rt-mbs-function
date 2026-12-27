@@ -40,6 +40,7 @@ fiveg_api_release = get_option('fiveg_api_release')
 fs = import('fs')
 
 uuid_dep = dependency('uuid', required: true)
+zlib_dep = dependency('zlib', required: true)
 
 #test_source_object_store = test_source_subscriber_subscription + files('''
 #  ObjectStore.cc
@@ -63,6 +64,8 @@ libmbsf_dist_sources = files('''
     AnnouncementBundleRequestHandler.cc
     AnnouncementBundleRequestHandler.hh
     AnnouncementBundleUrl.hh
+    UserServAnnServer.hh
+    TlsCheck.hh
     AnnouncementModes.hh
     AssociatedSessId.cc
     AssociatedSessId.hh
@@ -104,14 +107,61 @@ libmbsf_dist_sources = files('''
     MBSMFMBSSession.cc
     MBSMFMBSSession.hh
     MbsmfActivityStatus.hh
+    SessionRelease.hh
     SevereErrorHold.hh
+    SessionAnnouncementRules.hh
     ExtTgtServAreasRule.hh
     IngSessionBodyRules.hh
     IngestAddrUpdateRules.hh
-    AnyUeIndRules.hh
+    ExpiryRules.hh
+    TimeSyncParameters.hh
+    SecurityDescriptionRules.hh
+    MbssfService.cc
+    MbssfService.hh
+    MbssfSettings.hh
     StatusNotifyContent.hh
+    NotificationOutcome.hh
+    EventNotificationRules.hh
+    DistSessionSubscriptionRules.hh
+    MbsSessionIdRules.hh
+    ApplicationServiceEntryPointRules.hh
+    ServiceScheduleIdRules.hh
+    StatusNotifyCallbackRules.hh
+    RequestLimitRules.hh
+    ObjRepairUriRules.hh
+    AnyUeIndRules.hh
+    ProvisionedBitRateRules.hh
+    ContentCodingRules.hh
+    IntendedServiceAreaRules.hh
+    MbsSessionStatusRules.hh
+    ConformanceProfileRules.hh
+    MbsSecurityContextRules.hh
+    EntityState.hh
+    InBandMetadataRules.hh
+    AssociatedProcedureRules.hh
+    ServiceNameDescRules.hh
+    PcfClient.cc
+    PcfClient.hh
+    PcfFlow.hh
+    PcfRules.hh
+    StatSubscEventRules.hh
+    StatSubscCollectionRules.hh
+    ServiceLanguage.hh
+    AccessToken.hh
     MbStfIngestAddrRules.hh
+    MbstfStatusSubscriptionRules.hh
+    AdmissionRules.hh
+    NfServerHeader.hh
+    NfServerHeaderRules.hh
+    RedirectRules.hh
+    PatchEnhRules.hh
+    UpdateResponseRules.hh
+    TmgiAllocationRules.hh
+    AnnouncementTmgiRules.hh
+    RequestedStateRules.hh
+    AnnouncementBundleCoding.hh
     AnnouncementBundleResponse.hh
+    TmgiRelease.hh
     MBSNcgi.cc
     MBSNcgi.hh
     MBSNcgiTai.cc
@@ -187,6 +237,9 @@ libmbsf_dist_sources = files('''
     UserDataIngStatSubsc.hh
     UserService.cc
     UserService.hh
+    UserDataIngFeatures.hh
+    UserServiceFeatures.hh
+    UserServicePatch.hh
     UserServiceAnnBundle.cc
     UserServiceAnnBundle.hh
     UserServiceAnnChannel.cc
@@ -229,8 +282,10 @@ libmbsf = static_library('mbsf',
                     libcrypt_dep,
                     libscmbsmf_dep,
                     uuid_dep,
+                    zlib_dep,
                     libhttpxpp_dep,
-                    librtsdp_dep],
+                    librtsdp_dep,
+                    libmbssf_dep],
     install : false)
 
 libmbsf_dep = declare_dependency(
@@ -241,8 +296,10 @@ libmbsf_dep = declare_dependency(
                     libcrypt_dep,
                     libscmbsmf_dep,
                     uuid_dep,
+                    zlib_dep,
                     libhttpxpp_dep,
-                    librtsdp_dep])
+                    librtsdp_dep,
+                    libmbssf_dep])
 libmbsf_whole_dep = declare_dependency(
     link_whole : libmbsf,
     dependencies : [libsbi_dep,
@@ -251,8 +308,10 @@ libmbsf_whole_dep = declare_dependency(
                     libcrypt_dep,
                     libscmbsmf_dep,
                     uuid_dep,
+                    zlib_dep,
                     libhttpxpp_dep,
-                    librtsdp_dep])
+                    librtsdp_dep,
+                    libmbssf_dep])
 
 mbsf_sources = files('''
     App.cc
@@ -265,7 +324,7 @@ mbsf_config_source = '''
 
 mbsf_include = include_directories('.')
 
-executable('open5gs-mbsfd',
+mbsfd_exe = executable('open5gs-mbsfd',
     sources : mbsf_sources,
     c_args : '-DDEFAULT_CONFIG_FILENAME="@0@/mbsf.yaml"'.format(open5gs_sysconfdir),
     cpp_args : '-DDEFAULT_CONFIG_FILENAME="@0@/mbsf.yaml"'.format(open5gs_sysconfdir),

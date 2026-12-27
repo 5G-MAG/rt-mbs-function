@@ -41,6 +41,7 @@ public:
 
     static const fiveg_mag_reftools::ProblemCause INVALID_MBS_SERVICE_INFO;
     static const fiveg_mag_reftools::ProblemCause MBS_SERVICE_AREA_NOT_SUPPORTED;
+    static const fiveg_mag_reftools::ProblemCause MBS_SERVICE_AREA_TOO_LARGE;
     static const fiveg_mag_reftools::ProblemCause MBS_SERVICE_INFO_NOT_AUTHORIZED;
     static const fiveg_mag_reftools::ProblemCause MBS_DIST_SESSION_ALREADY_CREATED;
     static const fiveg_mag_reftools::ProblemCause OVERLAPPING_MBS_SERVICE_AREA;

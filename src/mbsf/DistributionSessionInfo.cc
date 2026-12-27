@@ -23,10 +23,13 @@
 #include "ogs-sbi.h"
 
 // standard template library includes
+#include <list>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <stdio.h>
 #include <string>
+#include <vector>
 #include <stdlib.h>
 #include <cstdint>
 #include <iostream>
@@ -40,6 +43,7 @@
 #include "Context.hh"
 #include "AvailabilityInfo.hh"
 #include "ApplicationServiceDesc.hh"
+#include "ConformanceProfileRules.hh"
 #include "DistributionSessionInfoSubscription.hh"
 #include "DistributionSessionDesc.hh"
 #include "ObjRepairParameters.hh"
@@ -75,6 +79,7 @@
 #include "mb-smf-service-consumer.h"
 
 // Header include for this class
+#include "ApplicationServiceEntryPointRules.hh"
 #include "DistributionSessionInfo.hh"
 
 using fiveg_mag_reftools::CJson;
@@ -558,9 +563,19 @@ std::shared_ptr<AvailabilityInfo> DistributionSessionInfo::populateAvailabilityI
 
     const std::optional<std::shared_ptr< reftools::mbsf::MbsServiceArea > > &tgt_serv_areas = m_mbsDistributionSessionInfo->getTgtServAreas();
     const  std::optional<std::string > &mbs_fSa_id = m_mbsDistributionSessionInfo->getMbsFSAId();
-    if (!tgt_serv_areas.has_value() && !mbs_fSa_id.has_value()) return nullptr;
+    const auto &nr_red_cap_ue_info = m_mbsDistributionSessionInfo->getNrRedCapUeInfo();
+    const bool target_ue_classes = broadcast_service && nr_red_cap_ue_info.has_value() && nr_red_cap_ue_info.value();
+    /* The Intended Service Areas the operator configured for the MBS FSA of a Broadcast session are announced with its target service areas.
+       Basis: 3GPP TS 38.300 V19.5.0, clause 16.14.12. */
+    const auto intended_service_areas = broadcast_service ? App::self().context()->intendedServiceAreasFor(mbs_fSa_id)
+                                                          : std::vector<intendedservicearea::Area>();
+    if (!tgt_serv_areas.has_value() && !mbs_fSa_id.has_value() && !target_ue_classes && intended_service_areas.empty()) return nullptr;
     std::shared_ptr<AvailabilityInfo> availability_info(new AvailabilityInfo(tgt_serv_areas, mbs_fSa_id));
+    availability_info->addTargetServiceArea(intendedservicearea::targetServiceArea(intended_service_areas));
     if (broadcast_service) {
+        /* The Target UE classes are what the Application Provider gave as nrRedCapUeInfo, for a broadcast session only.
+           Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.9. */
+        availability_info->setNrRedCapUeInfo(nr_red_cap_ue_info);
         // TS 26.517 V18.6.0 table 5.2.9-1 gives nrParameters “(Broadcast MBS Distribution Session only.)”. Its values come
         // from mbsf.nrParameters (see Context.hh). The table's presence column says M while CR0021r1 made the property
         // conditional (5G-MAG/Standards#220), and the OpenAPI of clause A.2.1 has it optional, so a session with no
@@ -597,14 +612,9 @@ std::optional<std::list<std::shared_ptr<ApplicationServiceDesc>>> DistributionSe
         auto &obj_dist_method_info = m_mbsDistributionSessionInfo->getObjDistrInfo();
         if (obj_dist_method_info && obj_dist_method_info.value()) {
             auto &dist_method_info = obj_dist_method_info.value();
-            // TS 26.517 V18.6.0 clause 5.2.4 conditions the applicationServiceDescriptions array's presence only on
-            // "The distributionMethod property of the DistributionSessionDescription shall be set to OBJECT",
-            // which the obj_dist_method_info check above already guarantees, and not on any particular
-            // ObjDistributionOperatingMode. The array is therefore populated for every operating mode:
-            // entryPointLocator and contentType are what an MBS-aware Application needs in order to find the
-            // DASH manifest, and CAROUSEL, SINGLE and COLLECTION mode sessions need that as much as STREAMING
-            // does. code-derived: objDistrUri, objIngUri and objAcqIds are already generic across operating
-            // modes, so nothing else here depends on the mode.
+            /* Only an OBJECT_STREAMING session has Application Service Entry Point documents among its object acquisition identifiers: those of the
+               other operating modes are the URL of an object manifest or of objects. See ApplicationServiceEntryPointRules.hh.
+               Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.4. */
             {
                 std::string entry_point_prefix;
                 const auto &obj_distr_uri = dist_method_info->getObjDistrUri();
@@ -616,12 +626,16 @@ std::optional<std::list<std::shared_ptr<ApplicationServiceDesc>>> DistributionSe
                     entry_point_prefix = trim_slashes(obj_distr_uri.value()) + "/";
                 }
 
+                const auto &operating_mode = dist_method_info->getOperatingMode();
+                const bool streaming = operating_mode && operating_mode->getValue() == ObjDistributionOperatingMode::VAL_STREAMING;
+
                 application_service_descs = std::list< std::shared_ptr<ApplicationServiceDesc> >();
-                const auto &obj_acq_ids = dist_method_info->getObjAcqIds();
-                for (const auto &obj_acq_id : obj_acq_ids) {
-                    if (obj_acq_id.has_value()) {
-                        application_service_descs->emplace_back(new ApplicationServiceDesc(entry_point_prefix + obj_acq_id.value()));
-                    }
+                std::vector<std::string> acquisition_ids;
+                for (const auto &obj_acq_id : dist_method_info->getObjAcqIds()) {
+                    if (obj_acq_id.has_value()) acquisition_ids.push_back(obj_acq_id.value());
+                }
+                for (const auto &member : entrypoint::announced(streaming, entry_point_prefix, acquisition_ids)) {
+                    application_service_descs->emplace_back(new ApplicationServiceDesc(member.locator, member.contentType));
                 }
                 if (application_service_descs.value().empty()) application_service_descs.reset();
             }
@@ -631,7 +645,7 @@ std::optional<std::list<std::shared_ptr<ApplicationServiceDesc>>> DistributionSe
     return application_service_descs;
 }
 
-std::optional<std::shared_ptr<ObjRepairParameters>> DistributionSessionInfo::populateObjRepairParameters(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key)
+std::optional<std::shared_ptr<ObjRepairParameters>> DistributionSessionInfo::populateObjRepairParameters(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key, const std::optional<std::string> &known_mbstf_distribution_session_id)
 {
     if (!m_mbsDistributionSessionInfo) return std::nullopt;
 
@@ -671,11 +685,15 @@ std::optional<std::shared_ptr<ObjRepairParameters>> DistributionSessionInfo::pop
 
         /* The identifier of the session in the MBSTF, which the MBS AS co-located with the MBSTF finds the session's objects by. */
         std::string mbstf_distribution_session_id;
-        try {
-            const auto context_data = UserDataIngSession::find(user_data_ing_session_id)->getDistributionSessionInfoData(distribution_session_info_key);
-            if (context_data) mbstf_distribution_session_id = context_data->mbstfDistSessionId;
-        } catch (const std::out_of_range &) {
-            // no such Ingest Session: no identifier, and a locator that needs one is then not announced
+        if (known_mbstf_distribution_session_id.has_value()) {
+            mbstf_distribution_session_id = *known_mbstf_distribution_session_id;
+        } else {
+            try {
+                const auto context_data = UserDataIngSession::find(user_data_ing_session_id)->getDistributionSessionInfoData(distribution_session_info_key);
+                if (context_data) mbstf_distribution_session_id = context_data->mbstfDistSessionId;
+            } catch (const std::out_of_range &) {
+                // no such Ingest Session: no identifier, and a locator that needs one is then not announced
+            }
         }
 
         std::shared_ptr<ObjRepairParameters> obj_repair_parameters(new ObjRepairParameters(user_data_ing_session_id, distribution_session_info_key, dist_method_info->getObjDistrUri(), mbstf_distribution_session_id));
@@ -686,13 +704,70 @@ std::optional<std::shared_ptr<ObjRepairParameters>> DistributionSessionInfo::pop
 }
 
 
+std::optional<std::string> DistributionSessionInfo::objRepairUri(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key, const std::string &mbstf_distribution_session_id)
+{
+    /* The URL is the one that the announcement gives the MBS Client as the object repair base locator, and it is there under the same conditions, so what the
+       Application Provider is answered with and what is announced do not differ.
+       Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.5. */
+    const auto parameters = populateObjRepairParameters(user_data_ing_session_id, distribution_session_info_key, mbstf_distribution_session_id);
+    if (!parameters.has_value() || !parameters.value()) return std::nullopt;
+    return parameters.value()->objectRepairBaseLocator();
+}
+
+std::optional<std::shared_ptr<ObjRepairParameters>> DistributionSessionInfo::populateInSessionObjRepairParameters(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key)
+{
+    if (!m_mbsDistributionSessionInfo) return std::nullopt;
+
+    const auto &repair_config = App::self().context()->objectRepairParameters;
+    if (!repair_config.objectRepairBaseLocator.has_value()) return std::nullopt;
+
+    const auto &obj_dist_method_info = m_mbsDistributionSessionInfo->getObjDistrInfo();
+    if (!obj_dist_method_info.has_value() || !obj_dist_method_info.value()) return std::nullopt;
+    const auto &dist_method_info = obj_dist_method_info.value();
+    const auto &obj_distr_uri = dist_method_info->getObjDistrUri();
+    if (!obj_distr_uri.has_value()) return std::nullopt;
+
+    const auto &operating_mode = dist_method_info->getOperatingMode();
+    const bool streaming = operating_mode && operating_mode->getValue() == ObjDistributionOperatingMode::VAL_STREAMING;
+
+    /* The identifier of the session in the MBSTF, which the MBS AS co-located with the MBSTF finds the session's objects by. */
+    std::string mbstf_distribution_session_id;
+    try {
+        const auto context_data = UserDataIngSession::find(user_data_ing_session_id)->getDistributionSessionInfoData(distribution_session_info_key);
+        if (context_data) mbstf_distribution_session_id = context_data->mbstfDistSessionId;
+    } catch (const std::out_of_range &) {
+        // no such Ingest Session: no identifier, and a locator that needs one is then not announced
+    }
+    const auto repair_base_locator = announcedRepairBaseLocator(repair_config.objectRepairBaseLocator.value(), repair_config.hostedByMbstf, user_data_ing_session_id,
+                                                                distribution_session_info_key, mbstf_distribution_session_id, obj_distr_uri);
+    objectrepair::InSessionSettings settings;
+    settings.offsetTime = repair_config.inSessionOffsetTime;
+    settings.randomTimePeriod = repair_config.inSessionRandomTimePeriod;
+    settings.repairLimitPercentage = repair_config.inSessionRepairLimitPercentage;
+    const auto in_session = objectrepair::inSession(settings, streaming, repair_base_locator, obj_distr_uri);
+    if (!in_session.has_value()) return std::nullopt;
+    return std::shared_ptr<ObjRepairParameters>(new ObjRepairParameters(in_session.value()));
+}
+
 std::shared_ptr<DistributionSessionDesc> DistributionSessionInfo::populateDistributionSessionDesc(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key, bool broadcast_service)
 {
     if (!m_mbsDistributionSessionInfo) return nullptr;
 
     std::string session_description_locator = /*user_data_ing_session_id + "/" +*/ distribution_session_info_key + ".sdp";
 
-    std::shared_ptr<DistributionSessionDesc> distribution_session_desc(new DistributionSessionDesc(m_mbsDistributionSessionInfo->getDistrMethod(), session_description_locator, applicationServiceDescriptions(), populateObjRepairParameters(user_data_ing_session_id, distribution_session_info_key), availabilityInfos(broadcast_service)));
+    /* The conformance profiles are the ones the operator lists, because the Application Provider has no attribute to give them; none stands for the Baseline profile.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 12.2. */
+    const std::vector<std::string> profiles = conformanceprofile::listed(App::self().context()->conformanceProfiles);
+    std::optional<std::list<std::string>> conformance_profiles;
+    if (!profiles.empty()) conformance_profiles = std::list<std::string>(profiles.begin(), profiles.end());
+
+    std::shared_ptr<DistributionSessionDesc> distribution_session_desc(new DistributionSessionDesc(m_mbsDistributionSessionInfo->getDistrMethod(), session_description_locator, applicationServiceDescriptions(), populateObjRepairParameters(user_data_ing_session_id, distribution_session_info_key), availabilityInfos(broadcast_service), conformance_profiles));
+    /* How the MBS Client keeps its clock for this Distribution Session is what the operator configured, and none is left to SIB9.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.11. */
+    distribution_session_desc->setTimeSynchronizationParameters(App::self().context()->timeSynchronizationParameters());
+    /* The parameters of the repair during the session, which the operator gives apart from those of the repair after it.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 5.1.1. */
+    distribution_session_desc->setInSessionObjectRepairParameters(populateInSessionObjRepairParameters(user_data_ing_session_id, distribution_session_info_key));
     return distribution_session_desc;
 }
 
@@ -778,9 +853,14 @@ void DistributionSessionInfo::validate() const
 void DistributionSessionInfo::contextReportedState(const std::shared_ptr<UserDataIngSession> &ing_sess,
                                                    DistSessionState::Enum state)
 {
-    ing_sess->forEachDistributionSessionInfo([this,state](const auto &id, const auto &context) -> bool {
+    ing_sess->forEachDistributionSessionInfo([this,state,ing_sess](const auto &id, const auto &context) -> bool {
         if (context->distributionSessionInfo.get() == this) {
             context->last_reported_state = state;
+            /* A replica that reports ACTIVE is sending: the parameters of the object repair may have changed since the clients were given them. */
+            if (state == DistSessionState::VAL_ACTIVE) {
+                ing_sess->refreshAssociatedProcedureDescription(context);
+                ing_sess->refreshMikeyInBand(context);
+            }
             return false;
         }
         return true;

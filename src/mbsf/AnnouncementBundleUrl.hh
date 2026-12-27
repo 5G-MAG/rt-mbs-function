@@ -11,10 +11,12 @@
  * https://drive.google.com/file/d/1cinCiA778IErENZ3JN52VFW-1ffHpx7Z/view
  */
 
+#include <cctype>
 #include <format>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "common.hh"
 
@@ -45,17 +47,49 @@ inline const std::string &mbs1Path()
     return path;
 }
 
-/** The object locator of an Ingest Session's bundle, as the MBSTF is given it. */
-inline std::string objectLocator(const std::string &authority, const std::string &ingest_session_id)
+/** The scheme of the co-located server's URLs: "https" when the server was configured with a certificate (TS 26.517 V19.3.0 clause
+ * 8.2.1.1: "TLS [24] shall be supported on these interfaces"), "http" otherwise. */
+inline const char *scheme(bool tls)
 {
-    return std::format("http://{}{}{}", authority, objectLocatorPath(), ingest_session_id);
+    return tls ? "https" : "http";
+}
+
+/** The object locator of an Ingest Session's bundle, as the MBSTF is given it. \p tls: the co-located server serves HTTPS. */
+inline std::string objectLocator(const std::string &authority, const std::string &ingest_session_id, bool tls = false)
+{
+    return std::format("{}://{}{}{}", scheme(tls), authority, objectLocatorPath(), ingest_session_id);
 }
 
 /** The MBS-1 URL of an Ingest Session's bundle, from the authority of the co-located server, as a directory URL. Same string as
  * mbs1UrlFromObjectLocator() gives for objectLocator() of the same arguments. */
-inline std::string mbs1Url(const std::string &authority, const std::string &ingest_session_id)
+inline std::string mbs1Url(const std::string &authority, const std::string &ingest_session_id, bool tls = false)
 {
-    return std::format("http://{}{}{}/", authority, mbs1Path(), ingest_session_id);
+    return std::format("{}://{}{}{}/", scheme(tls), authority, mbs1Path(), ingest_session_id);
+}
+
+/** The MBS-5 URL of the announcement of a service, from the authority of the co-located server and the external service identifier. TS 26.517 V19.3.0 clause 9.2.2
+ * gives it as {apiRoot}/3gpp-mbs-user-service-discovery/{apiVersion}/user-service-descriptions/{externalServiceId} for a single service; the identifier is a URL
+ * and is escaped.
+ *  Basis: 3GPP TS 26.517 V19.3.0, clause 9.2.2. */
+inline std::string mbs5Url(const std::string &authority, const std::string &external_service_id, bool tls = false)
+{
+    std::string escaped;
+    for (unsigned char c : external_service_id) {
+        if (std::isalnum(c) || c == '-' || c == '.' || c == '_' || c == '~') escaped += static_cast<char>(c);
+        else escaped += std::format("%{:02X}", static_cast<unsigned>(c));
+    }
+    return std::format("{}://{}/3gpp-mbs-user-service-discovery/v1/user-service-descriptions/{}", scheme(tls), authority, escaped);
+}
+
+/** The URLs that the notification of the User Service Announcement (statusEvent USER_SER_AD) gives, one for each notification, in the order MBS-1 (option 4a) and
+ * MBS-5 (option 4b): those of the provisioned announcement modes whose URL is there to give.
+ *  Basis: 3GPP TS 26.502 V19.6.0, clause 5.2. */
+inline std::vector<std::string> notificationUrls(const std::optional<std::string> &mbs1_url, const std::optional<std::string> &mbs5_url)
+{
+    std::vector<std::string> urls;
+    if (mbs1_url && !mbs1_url->empty()) urls.push_back(*mbs1_url);
+    if (mbs5_url && !mbs5_url->empty() && (urls.empty() || urls.front() != *mbs5_url)) urls.push_back(*mbs5_url);
+    return urls;
 }
 
 /** The MBS-1 URL of the bundle that an object locator names, or nothing when the locator is not one of ours. */
@@ -63,7 +97,7 @@ inline std::optional<std::string> mbs1UrlFromObjectLocator(std::string_view loca
 {
     const std::string_view marker(objectLocatorPath());
     const auto pos = locator.find(marker);
-    if (pos == std::string_view::npos || !locator.starts_with("http://")) return std::nullopt;
+    if (pos == std::string_view::npos || !(locator.starts_with("http://") || locator.starts_with("https://"))) return std::nullopt;
     const std::string_view id = locator.substr(pos + marker.size());
     if (id.empty() || id.find('/') != std::string_view::npos) return std::nullopt;
     return std::format("{}{}{}/", locator.substr(0, pos), mbs1Path(), id);

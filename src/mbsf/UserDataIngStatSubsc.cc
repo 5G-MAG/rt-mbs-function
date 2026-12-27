@@ -30,6 +30,8 @@
 #include "common.hh"
 #include "App.hh"
 #include "ConditionalRequest.hh"
+#include "NotificationOutcome.hh"
+#include "EventNotificationRules.hh"
 #include "hash.hh"
 #include "ObjManifest.hh"
 #include "Open5GSSBIMessage.hh"
@@ -50,6 +52,12 @@
 #include "utilities.hh"
 
 #include "UserDataIngStatSubsc.hh"
+#include "NotificationOutcome.hh"
+#include "RedirectRules.hh"
+#include "StatusNotifyCallbackRules.hh"
+#include "RequestLimitRules.hh"
+#include "StatSubscCollectionRules.hh"
+#include "StatSubscEventRules.hh"
 
 using reftools::mbsf::Event;
 using reftools::mbsf::EventNotification;
@@ -71,7 +79,7 @@ static const NfServer::InterfaceMetadata g_nmbsf_userdataingstatsubsc_api_metada
 std::recursive_mutex UserDataIngStatSubsc::m_mutex;
 
 static bool check_for_user_data_ing_session_and_distributions_sessions( CJson &subsc);
-/* TS 29.500 V18.10.0 cl.5.2.7.2/table 5.2.7.1-1: 413 (Payload Too Large), mandatory for PATCH and
+/* TS 29.500 V19.7.1 cl.5.2.7.2/table 5.2.7.1-1: 413 (Content Too Large), mandatory for PATCH and
  * POST; see UserService.cc's own copy of this helper for the full citation and the residual
  * shared-framework gap it does not close. */
 static bool request_too_large(Open5GSSBIRequest &request, Open5GSSBIStream &stream, int path_segments,
@@ -88,6 +96,8 @@ namespace {
         ~RequestData() {};
         const UserDataIngStatSubsc *subscription;
         std::shared_ptr<Open5GSSBIRequest> request;
+        /* The notification has been sent again to the URI of a redirection. */
+        bool redirected = false;
     };
 }
 
@@ -213,6 +223,11 @@ UserDataIngStatSubsc &UserDataIngStatSubsc::modify(CJson &json, bool as_request)
     //std::shared_ptr<MBSUserDataIngStatSubscPatch> mbs_user_data_ing_stat_subsc_patch = nullptr;
     //mbs_user_data_ing_stat_subsc_patch.reset(new MBSUserDataIngStatSubscPatch(json, as_request));
     MBSUserDataIngStatSubscPatch mbs_user_data_ing_stat_subsc_patch(json, as_request);
+    /* The events of a modification are held to the rule of a creation, before anything is changed.
+       Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.8. */
+    if (mbs_user_data_ing_stat_subsc_patch.getEventSubscs().has_value()) {
+        statsubscevents::requireDistSessionIds(mbs_user_data_ing_stat_subsc_patch.getEventSubscs().value());
+    }
     if (mbs_user_data_ing_stat_subsc_patch.getEventSubscs().has_value()) {
         m_mbsUserDataIngStatSubsc.setEventSubscs(mbs_user_data_ing_stat_subsc_patch.getEventSubscs().value());
     }
@@ -234,6 +249,10 @@ UserDataIngStatSubsc &UserDataIngStatSubsc::update(CJson &json, bool as_request)
         throw ModelException("Cannot update MBSUserDataIngStatSubsc.mbsIngSessionId", "UserDataIngStatSubsc", "mbsIngSessionId", ProblemCause::MODIFICATION_NOT_ALLOWED);
     }
 
+    /* The events of a replacement are held to the rule of a creation, before anything is changed.
+       Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.8. */
+    statsubscevents::requireDistSessionIds(tmp.getEventSubscs());
+
     std::swap(m_mbsUserDataIngStatSubsc, tmp);
     resetEventSubscriptions();
     processEventSubscs();
@@ -249,17 +268,10 @@ void UserDataIngStatSubsc::setUserDataIngSession()
 }
 
 std::shared_ptr< EventNotification > UserDataIngStatSubsc::makeEventNotification(std::shared_ptr< Event > event, std::string time_stamp,
-                std::optional<std::string > mbs_dist_session_id, std::optional<std::string > status_add_info) const
+                std::optional<std::string > mbs_dist_session_id, std::optional<std::string > status_add_info,
+                std::shared_ptr< reftools::mbsf::MbsSessionId > mbs_session_id) const
 {
-    std::shared_ptr<EventNotification> event_notification = nullptr;
-
-    event_notification.reset(new EventNotification());
-    event_notification->setStatusEvent(event);
-    event_notification->setMbsDisSessionId(mbs_dist_session_id);
-    event_notification->setStatusAddInfo(status_add_info);
-    event_notification->setTimeStamp(time_stamp);
-
-    return event_notification;
+    return eventnotification::make(event, time_stamp, mbs_dist_session_id, status_add_info, mbs_session_id);
 }
 
 std::shared_ptr<MBSUserDataIngStatNotif > UserDataIngStatSubsc::makeMbsUserDataIngStatNotif(std::list<std::shared_ptr< EventNotification > > event_notifications) const
@@ -312,14 +324,9 @@ void UserDataIngStatSubsc::sendNotifications() const
             CJson json = stat_notif->toJSON(true);
             std::string body(json.serialise());
             ogs_debug("UserDataIngStatSubsc[%p]: sending: %s", this, body.c_str());
-            static const std::string post_method(OGS_SBI_HTTP_METHOD_POST);
             static const std::string api_version(std::format("{}/{}", MBSUserDataIngStatNotif::apiName, MBSUserDataIngStatNotif::apiVersion));
-            std::shared_ptr<Open5GSSBIRequest> request = nullptr;
-
-            request.reset(new Open5GSSBIRequest(post_method, notify_uri, api_version,
-                                                body, OGS_SBI_CONTENT_JSON_TYPE));
-           // std::shared_ptr<Open5GSSBIRequest> request(new Open5GSSBIRequest(post_method, notify_uri, api_version,
-            //                                    body, OGS_SBI_CONTENT_JSON_TYPE));
+            /* The request carries the 3gpp-Sbi-Callback header field, see StatusNotifyCallbackRules.hh. */
+            std::shared_ptr<Open5GSSBIRequest> request = statusnotify::newRequest(notify_uri, api_version, body);
             RequestData *data = new RequestData{this, request};
             request->setOwner(false);
             m_cache->client->sendRequest(notify_client_callback, request, data);
@@ -335,6 +342,42 @@ void UserDataIngStatSubsc::resetClient()
         m_cache->notifyUri = notify_uri;
         m_cache->client.reset(new Open5GSSBIClient(notify_uri));
     }
+}
+
+bool UserDataIngStatSubsc::followNotificationRedirect(int status, const char *location, const char *target_nf_id, const std::string &content,
+                                                      const std::string &sent_uri, const std::string &body, bool redirected)
+{
+    if (!m_cache) return false;
+    const std::optional<redirect::Follow> follow(redirect::follow(status, location, target_nf_id, content, sent_uri, redirected));
+    if (!follow) return false;
+
+    ogs_info("UserDataIngStatSubsc[%p]: the notification receiver redirected the notification of %s with %d to %s%s%s", this, sent_uri.c_str(), status,
+             follow->uri.c_str(), follow->target ? ", to NF instance " : "", follow->target ? follow->target->nfInstanceId.c_str() : "");
+
+    Open5GSSBIClient *client = nullptr;
+    try {
+        if (follow->permanent) {
+            /* The notification receiver has a new URI, which is where the subscription notifies from now on. */
+            m_mbsUserDataIngStatSubsc.setNotifUri(follow->uri);
+            m_cache->notifyUri = follow->uri;
+            m_cache->client.reset(new Open5GSSBIClient(follow->uri));
+            client = m_cache->client.get();
+        } else {
+            std::unique_ptr<Open5GSSBIClient> &slot = m_cache->redirectClients[redirect::authorityOf(follow->uri)];
+            if (!slot) slot.reset(new Open5GSSBIClient(follow->uri));
+            client = slot.get();
+        }
+    } catch (const std::exception &ex) {
+        ogs_error("UserDataIngStatSubsc[%p]: no client for %s: %s", this, follow->uri.c_str(), ex.what());
+        return false;
+    }
+
+    static const std::string api_version(std::format("{}/{}", MBSUserDataIngStatNotif::apiName, MBSUserDataIngStatNotif::apiVersion));
+    std::shared_ptr<Open5GSSBIRequest> request = statusnotify::newRequest(follow->uri, api_version, body);
+    RequestData *data = new RequestData{this, request, true};
+    request->setOwner(false);
+    client->sendRequest(notify_client_callback, request, data);
+    return true;
 }
 
 void UserDataIngStatSubsc::checkAndSetUserDataIngSessStartedTerminatedEvent(std::shared_ptr<UserDataIngSession> user_data_ing_session) const
@@ -478,7 +521,7 @@ std::list<std::shared_ptr< EventNotification > > UserDataIngStatSubsc::makeEvent
                    information on the reported MBS User Data Ingest Session Status event within the
                    "statusEvent" attribute." It is recorded beside the timepoint, so it is reported
                    with it; discarding it here loses whatever the event carried. */
-                std::shared_ptr< EventNotification > event_notification = makeEventNotification(status_event, time_stamp, dist_session_id, time_point.second);
+                std::shared_ptr< EventNotification > event_notification = makeEventNotification(status_event, time_stamp, dist_session_id, time_point.second, context_data->distributionSessionInfo->getMbsSessionId());
                 result.push_back(std::move(event_notification));
             }
         }
@@ -492,15 +535,14 @@ static bool request_too_large(Open5GSSBIRequest &request, Open5GSSBIStream &stre
                               Open5GSSBIMessage &message, const NfServer::AppMetadata &app_meta,
                               const std::optional<NfServer::InterfaceMetadata> &api)
 {
-    const auto &max_size = App::self().context()->maxRequestBodySize;
-    if (!max_size || request.contentLength() <= *max_size) return false;
+    const std::size_t max_size = requestlimit::maximum(App::self().context()->maxRequestBodySize);
+    if (request.contentLength() <= max_size) return false;
 
     std::ostringstream err;
-    err << "Request body of " << request.contentLength() << " bytes exceeds the configured maximum of "
-        << *max_size << " bytes";
+    err << "Request body of " << request.contentLength() << " bytes exceeds the maximum of " << max_size << " bytes";
     ogs_error("%s", err.str().c_str());
-    ogs_assert(true == NfServer::sendError(stream, OGS_SBI_HTTP_STATUS_PAYLOAD_TOO_LARGE, path_segments, message,
-                                            app_meta, api, "Payload Too Large", err.str()));
+    ogs_assert(true == NfServer::sendError(stream, requestlimit::maxJsonSizeExceeded(), path_segments, message,
+                                            app_meta, api, std::nullopt, err.str()));
     return true;
 }
 
@@ -509,6 +551,9 @@ static bool check_for_user_data_ing_session_and_distributions_sessions(CJson &su
     std::shared_ptr<MBSUserDataIngStatSubsc> mbs_user_data_ing_stat_subsc = nullptr;
     std::shared_ptr<UserDataIngSession> ing_session = nullptr;
     mbs_user_data_ing_stat_subsc.reset(new MBSUserDataIngStatSubsc(subsc, true));
+    /* An event of a Distribution Session is subscribed to with the Distribution Session named, else it could never be reported.
+       Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.6.2.8. */
+    statsubscevents::requireDistSessionIds(mbs_user_data_ing_stat_subsc->getEventSubscs());
     const std::string &mbs_user_data_ing_session_id = mbs_user_data_ing_stat_subsc->getMbsIngSessionId();
     try {
         ing_session = UserDataIngSession::find(mbs_user_data_ing_session_id);
@@ -736,7 +781,7 @@ bool UserDataIngStatSubsc::processEvent(Open5GSEvent &event)
                             ogs_debug("Request body: %s", request.content());
                             /* A body in a coding this NF cannot decode is refused before it is read, so the
                                encoded octets never reach the JSON parser and get blamed on the document. */
-                            if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api)) return true;
+                            if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api, requestlimit::maximum(App::self().context()->maxRequestBodySize))) return true;
                             if (request.headerValue(OGS_SBI_CONTENT_TYPE, std::string()) != "application/json") {
                                 ogs_assert(true == NfServer::sendError(stream, OGS_SBI_HTTP_STATUS_UNSUPPORTED_MEDIA_TYPE,
                                                                    3, message, app_meta, api, "Unsupported Media Type",
@@ -852,6 +897,16 @@ bool UserDataIngStatSubsc::processEvent(Open5GSEvent &event)
                                array(MBSUserDataIngStatSubsc) with cardinality 0..N, so an empty array
                                answers an empty collection. No headers table is defined for the 200,
                                so no entity-tag is sent. */
+                            /* A subscription whose Ingest Session is gone is no longer active: it is taken out here, as a request for it alone does, and not listed.
+                               Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.3.4.3.1. */
+                            for (const std::string &gone_id : statsubsccollection::inactive(App::self().context()->userDataIngStatSubscs(),
+                                         [](UserDataIngStatSubsc &subscription) { return subscription.hasUserDataIngSession(); })) {
+                                auto gone = App::self().context()->userDataIngStatSubscs().find(gone_id);
+                                if (gone == App::self().context()->userDataIngStatSubscs().end()) continue;
+                                const std::shared_ptr<UserDataIngStatSubsc> gone_subscription(gone->second);
+                                gone_subscription->removeEventSubscriptions();
+                                App::self().context()->deleteUserDataIngStatSubsc(gone_id);
+                            }
                             CJson stat_subscs(CJson::newArray());
                             for (const auto &entry : App::self().context()->userDataIngStatSubscs()) {
                                 if (!entry.second) continue;
@@ -979,8 +1034,9 @@ bool UserDataIngStatSubsc::processEvent(Open5GSEvent &event)
                         && !stat_subsc->userSerAdReported()) {
                     /* TS 26.517 V19.2.0 clause 8A.2: the URL through which the bundle is exposed at MBS-1 is indicated in the
                        statusAddInfo attribute of the EventNotification "when its statusEvent attribute indicates USER_SER_AD".
-                       That is the MBS-1 path, not the object locator the MBSTF pulls. */
-                    user_data_ing_session.forEachMbs1AnnouncementUrl([&stat_subsc](const std::string &bundle_url){
+                       That is the MBS-1 path, not the object locator the MBSTF pulls. The URL at MBS-5 of a VIA_MBS_5 service is given in the same way, in a
+                       notification of its own, as TS 26.502 V19.6.0 clause 5.2 step 3a has the notification include the URLs of the provisioned modes. */
+                    user_data_ing_session.forEachAnnouncementUrl([&stat_subsc](const std::string &bundle_url){
                         std::shared_ptr<Event> event(new Event());
                         *event = Event::VAL_USER_SER_AD;
                         stat_subsc->setSubscribedEventTime(event, DateTime::clock::now(), bundle_url);
@@ -1029,20 +1085,70 @@ bool UserDataIngStatSubsc::processClientResponse(const Open5GSEvent &event)
                 // m_cache->notifyRetried so a persistently failing peer gets exactly one extra attempt rather
                 // than an unbounded loop. A full retry queue would be more than this needs.
                 bool notify_failed = (event.sbiState() != OGS_OK);
+                bool subscription_gone = false;
+                bool released = false; /* req_data has been given up */
                 if (!notify_failed) {
                     auto resp = event.sbiResponse(true);
                     ogs_debug("Got %i response from notification(s) to %s", resp.status(), req_data->request->uri());
-                    if (resp.status() < 200 || resp.status() >= 300) {
-                        ogs_warn("Notification to %s rejected with HTTP status %i", req_data->request->uri(), resp.status());
+                    if (redirect::validStatus(resp.status())) {
+                        /* A 307 or 308 is not the answer to the notification: it goes on to the URI of the Location header, and its answer is the one that counts. */
+                        const ogs_sbi_request_t *sent = req_data->request->ogsSBIRequest();
+                        const std::string body((sent && sent->http.content && sent->http.content_length) ? std::string(sent->http.content, sent->http.content_length)
+                                                                                                       : std::string());
+                        const std::string content((resp.content() && resp.contentLength()) ? std::string(resp.content(), resp.contentLength()) : std::string());
+                        const std::string location(resp.headerValue(OGS_SBI_LOCATION, std::string()));
+                        const std::string target_nf_id(resp.headerValue(OGS_SBI_CUSTOM_TARGET_NF_ID, std::string()));
+                        const std::string sent_uri(req_data->request->uri() ? req_data->request->uri() : "");
+                        const bool redirected = req_data->redirected;
+                        req_data->request->setOwner(true);
+                        req_data->request.reset();
+                        delete req_data;
+                        req_data = nullptr;
+                        released = true;
+                        if (followNotificationRedirect(resp.status(), location.c_str(), target_nf_id.c_str(), content, sent_uri, body, redirected)) return true;
+                        ogs_warn("Notification to %s answered with HTTP status %i, which is not followed", sent_uri.c_str(), resp.status());
                         notify_failed = true;
+                    } else {
+                        /* A receiver that says it has no such subscription ends it: see notifyoutcome::classify(). */
+                        switch (notifyoutcome::classify(resp.status(), resp.content(), resp.contentLength())) {
+                        case notifyoutcome::Outcome::DELIVERED:
+                            break;
+                        case notifyoutcome::Outcome::SUBSCRIPTION_GONE:
+                            ogs_warn("Notification to %s rejected with HTTP status %i, the receiver has no such subscription",
+                                     req_data->request->uri(), resp.status());
+                            subscription_gone = true;
+                            notify_failed = true;
+                            break;
+                        case notifyoutcome::Outcome::FAILED:
+                            ogs_warn("Notification to %s rejected with HTTP status %i", req_data->request->uri(), resp.status());
+                            notify_failed = true;
+                            break;
+                        }
                     }
                 } else {
                     ogs_debug("Problem sending notification(s) to %s", req_data->request->uri());
                 }
 
-                req_data->request->setOwner(true);
-                req_data->request.reset();
-                delete req_data;
+                if (!released) {
+                    req_data->request->setOwner(true);
+                    req_data->request.reset();
+                    delete req_data;
+                }
+
+                if (subscription_gone) {
+                    /* The Context's reference to this subscription goes with the entry, so this one keeps it alive until the function returns, and the caller
+                       that is walking the subscriptions returns at once on the true below. No retry: the receiver has said that there is nothing to notify.
+                       Basis: 3GPP TS 29.500 V19.7.1, clause 6.2.3. */
+                    const std::shared_ptr<UserDataIngStatSubsc> keep(shared_from_this());
+                    ogs_warn("UserDataIngStatSubsc[%p]: terminating subscription %s, as its notification receiver has none", this, m_subscriptionId.c_str());
+                    if (m_userDataIngSession.lock()) removeEventSubscriptions();
+                    try {
+                        App::self().context()->deleteUserDataIngStatSubsc(m_subscriptionId);
+                    } catch (const std::out_of_range &) {
+                        /* already gone */
+                    }
+                    return true;
+                }
 
                 if (m_cache) {
                     if (!notify_failed) {
@@ -1229,7 +1335,7 @@ void UserDataIngStatSubsc::subscriptionPatch(Open5GSSBIStream &stream, Open5GSSB
 
     /* A body in a coding this NF cannot decode is refused before it is read, so the
        encoded octets never reach the JSON parser and get blamed on the document. */
-    if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api)) return;
+    if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api, requestlimit::maximum(App::self().context()->maxRequestBodySize))) return;
     /* Answers 415 naming the patch document this NF applies, which TS 29.500 V18.10.0
        clause 5.2.7.2 requires on this refusal. */
     if (NfServer::refuseUnsupportedPatchDocument(request, stream, 4, message, app_meta, api)) return;
@@ -1240,7 +1346,7 @@ void UserDataIngStatSubsc::subscriptionPatch(Open5GSSBIStream &stream, Open5GSSB
         req_json = CJson::parse(request.content());
         //updateSubscription(req_json, true);
         modify(req_json, true);
-        sendResponse(stream, api, app_meta);
+        sendUpdateResponse(stream, request, api, app_meta);
     } catch (ModelException &ex) {
         send_model_error(ex, stream, 1, message, app_meta, api, "Bad Request",
                             "Unable to parse MBS User Data Ing Status Subscription Patch as JSON");
@@ -1253,11 +1359,21 @@ void UserDataIngStatSubsc::subscriptionUpdate(Open5GSSBIStream &stream, Open5GSS
                                const NfServer::AppMetadata &app_meta)
 {
 
+    /* The body of the PUT is held to what the POST makes of its own: the content coding, the media type and the size.
+       Basis: 3GPP TS 29.500 V19.7.1, clause 5.2.7.2. */
+    if (NfServer::refuseUnsupportedContentCoding(request, stream, 3, message, app_meta, api, requestlimit::maximum(App::self().context()->maxRequestBodySize))) return;
+    if (request.headerValue(OGS_SBI_CONTENT_TYPE, std::string()) != "application/json") {
+        ogs_assert(true == NfServer::sendError(stream, OGS_SBI_HTTP_STATUS_UNSUPPORTED_MEDIA_TYPE, 3, message, app_meta, api,
+                                               "Unsupported Media Type", "Expected content type: application/json"));
+        return;
+    }
+    if (request_too_large(request, stream, 3, message, app_meta, api)) return;
+
     CJson req_json(CJson::Null);
     try {
         req_json = CJson::parse(request.content());
         update(req_json, true);
-        sendResponse(stream, api, app_meta);
+        sendUpdateResponse(stream, request, api, app_meta);
     } catch (ModelException &ex) {
         send_model_error(ex, stream, 1, message, app_meta, api, "Bad Request",
                             "Unable to parse MBS User Data Ing Status Subscription Patch as JSON");
@@ -1291,6 +1407,25 @@ void UserDataIngStatSubsc::sendResponse(Open5GSSBIStream &stream, const std::opt
                             std::nullopt, api, app_meta));
     ogs_assert(response);
     NfServer::populateResponse(response, body, OGS_SBI_HTTP_STATUS_OK);
+    ogs_assert(true == Open5GSSBIServer::sendResponse(stream, *response));
+}
+
+void UserDataIngStatSubsc::sendUpdateResponse(Open5GSSBIStream &stream, const Open5GSSBIRequest &request,
+                               const std::optional<NfServer::InterfaceMetadata> &api, const NfServer::AppMetadata &app_meta)
+{
+    /* A PUT or PATCH that succeeded is answered with the subscription or with no content, as configured or asked for.
+       Basis: 3GPP TS 29.580 V19.6.0, clause 6.2.3.5.3.2. */
+    const updateresponse::Answer answer(updateresponse::subscriptionAnswer(App::self().context()->updateResponseStyle,
+                                                                           request.headerValue("Prefer", std::string())));
+    std::string body(m_mbsUserDataIngStatSubsc.toJSON(false).serialise());
+    std::optional<std::string> content_type;
+    if (!body.empty() && answer.withContent) content_type = "application/json";
+    std::shared_ptr<Open5GSSBIResponse> response(NfServer::newResponse(std::nullopt, content_type,
+                            std::nullopt /* last-modified */, std::nullopt /* etag */,
+                            App::self().context()->cacheControl.defaultMaxAge,
+                            std::nullopt, api, app_meta));
+    ogs_assert(response);
+    NfServer::populateUpdateResponse(response, body, answer);
     ogs_assert(true == Open5GSSBIServer::sendResponse(stream, *response));
 }
 

@@ -45,6 +45,7 @@
 
 // Header include for this class
 #include "ApplicationServiceDesc.hh"
+#include "ApplicationServiceEntryPointRules.hh"
 
 using fiveg_mag_reftools::CJson;
 using reftools::mbsf::ApplicationServiceDescription;
@@ -54,68 +55,30 @@ MBSF_NAMESPACE_START
 
 ApplicationServiceDesc::ApplicationServiceDesc(CJson &json, bool as_request)
     :m_applicationServiceDescription(new ApplicationServiceDescription(json, as_request))
-    ,m_contentTypes()
 {
 }
 
 ApplicationServiceDesc::ApplicationServiceDesc(const std::shared_ptr<reftools::mbsf::ApplicationServiceDescription> &application_service_description)
     :m_applicationServiceDescription(application_service_description)
-    ,m_contentTypes()
 {
 }
 
 ApplicationServiceDesc::ApplicationServiceDesc(const std::string &entry_point_locator,
                                                const std::optional<std::string> &content_type)
     :m_applicationServiceDescription(new ApplicationServiceDescription())
-    ,m_contentTypes()
 {
+    /* The format is the one given or the one that the MBSF knows for the extension of the document, not one of the types the host has registered; a document
+       of a format that is not known is no entry point, and it is the caller that leaves it out.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.6A. */
+    const std::optional<std::string> type = content_type ? content_type : entrypoint::contentType(entry_point_locator);
+    if (!type) throw std::invalid_argument("no content type is known for the Application Service Entry Point document " + entry_point_locator);
     m_applicationServiceDescription->setEntryPointLocator(entry_point_locator);
-    if (content_type) {
-        m_applicationServiceDescription->setContentType(content_type.value());
-    } else {
-        if (m_contentTypes.empty()) {
-            populateContentTypes();
-        }
-
-        m_applicationServiceDescription->setContentType(extractContentTypeFromExtension(entry_point_locator));
-    }
+    m_applicationServiceDescription->setContentType(*type);
 }
 
 CJson ApplicationServiceDesc::json(bool as_request = false) const
 {
     return m_applicationServiceDescription->toJSON(as_request);
-}
-
-//Temporary method to populate Content type from extension in Linux.
-//This method will be removed when the contentType comes from the Application Provider.
-ApplicationServiceDesc &ApplicationServiceDesc::populateContentTypes()
-{
-    std::ifstream file("/etc/mime.types");
-    std::string line;
-
-    while (std::getline(file, line)) {
-        if (line.empty() || line[0] == '#') continue;
-
-        std::istringstream iss(line);
-        std::string content_type;
-        iss >> content_type;
-
-        std::string ext;
-        while (iss >> ext) {
-            m_contentTypes[ext] = content_type;
-        }
-    }
-    return *this;
-}
-
-std::string ApplicationServiceDesc::extractContentTypeFromExtension(const std::string& acq_id) {
-
-    auto pos = acq_id.find_last_of('.');
-    if (pos == std::string::npos) return "application/octet-stream";
-
-    std::string ext = acq_id.substr(pos + 1);
-    auto it = m_contentTypes.find(ext);
-    return it != m_contentTypes.end() ? it->second : "application/octet-stream";
 }
 
 MBSF_NAMESPACE_STOP

@@ -38,6 +38,10 @@
 
 #include <DocrootHTTPRequestHandler.hh>
 #include <HTTPServer.hh>
+#include <fstream>
+#include "UserServAnnServer.hh"
+#include "TlsCheck.hh"
+#include "Curl.hh"
 #include <PathDelegatorHTTPRequestHandler.hh>
 #include <SockAddr.hh>
 
@@ -45,6 +49,8 @@
 #include "AnnouncementBundleIndexHandler.hh"
 #include "AnnouncementBundleRequestHandler.hh"
 #include "AnnouncementBundleUrl.hh"
+#include "ConformanceProfileRules.hh"
+#include "MbstfStatusSubscriptionRules.hh"
 #include "ServerIdentification.hh"
 #include "UserServiceDiscoveryHandler.hh"
 #include "App.hh"
@@ -64,8 +70,15 @@
 #include "openapi/model/MbsServiceArea.h"
 #include "openapi/model/MbsSessionId.h"
 
+#include "AdmissionRules.hh"
+#include "Availability.hh"
+#include "ClientCredentials.hh"
+#include "NfServerHeaderRules.hh"
+#include "ObjRepairIngestRules.hh"
+#include "ServiceInfoCombination.hh"
 #include "Context.hh"
 #include "UserServiceDiscoveryHttp.hh"
+#include "MbssfService.hh"
 
 using reftools::mbsf::ExternalMbsServiceArea;
 using reftools::mbsf::MbsServiceArea;
@@ -78,6 +91,8 @@ HTTPXPP_NAMESPACE_USING(PathDelegatorHTTPRequestHandler);
 HTTPXPP_NAMESPACE_USING(SockAddr);
 
 MBSF_NAMESPACE_START
+
+static void parse_overload_control(Open5GSYamlIter &iter);
 
 namespace {
 
@@ -208,7 +223,7 @@ bool Context::parseConfig()
             Open5GSYamlIter mbsf_iter(root_iter);
             while (mbsf_iter.next()) {
                 std::string mbsf_key(mbsf_iter.key());
-                if (mbsf_key == "sbi" || mbsf_key == "service_name" || mbsf_key == "discovery" || mbsf_key == "default") {
+                if (mbsf_key == "sbi" || mbsf_key == "service_name" || mbsf_key == "discovery" || mbsf_key == "default" || mbsf_key == "oauth2") {
                     // Handled by SBI config parser
                 } else if (mbsf_key == "serverResponseCacheControl") {
                     Open5GSYamlIter cc_array(mbsf_iter);
@@ -262,6 +277,30 @@ bool Context::parseConfig()
                 } else if (mbsf_key == "actPeriodGoToEstablishedState") {
                      std::string act_period_established_state_dur(mbsf_iter.value());
                      actPeriodEstablishedStateDuration = std::stoll( act_period_established_state_dur);
+                } else if (mbsf_key == "tlsCaFile") {
+                    const std::string ca_file(mbsf_iter.value() ? mbsf_iter.value() : "");
+                    /* A file that cannot hold a certificate is refused at start, rather than showing as every HTTPS request failing its handshake. */
+                    if (!ca_file.empty()) {
+                        const std::string problem = caFileProblem(ca_file);
+                        if (!problem.empty()) throw std::runtime_error(std::format("mbsf.tlsCaFile \"{}\" {}", ca_file, problem));
+                    }
+                    Curl::setCaFile(ca_file);
+                } else if (mbsf_key == "unavailable") {
+                    /* A name that is neither the NF nor a service of the MBSF is refused at start, rather than leaving the service in service. */
+                    const std::string unavailable(mbsf_iter.value() ? mbsf_iter.value() : "");
+                    const std::string problem = availability::configure(unavailable);
+                    if (!problem.empty()) throw std::runtime_error(std::format("mbsf.unavailable {}", problem));
+                } else if (mbsf_key == "clientCredentialsTrustAnchors") {
+                    /* A file that holds no certificate is refused at start, rather than showing as every Client Credentials Assertion failing to verify. */
+                    const std::string anchors_file(mbsf_iter.value() ? mbsf_iter.value() : "");
+                    const std::string problem = clientcredentials::configureTrustAnchors(anchors_file);
+                    if (!problem.empty()) throw std::runtime_error(std::format("mbsf.clientCredentialsTrustAnchors \"{}\" {}", anchors_file, problem));
+                } else if (mbsf_key == "multiplexedServiceInfo") {
+                    /* A value that is neither combine nor identical is refused at start, rather than leaving the members of a multiplex sharing in a way that was not asked for. */
+                    const std::string multiplexed_service_info(mbsf_iter.value() ? mbsf_iter.value() : "");
+                    const auto parsed_mode = serviceinfocombination::parseMode(multiplexed_service_info);
+                    if (!parsed_mode) throw std::runtime_error(std::format("mbsf.multiplexedServiceInfo \"{}\" is neither combine nor identical", multiplexed_service_info));
+                    serviceinfocombination::mode() = *parsed_mode;
                 } else if (mbsf_key == "maxRequestBodySize") {
                     std::string max_request_body_size(mbsf_iter.value());
                     size_t idx = 0;
@@ -276,6 +315,17 @@ bool Context::parseConfig()
                     if (idx != sdp_bandwidth_mtu.size()) {
                         throw std::out_of_range("Bad configuration value at mbsf.sdpBandwidthMtu");
                     }
+                } else if (mbsf_key == "inBandMetadataOverheadPercent") {
+                    std::string metadata_overhead(mbsf_iter.value());
+                    size_t idx = 0;
+                    inBandMetadataOverheadPercent = std::stoul(metadata_overhead, &idx);
+                    if (idx != metadata_overhead.size()) {
+                        throw std::out_of_range("Bad configuration value at mbsf.inBandMetadataOverheadPercent");
+                    }
+                } else if (mbsf_key == "mbstfStatusSubscription") {
+                    const std::optional<mbstfstatussubscription::Mode> mode(mbstfstatussubscription::parseMode(std::string(mbsf_iter.value())));
+                    if (!mode) throw std::out_of_range("Bad configuration value at mbsf.mbstfStatusSubscription, it is create or separate");
+                    mbstfStatusSubscriptionSeparate = (*mode == mbstfstatussubscription::Mode::SEPARATE);
                 } else if (mbsf_key == "nrParameters") {
                     Open5GSYamlIter nr_array(mbsf_iter);
                     do {
@@ -291,6 +341,105 @@ bool Context::parseConfig()
                             throw std::out_of_range("Bad configuration node at mbsf.nrParameters");
                         }
                     } while (nr_array.type() == YAML_SEQUENCE_NODE);
+                } else if (mbsf_key == "intendedServiceAreas") {
+                    Open5GSYamlIter isa_array(mbsf_iter);
+                    do {
+                        if (isa_array.type() == YAML_MAPPING_NODE) {
+                            parseIntendedServiceAreas(isa_array);
+                        } else if (isa_array.type() == YAML_SEQUENCE_NODE) {
+                            if (!isa_array.next()) break;
+                            Open5GSYamlIter isa_iter(isa_array);
+                            parseIntendedServiceAreas(isa_iter);
+                        } else if (isa_array.type() == YAML_SCALAR_NODE) {
+                            break;
+                        } else {
+                            throw std::out_of_range("Bad configuration node at mbsf.intendedServiceAreas");
+                        }
+                    } while (isa_array.type() == YAML_SEQUENCE_NODE);
+                } else if (mbsf_key == "updateResponse") {
+                    const std::optional<updateresponse::Style> style(updateresponse::parseConfiguration(std::string(mbsf_iter.value())));
+                    if (!style) throw std::out_of_range("Bad configuration value at mbsf.updateResponse, it is 200 or 204");
+                    updateResponseStyle = *style;
+                } else if (mbsf_key == "tmgiAllocation") {
+                    const std::optional<tmgiallocation::Mode> mode(tmgiallocation::parseMode(std::string(mbsf_iter.value())));
+                    if (!mode) throw std::out_of_range("Bad configuration value at mbsf.tmgiAllocation, it is withSession or first");
+                    tmgiAllocationMode = *mode;
+                } else if (mbsf_key == "mbsPolicyAuthorization" || mbsf_key == "pcfBindingLookup" || mbsf_key == "mbsContactPcfIndication") {
+                    const std::string value(mbsf_iter.value());
+                    if (value != "true" && value != "false") {
+                        throw std::out_of_range("Bad configuration value at mbsf." + mbsf_key + ", it is true or false");
+                    }
+                    bool &option = (mbsf_key == "mbsPolicyAuthorization") ? mbsPolicyAuthorization :
+                                   (mbsf_key == "pcfBindingLookup") ? pcfBindingLookup : mbsContactPcfIndication;
+                    option = (value == "true");
+                } else if (mbsf_key == "requestedDistSessState") {
+                    const std::optional<requestedstate::Mode> mode(requestedstate::parseMode(std::string(mbsf_iter.value())));
+                    if (!mode) throw std::out_of_range("Bad configuration value at mbsf.requestedDistSessState, it is accept or ignore");
+                    requestedDistSessStateMode = *mode;
+                } else if (mbsf_key == "conformanceProfiles") {
+                    Open5GSYamlIter profile_iter(mbsf_iter);
+                    do {
+                        if (profile_iter.type() == YAML_SEQUENCE_NODE) {
+                            if (!profile_iter.next()) break;
+                        } else if (profile_iter.type() == YAML_MAPPING_NODE) {
+                            throw std::out_of_range("Bad configuration node at mbsf.conformanceProfiles, it is a list of term identifiers");
+                        }
+                        const std::string given(profile_iter.value() ? profile_iter.value() : "");
+                        /* A term identifier is given as the URN or the URL, or in the percent-encoded form of the profiles* parameter, and is kept as the URN or the URL. */
+                        const std::optional<std::string> profile(conformanceprofile::canonical(given));
+                        if (!profile) {
+                            throw std::out_of_range("Bad configuration value at mbsf.conformanceProfiles, a term identifier is a URN or a URL carried as an encodedv: " + given);
+                        }
+                        if (conformanceprofile::isUrl(*profile) && !conformanceprofile::hasDateSpecifier(*profile)) {
+                            ogs_warn("mbsf.conformanceProfiles: the URL %s has no date specifier in the form YYYY-MM", profile->c_str());
+                        }
+                        conformanceProfiles.push_back(*profile);
+                    } while (profile_iter.type() == YAML_SEQUENCE_NODE);
+                } else if (mbsf_key == "redirects") {
+                    Open5GSYamlIter redirect_array(mbsf_iter);
+                    do {
+                        if (redirect_array.type() == YAML_MAPPING_NODE) {
+                            parseRedirects(redirect_array);
+                        } else if (redirect_array.type() == YAML_SEQUENCE_NODE) {
+                            if (!redirect_array.next()) break;
+                            Open5GSYamlIter redirect_iter(redirect_array);
+                            parseRedirects(redirect_iter);
+                        } else if (redirect_array.type() == YAML_SCALAR_NODE) {
+                            break;
+                        } else {
+                            throw std::out_of_range("Bad configuration node at mbsf.redirects");
+                        }
+                    } while (redirect_array.type() == YAML_SEQUENCE_NODE);
+                } else if (mbsf_key == "overloadControl") {
+                    Open5GSYamlIter oc_iter(mbsf_iter);
+                    if (oc_iter.type() != YAML_MAPPING_NODE) {
+                        throw std::out_of_range("Bad configuration node at mbsf.overloadControl");
+                    }
+                    parse_overload_control(oc_iter);
+                } else if (mbsf_key == "serverHeader") {
+                    const std::optional<nfserverheader::Mode> header_mode(nfserverheader::parseMode(std::string(mbsf_iter.value())));
+                    if (!header_mode) throw std::out_of_range("Bad configuration value at mbsf.serverHeader, it is nfInstanceId or extended");
+                    nfserverheader::mode(*header_mode);
+                } else if (mbsf_key == "unsupportedQueryParameters") {
+                    const std::optional<bool> reject(admission::parseQueryParameterMode(std::string(mbsf_iter.value())));
+                    if (!reject) throw std::out_of_range("Bad configuration value at mbsf.unsupportedQueryParameters, it is ignore or reject");
+                    admission::controller().rejectUnsupportedQueryParameters(*reject);
+                } else if (mbsf_key == "mbsSessionDnn") {
+                    const std::optional<std::string> dnn(mbssessionnetwork::parseDnn(std::string(mbsf_iter.value())));
+                    if (!dnn) throw std::out_of_range("Bad configuration value at mbsf.mbsSessionDnn, it is a Data Network Name");
+                    mbsSessionDnn = dnn;
+                } else if (mbsf_key == "mbsSessionSnssai") {
+                    Open5GSYamlIter nssai_iter(mbsf_iter);
+                    if (nssai_iter.type() != YAML_MAPPING_NODE) {
+                        throw std::out_of_range("Bad configuration node at mbsf.mbsSessionSnssai, it has sst and optionally sd");
+                    }
+                    parseMbsSessionSnssai(nssai_iter);
+                } else if (mbsf_key == "timeSynchronization") {
+                    Open5GSYamlIter ts_iter(mbsf_iter);
+                    if (ts_iter.type() != YAML_MAPPING_NODE) {
+                        throw std::out_of_range("Bad configuration node at mbsf.timeSynchronization");
+                    }
+                    parseTimeSynchronization(ts_iter);
                 } else if (mbsf_key == "allowedMulticastRange" ) {
                     allowedMulticastRange = std::string(mbsf_iter.value());
                 } else if (mbsf_key == "broadcastDistribution") {
@@ -348,20 +497,28 @@ bool Context::parseConfig()
         } else if (root_key == "mbsaf") {
             Open5GSYamlIter mbsaf_iter(root_iter);
             configureMBSAF("mbsaf", mbsaf_iter);
+        } else if (root_key == "mbssf") {
+            MbssfService::self().configure(mbssfconfig::readNode(root_iter));
         }
     }
+
+    checkTimeSynchronization();
 
     if (m_userServiceAnnChannel && m_userServAnnAddresses.empty()) {
         throw std::out_of_range("User Service Announcement configured without server addresses");
     }
 
     if (!m_userServAnnAddresses.empty()) {
+        checkUserServAnnTls();
         startUserServAnnServers();
 
         if (m_userServAnnServers.empty()) {
             throw std::out_of_range("Failed to start any co-located MBS AF servers");
         }
     }
+
+    /* The MBSSF module runs as part of the MBSF when the configuration has the mbssf root key. */
+    if (MbssfService::self().configured()) MbssfService::self().start();
 
     return true;
 }
@@ -490,6 +647,12 @@ bool Context::haveMbsSessionId(const UniqueMbsSessionId &mbs_session_id) const
     return m_mbsSessionIds.contains(mbs_session_id);
 }
 
+RefCountedSet<UniqueMbsSessionId> Context::mbsSessionIds() const
+{
+    std::lock_guard<std::recursive_mutex> lock(*m_mbsSessionIdsMutex);
+    return m_mbsSessionIds;
+}
+
 bool Context::haveMbsSessionId(bool request_tmgi, const std::shared_ptr<MbsSessionId> &mbs_session_id,
                                const std::shared_ptr<MbsServiceArea> &mbs_svc_area,
                                const std::shared_ptr<ExternalMbsServiceArea> &ext_mbs_svc_area) const
@@ -543,6 +706,19 @@ void Context::parseObjectRepairParameters(Open5GSYamlIter &iter) {
                 objectRepairParameters.backOffParametersOffsetTime = std::stoi(orp_val);
             } else if (orp_key == "randomTimePeriod") {
                 objectRepairParameters.backOffParametersRandomTimePeriod = std::stoi(orp_val);
+            } else if (orp_key == "inSessionOffsetTime") {
+                objectRepairParameters.inSessionOffsetTime = std::stoi(orp_val);
+            } else if (orp_key == "inSessionRandomTimePeriod") {
+                objectRepairParameters.inSessionRandomTimePeriod = std::stoi(orp_val);
+            } else if (orp_key == "inSessionRepairLimitPercentage") {
+                /* TS 26.517 V19.3.0 clause 5.2.8: a percentage of the last 100 objects, 100.0 when it is not given */
+                size_t used = 0;
+                const double percentage = std::stod(orp_val, &used);
+                if (used == orp_val.size() && percentage >= 0.0 && percentage <= 100.0) {
+                    objectRepairParameters.inSessionRepairLimitPercentage = percentage;
+                } else {
+                    ogs_error("mbsf.objectRepairParameters.inSessionRepairLimitPercentage of \"%s\" is not a percentage from 0 to 100; treated as not given.", orp_val.c_str());
+                }
             }
         } catch (std::out_of_range &ex) {
             ogs_error("Cache control value for %s of \"%s\" is too big for integer storage.", orp_key.c_str(), orp_val.c_str());
@@ -553,6 +729,15 @@ void Context::parseObjectRepairParameters(Open5GSYamlIter &iter) {
         if (orp_key == "objectRepairBaseLocator") {
                 objectRepairParameters.objectRepairBaseLocator = std::string(orp_val);
             }
+        if (orp_key == "mbsAsIngestBaseUrl") {
+            /* The MBS AS to push to is not further defined by the specifications (MBS-9), so the operator names it.
+               Basis: 3GPP TS 26.502 V19.6.0, clause 4.3.4. */
+            if (objrepairingest::validBaseUrl(orp_val)) {
+                objectRepairParameters.mbsAsIngestBaseUrl = orp_val;
+            } else {
+                ogs_error("mbsf.objectRepairParameters.mbsAsIngestBaseUrl of \"%s\" is not an absolute http or https URL without a query or a fragment; treated as not given.", orp_val.c_str());
+            }
+        }
         if (orp_key == "hostedBy") {
             /* "mbstf": the repair base locator is the address of the MBS AS co-located with the MBSTF (TS 26.502 V19.5.0 clause 4.3.4), under which each
                session's objects are found by the session's identifier in the MBSTF. Absent: any other MBS AS, as before. */
@@ -607,6 +792,189 @@ void Context::parseNrParameters(Open5GSYamlIter &iter) {
         throw std::out_of_range("mbsf.nrParameters entries need both freqBandIndicator and aRFCNValue");
     }
     m_nrFrequencies.push_back(entry);
+}
+
+void Context::parseIntendedServiceAreas(Open5GSYamlIter &iter) {
+    std::optional<std::string> mbs_fsa_id, polygon, circle;
+    while (iter.next()) {
+        std::string key(iter.key());
+        std::string val(iter.value());
+        if (key == "mbsFSAId") {
+            mbs_fsa_id = val;
+        } else if (key == "polygon") {
+            polygon = val;
+        } else if (key == "circle") {
+            circle = val;
+        } else {
+            ogs_warn("Unknown key `mbsf.intendedServiceAreas.%s` in configuration", key.c_str());
+        }
+    }
+    if (polygon.has_value() == circle.has_value()) {
+        throw std::out_of_range("mbsf.intendedServiceAreas entries need exactly one of polygon and circle");
+    }
+    m_intendedServiceAreas.push_back(polygon ? intendedservicearea::parsePolygon(mbs_fsa_id, *polygon)
+                                             : intendedservicearea::parseCircle(mbs_fsa_id, *circle));
+}
+
+void Context::parseRedirects(Open5GSYamlIter &iter) {
+    redirect::Entry entry;
+    bool have_api_root = false;
+    std::optional<std::string> nf_instance_id, nf_service_instance_id;
+    while (iter.next()) {
+        std::string key(iter.key());
+        std::string val(iter.value());
+        if (key == "apiRoot") {
+            while (!val.empty() && val.back() == '/') val.pop_back();
+            if (!redirect::validApiRoot(val)) throw std::out_of_range("Bad configuration value at mbsf.redirects.apiRoot, it is an http or https URI with no path to a resource");
+            entry.apiRoot = val;
+            have_api_root = true;
+        } else if (key == "status") {
+            size_t idx = 0;
+            const int status = std::stoi(val, &idx);
+            if (idx != val.size() || !redirect::validStatus(status)) throw std::out_of_range("Bad configuration value at mbsf.redirects.status, it is 307 or 308");
+            entry.status = status;
+        } else if (key == "nfInstanceId") {
+            nf_instance_id = val;
+        } else if (key == "nfServiceInstanceId") {
+            nf_service_instance_id = val;
+        } else if (key == "method") {
+            entry.method = val;
+        } else if (key == "path") {
+            if (!val.empty() && val[0] != '/') throw std::out_of_range("Bad configuration value at mbsf.redirects.path, it starts with a slash");
+            while (val.size() > 1 && val.back() == '/') val.pop_back();
+            entry.pathPrefix = val == "/" ? std::string() : val;
+        } else if (key == "notification") {
+            const std::optional<bool> flag(redirect::parseNotificationFlag(val));
+            if (!flag) throw std::out_of_range("Bad configuration value at mbsf.redirects.notification, it is true or false");
+            entry.notification = *flag;
+        } else {
+            ogs_warn("Unknown key `mbsf.redirects.%s` in configuration", key.c_str());
+        }
+    }
+    if (!have_api_root) throw std::out_of_range("mbsf.redirects entries need an apiRoot");
+    /* The redirection says which NF it goes to, in the 3gpp-Sbi-Target-Nf-Id header.
+       Basis: 3GPP TS 29.500 V19.7.1, clause 6.10.9.1. */
+    entry.target = redirect::requiredTarget(nf_instance_id, nf_service_instance_id);
+    m_redirects.push_back(entry);
+}
+
+/* The limits of mbsf.overloadControl, none of which is set unless the configuration sets it. Each is a whole number of one or more. */
+static void parse_overload_control(Open5GSYamlIter &iter)
+{
+    admission::Limits limits;
+    while (iter.next()) {
+        const std::string key(iter.key());
+        const std::string value(iter.value());
+        const std::optional<unsigned> number(admission::parseLimit(value));
+        if (!number) throw std::out_of_range("Bad configuration value at mbsf.overloadControl." + key + ", it is a whole number of one or more");
+        if (key == "maxRequestRate") limits.requestRate = *number;
+        else if (key == "maxServiceRequestRate") limits.serviceRequestRate = *number;
+        else if (key == "maxResources") limits.resources = *number;
+        else if (key == "maxUserServices") limits.userServices = *number;
+        else if (key == "maxIngestSessions") limits.ingestSessions = *number;
+        else if (key == "maxStatusSubscriptions") limits.statusSubscriptions = *number;
+        else if (key == "retryAfter") limits.retryAfter = *number;
+        else ogs_warn("Unknown key `mbsf.overloadControl.%s` in configuration", key.c_str());
+    }
+    admission::controller().configure(limits);
+}
+
+void Context::parseMbsSessionSnssai(Open5GSYamlIter &iter) {
+    std::string sst, sd;
+    while (iter.next()) {
+        const std::string key(iter.key());
+        if (key == "sst") {
+            sst = iter.value();
+        } else if (key == "sd") {
+            sd = iter.value();
+        } else {
+            ogs_warn("Unknown key `mbsf.mbsSessionSnssai.%s` in configuration", key.c_str());
+        }
+    }
+    const std::optional<mbssessionnetwork::Snssai> snssai(mbssessionnetwork::parseSnssai(sst, sd));
+    if (!snssai) throw std::out_of_range("Bad configuration value at mbsf.mbsSessionSnssai, sst is 0 to 255 and sd six hexadecimal digits");
+    mbsSessionSnssai = snssai;
+}
+
+void Context::parseTimeSynchronization(Open5GSYamlIter &iter) {
+    timesync::Parameters parameters;
+    while (iter.next()) {
+        std::string key(iter.key());
+        if (key == "ranTimeTransmitted") {
+            std::string val(iter.value());
+            if (val != "true" && val != "false") {
+                throw std::out_of_range("Bad configuration value at mbsf.timeSynchronization.ranTimeTransmitted");
+            }
+            parameters.ranTimeTransmitted = (val == "true");
+        } else if (key == "timeServiceEndpoints") {
+            Open5GSYamlIter ep_array(iter);
+            do {
+                if (ep_array.type() == YAML_MAPPING_NODE) {
+                    parseTimeServiceEndpoint(ep_array, parameters);
+                } else if (ep_array.type() == YAML_SEQUENCE_NODE) {
+                    if (!ep_array.next()) break;
+                    Open5GSYamlIter ep_iter(ep_array);
+                    parseTimeServiceEndpoint(ep_iter, parameters);
+                } else if (ep_array.type() == YAML_SCALAR_NODE) {
+                    break;
+                } else {
+                    throw std::out_of_range("Bad configuration node at mbsf.timeSynchronization.timeServiceEndpoints");
+                }
+            } while (ep_array.type() == YAML_SEQUENCE_NODE);
+        } else {
+            ogs_warn("Unknown key `mbsf.timeSynchronization.%s` in configuration", key.c_str());
+        }
+    }
+    /* What the clause requires of an announcement is checked when the configuration is read, so that the MBSF is not started to announce what a client
+       cannot use.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.11. */
+    if (auto problem = timesync::violation(parameters, true)) {
+        throw std::out_of_range("Bad configuration at mbsf.timeSynchronization: " + *problem);
+    }
+    m_timeSynchronization = std::move(parameters);
+}
+
+void Context::checkTimeSynchronization() const {
+    /* The endpoints are judged on what is announced, which may default to the MBS AS time service, so once the whole configuration is read.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.11. */
+    const auto parameters = timesync::announced(m_timeSynchronization, mbsAsTimeService());
+    if (!parameters) return;
+    if (auto problem = timesync::violation(*parameters)) {
+        throw std::out_of_range("Bad configuration at mbsf.timeSynchronization: " + *problem);
+    }
+}
+
+std::optional<timesync::Endpoint> Context::mbsAsTimeService() const {
+    return timesync::mbsAsTimeService(objectRepairParameters.hostedByMbstf, objectRepairParameters.objectRepairBaseLocator);
+}
+
+void Context::parseTimeServiceEndpoint(Open5GSYamlIter &iter, timesync::Parameters &parameters) {
+    timesync::Endpoint endpoint;
+    while (iter.next()) {
+        std::string key(iter.key());
+        std::string val(iter.value());
+        if (key == "protocolScheme") {
+            endpoint.protocolScheme = val;
+        } else if (key == "endpoint") {
+            endpoint.endpoint = val;
+        } else if (key == "accuracy") {
+            size_t idx = 0;
+            unsigned long v = std::stoul(val, &idx);
+            if (idx != val.size() || v > static_cast<unsigned long>(INT32_MAX)) {
+                throw std::out_of_range("Bad configuration value at mbsf.timeSynchronization.timeServiceEndpoints.accuracy");
+            }
+            endpoint.accuracy = static_cast<int32_t>(v);
+        } else {
+            ogs_warn("Unknown key `mbsf.timeSynchronization.timeServiceEndpoints.%s` in configuration", key.c_str());
+        }
+    }
+    parameters.timeServiceEndpoints.push_back(std::move(endpoint));
+}
+
+std::shared_ptr<reftools::mbsf::TimeSynchronizationParameters> Context::timeSynchronizationParameters() const {
+    const auto parameters = timesync::announced(m_timeSynchronization, mbsAsTimeService());
+    if (!parameters) return nullptr;
+    return timesync::model(*parameters);
 }
 
 std::vector<Context::NrFrequency> Context::nrFrequenciesFor(const std::optional<std::string> &mbs_fsa_id) const {
@@ -848,6 +1216,8 @@ void Context::parseConfiguration(const std::string &pc_key, Open5GSYamlIter &ite
 void Context::parseUserServAnnSvrConfiguration(const std::string &pc_key, Open5GSYamlIter &iter) {
     in_port_t port = 0;
     const char *addr = nullptr;
+    std::optional<std::string> advertise;
+    std::optional<HTTPServer::TlsConfig> tls;
 
     while (iter.next()) {
         std::string sbi_key(iter.key());
@@ -856,6 +1226,28 @@ void Context::parseUserServAnnSvrConfiguration(const std::string &pc_key, Open5G
         } else if (sbi_key == "port") {
             const char *v = iter.value();
             if (v) port = atoi(v);
+        } else if (sbi_key == "advertise") {
+            /* The host name that the announced URLs of this server carry in place of its address. With TLS it has to be a name that
+               the certificate carries, since the clients check it. */
+            if (iter.value()) advertise = std::string(iter.value());
+        } else if (sbi_key == "tls") {
+            /* A tls block selects HTTPS, and only HTTPS, for this server. One that lacks a file is kept as it is: the server then
+               refuses to start and names the file, rather than serving cleartext where TLS was asked for. */
+            Open5GSYamlIter tls_iter(iter);
+            HTTPServer::TlsConfig config;
+            while (tls_iter.next()) {
+                std::string tls_key(tls_iter.key());
+                if (tls_key == "pem") {
+                    if (tls_iter.value()) config.certificateFile = tls_iter.value();
+                } else if (tls_key == "key") {
+                    if (tls_iter.value()) config.privateKeyFile = tls_iter.value();
+                } else if (tls_key == "password") {
+                    if (tls_iter.value()) config.privateKeyPassword = std::string(tls_iter.value());
+                } else {
+                    ogs_warn("unknown key `%s`", tls_key.c_str());
+                }
+            }
+            tls = config;
         } else {
             ogs_warn("unknown key `%s`", sbi_key.c_str());
         }
@@ -866,6 +1258,10 @@ void Context::parseUserServAnnSvrConfiguration(const std::string &pc_key, Open5G
 
     auto addresses = get_sock_addrs(AF_UNSPEC, addr, port);
     m_userServAnnAddresses.insert(addresses.begin(), addresses.end());
+    for (const auto &address : addresses) {
+        if (tls) m_userServAnnTls.insert_or_assign(address, *tls);
+        if (advertise) m_userServAnnAdvertise.insert_or_assign(address, *advertise);
+    }
 }
 
 /* The Server response header of the co-located server.
@@ -885,15 +1281,35 @@ static std::string userServAnnServerHeader(const std::string &type)
             std::format("{}; {}", HTTPServer::httpLibraryVersion(), HTTPServer::httpLibraryVersionComment()));
 }
 
+void Context::checkUserServAnnTls() const
+{
+    /* TS 26.517 V19.3.0 clause 8.2.1.1: "TLS [24] shall be supported on these interfaces"; the clause says nothing of how a server behaves when its TLS settings cannot be
+       used. That the MBSF does not start is this implementation's choice, the same as for mbsf.tlsCaFile and as the MBSTF makes for its servers. */
+    for (const auto &[address, tls] : m_userServAnnTls) {
+        std::string error, warning;
+        if (!checkTlsFiles(tls, error, warning)) throw std::runtime_error(std::format("mbsaf.server {} tls: {}", address, error));
+        if (!warning.empty()) ogs_warn("mbsaf.server %s tls: %s", std::format("{}", address).c_str(), warning.c_str());
+    }
+}
+
 void Context::startUserServAnnServers() {
     createUserServAnnRequestHandler();
     if (m_userServAnnRequestHandler) {
         for (const auto &sa : m_userServAnnAddresses) {
             // new address so create new server
-            auto *svr = new HTTPServer(sa, m_userServAnnRequestHandler);
-            m_userServAnnServers.emplace_back(svr);
-            svr->serverName(userServAnnServerHeader("MBSAF"));
-            ogs_debug("%s", std::format("Co-located MBS AF running at {}", svr->listenAddress()).c_str());
+            const auto tls = m_userServAnnTls.find(sa);
+            std::string error;
+            std::shared_ptr<HTTPServer> server = startUserServAnnServer(
+                    sa, m_userServAnnRequestHandler,
+                    tls != m_userServAnnTls.end() ? std::optional<HTTPServer::TlsConfig>(tls->second) : std::nullopt, error);
+            if (!server) {
+                /* Never cleartext instead: the address stays unserved, and the announced URLs follow the servers that do run. */
+                ogs_error("%s", std::format("Co-located MBS AF at {} is not running: {}", sa, error).c_str());
+                continue;
+            }
+            m_userServAnnServers.emplace_back(server);
+            server->serverName(userServAnnServerHeader("MBSAF"));
+            ogs_debug("%s", std::format("Co-located MBS AF running at {} ({})", server->listenAddress(), server->tlsEnabled() ? "HTTPS" : "HTTP").c_str());
         }
     }
 }
@@ -1148,7 +1564,7 @@ void Context::setUserServiceAnnouncementChannel()
     m_userServiceAnnChannel.reset(new UserServiceAnnChannel());
 }
 
-const SockAddr &Context::findUserServAnnServerAddrForRemote(const SockAddr &remote_addr) const
+const std::shared_ptr<HTTPServer> &Context::findUserServAnnServerForRemote(const SockAddr &remote_addr) const
 {
     Socket s(remote_addr.family(), SOCK_DGRAM, 0);
     s.connect(remote_addr);
@@ -1160,18 +1576,39 @@ const SockAddr &Context::findUserServAnnServerAddrForRemote(const SockAddr &remo
 
     for (auto &svr : m_userServAnnServers) {
         auto &svr_addr = svr->listenAddress();
-        if (net_ifc.networkContains(svr_addr)) return svr_addr;
+        if (net_ifc.networkContains(svr_addr)) return svr;
     }
 
     throw std::out_of_range(std::format("Could not find server address that can talk to {}", remote_addr));
 }
 
+std::string Context::userServAnnObjectLocatorForRemote(const SockAddr &remote_addr, const std::string &ingest_session_id) const
+{
+    const std::shared_ptr<HTTPServer> &svr = findUserServAnnServerForRemote(remote_addr);
+    return bundleurl::objectLocator(std::format("{}", svr->listenAddress()), ingest_session_id, svr->tlsEnabled());
+}
+
 std::string Context::userServAnnServerAuthority() const
 {
     for (const auto &svr : m_userServAnnServers) {
+        const auto advertise = m_userServAnnAdvertise.find(svr->listenAddress());
+        if (advertise != m_userServAnnAdvertise.end()) {
+            // A name is written as it is; an IPv6 literal given here is bracketed.
+            const bool bracket = advertise->second.find(':') != std::string::npos && advertise->second.front() != '[';
+            if (bracket) return std::format("[{}]:{}", advertise->second, static_cast<unsigned>(svr->listenAddress().port()));
+            return std::format("{}:{}", advertise->second, static_cast<unsigned>(svr->listenAddress().port()));
+        }
         return std::format("{}", svr->listenAddress());
     }
     return std::string();
+}
+
+bool Context::userServAnnServerTls() const
+{
+    for (const auto &svr : m_userServAnnServers) {
+        return svr->tlsEnabled();
+    }
+    return false;
 }
 
 bool Context::userServiceAnnouncementConfigured()

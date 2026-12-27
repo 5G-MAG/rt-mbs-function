@@ -37,7 +37,12 @@
 #include "mbsf-version.h"
 
 #include "CaseInsensitiveTraits.hh"
+#include "ContentCodingRules.hh"
 #include "NfServer.hh"
+#include "NfServerHeaderRules.hh"
+#include "PeerInfoRules.hh"
+#include "RedirectRules.hh"
+#include "RequestLimitRules.hh"
 
 using fiveg_mag_reftools::CJson;
 
@@ -158,6 +163,8 @@ bool NfServer::__sendError(Open5GSSBIStream &stream, int status, const std::opti
         problem_details = OpenAPI_problem_details_parseFromJSON(copy_impl);
         problem->invalid_params = problem_details->invalid_params;
         problem_details->invalid_params = NULL;
+        problem->supported_features = problem_details->supported_features;
+        problem_details->supported_features = NULL;
         OpenAPI_problem_details_free(problem_details);
         cJSON_Delete(copy_impl);
     }
@@ -292,37 +299,134 @@ bool NfServer::refuseUnsupportedPatchDocument(Open5GSSBIRequest &request, Open5G
     return true;
 }
 
+bool NfServer::sendOverloadError(Open5GSSBIStream &stream, const fiveg_mag_reftools::ProblemCause &cause, size_t number_of_components,
+                                 const Open5GSSBIMessage &message, const AppMetadata &app, const std::optional<InterfaceMetadata> &interface,
+                                 const std::string &detail, const std::optional<unsigned> &retry_after)
+{
+    std::shared_ptr<Open5GSSBIResponse> response(newResponse(std::nullopt, "application/problem+json", std::nullopt, std::nullopt, 0, std::nullopt, interface, app));
+    ogs_assert(response);
+    if (retry_after) {
+        ogs_sbi_header_set(response->ogsSBIResponse()->http.headers, "Retry-After", std::to_string(*retry_after).c_str());
+    }
+
+    std::ostringstream instance;
+    instance << "/" << message.serviceName() << "/" << message.apiVersion();
+    for (size_t i = 0; i <= number_of_components; i++) {
+        const char *path_comp = message.resourceComponent(i);
+        if (!path_comp) break;
+        instance << "/" << path_comp;
+    }
+
+    CJson problem(CJson::newObject());
+    problem.set("title", CJson::newString(cause.reason()));
+    problem.set("status", CJson::newNumber(cause.statusCode()));
+    problem.set("detail", CJson::newString(detail));
+    problem.set("cause", CJson::newString(cause.cause()));
+    problem.set("instance", CJson::newString(instance.str()));
+    populateResponse(response, problem.serialise(), cause.statusCode());
+    return Open5GSSBIServer::sendResponse(stream, *response);
+}
+
+bool NfServer::sendRedirect(Open5GSSBIStream &stream, int status, const std::string &location, const std::optional<std::string> &target_nf_id_header,
+                            const std::optional<InterfaceMetadata> &interface, const AppMetadata &app)
+{
+    if (!redirect::validStatus(status) || location.empty()) return false;
+
+    std::shared_ptr<Open5GSSBIResponse> response(newResponse(location, "application/json", std::nullopt, std::nullopt, 0, std::nullopt, interface, app));
+    ogs_assert(response);
+    /* The header names the instance the request is redirected to, for a consumer that selects the service instance by its ID. */
+    if (target_nf_id_header && !target_nf_id_header->empty()) {
+        ogs_sbi_header_set(response->ogsSBIResponse()->http.headers, OGS_SBI_CUSTOM_TARGET_NF_ID, target_nf_id_header->c_str());
+    }
+    populateResponse(response, redirect::responseContent(), status);
+    return Open5GSSBIServer::sendResponse(stream, *response);
+}
+
+/** Removes the Content-Encoding field from the request's headers, whatever the case of its name, once the body has been decoded: a second look at the
+ * request has then no coding to decode again. */
+static void drop_content_encoding(ogs_sbi_request_t *request)
+{
+    if (!request || !request->http.headers) return;
+    for (auto hi = ogs_hash_first(request->http.headers); hi; hi = ogs_hash_next(hi)) {
+        char *key = const_cast<char *>(static_cast<const char *>(ogs_hash_this_key(hi)));
+        if (std::string_view(key).size() != std::string_view("content-encoding").size()) continue;
+        std::string lowered;
+        for (const char *ch = key; *ch; ch++) lowered.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(*ch))));
+        if (lowered != "content-encoding") continue;
+        char *value = static_cast<char *>(ogs_hash_this_val(hi));
+        ogs_hash_set(request->http.headers, key, strlen(key), nullptr);
+        ogs_free(key);
+        ogs_free(value);
+        return;
+    }
+}
+
 bool NfServer::refuseUnsupportedContentCoding(Open5GSSBIRequest &request, Open5GSSBIStream &stream,
                                               size_t number_of_components, Open5GSSBIMessage &message,
                                               const AppMetadata &app,
-                                              const std::optional<InterfaceMetadata> &interface)
+                                              const std::optional<InterfaceMetadata> &interface,
+                                              size_t max_body_size)
 {
-    /* This NF decodes no content codings, so anything other than an absent header or the identity
-       coding names one it cannot read. Without this test the encoded octets reach the JSON parser
-       and the request is refused as malformed JSON, which tells the sender to look at its document
-       rather than at its Content-Encoding.
+    /* This NF decodes the gzip coding and no other, so a Content-Encoding other than gzip or identity names one it cannot read. A gzip body is
+       decoded here, in place, so that every handler reads the document itself; the body is read no further than the largest this NF takes, which
+       is what makes the limit hold for the document and not for the few octets it was coded into. Without the test for the unsupported codings the
+       encoded octets reach the JSON parser and the request is refused as malformed JSON, which tells the sender to look at its document rather
+       than at its Content-Encoding.
 
-       RFC 9110 section 15.5.16: "Servers that fail a request due to an unsupported content coding
+       Basis: 3GPP TS 29.500 V19.7.1, clause 6.9.2.1. */
+    const std::string coding(request.headerValue("Content-Encoding", std::string()));
+    if (coding.empty()) return false;
+
+    std::string decoded;
+    const contentcoding::RequestBody outcome =
+        contentcoding::readRequestBody(coding, request.content(), request.contentLength(), max_body_size, decoded);
+
+    switch (outcome) {
+    case contentcoding::RequestBody::AsSent:
+        return false;
+    case contentcoding::RequestBody::Decoded: {
+        ogs_sbi_request_t *ogs_request = request.ogsSBIRequest();
+        if (ogs_request->http.content) ogs_free(ogs_request->http.content);
+        ogs_request->http.content = static_cast<char *>(ogs_malloc(decoded.size() + 1));
+        ogs_assert(ogs_request->http.content);
+        memcpy(ogs_request->http.content, decoded.data(), decoded.size());
+        ogs_request->http.content[decoded.size()] = '\0';
+        ogs_request->http.content_length = decoded.size();
+        drop_content_encoding(ogs_request);
+        return false;
+    }
+    case contentcoding::RequestBody::TooLarge: {
+        std::ostringstream err;
+        err << "Request body in the content coding \"" << coding << "\" is larger than the maximum of " << max_body_size << " bytes once decoded";
+        ogs_error("%s", err.str().c_str());
+        ogs_assert(true == sendError(stream, requestlimit::maxJsonSizeExceeded(), number_of_components, message, app, interface, std::nullopt, err.str()));
+        return true;
+    }
+    case contentcoding::RequestBody::Corrupt: {
+        std::ostringstream err;
+        err << "Request body is not valid in the content coding \"" << coding << "\"";
+        ogs_error("%s", err.str().c_str());
+        ogs_assert(true == sendError(stream, fiveg_mag_reftools::ProblemCause::INVALID_MSG_FORMAT, number_of_components, message, app, interface,
+                                     std::nullopt, err.str()));
+        return true;
+    }
+    case contentcoding::RequestBody::UnsupportedCoding:
+        break;
+    }
+
+    /* RFC 9110 section 15.5.16: "Servers that fail a request due to an unsupported content coding
        ought to respond with a 415 (Unsupported Media Type) status and include an Accept-Encoding
        header field in that response, allowing clients to distinguish between issues related to
        content codings and media types." */
-    std::string coding(request.headerValue("Content-Encoding", std::string()));
-    if (coding.empty()) return false;
-    /* A token comparison is enough: the field is a list of codings and identity is the only one
-       this NF can apply, so any other value, alone or in a list, is unsupported. */
-    std::string trimmed;
-    for (char ch : coding) if (ch != ' ' && ch != '\t') trimmed.push_back(std::tolower(static_cast<unsigned char>(ch)));
-    if (trimmed == "identity") return false;
-
     std::ostringstream err;
-    err << "Content coding \"" << coding << "\" is not supported; send the content uncompressed";
+    err << "Content coding \"" << coding << "\" is not supported; send the content as gzip or uncompressed";
     ogs_error("%s", err.str().c_str());
 
     std::shared_ptr<Open5GSSBIResponse> response(newResponse(std::nullopt, "application/problem+json",
                                                              std::nullopt, std::nullopt, 0, std::nullopt,
                                                              interface, app));
     ogs_assert(response);
-    ogs_sbi_header_set(response->ogsSBIResponse()->http.headers, "Accept-Encoding", "identity");
+    ogs_sbi_header_set(response->ogsSBIResponse()->http.headers, "Accept-Encoding", "gzip, identity");
 
     CJson problem(CJson::newObject());
     problem.set("title", CJson::newString("Unsupported Media Type"));
@@ -341,6 +445,14 @@ std::shared_ptr<Open5GSSBIResponse> NfServer::populateResponse(std::shared_ptr<O
     response->content(ogs_strdup(content.c_str()));
     response->status(status);
     return response;
+}
+
+void NfServer::populateUpdateResponse(std::shared_ptr<Open5GSSBIResponse> &response, const std::string &body, const updateresponse::Answer &answer)
+{
+    if (answer.preferenceApplied) {
+        ogs_sbi_header_set(response->ogsSBIResponse()->http.headers, "Preference-Applied", answer.preferenceApplied->c_str());
+    }
+    populateResponse(response, answer.withContent ? body : std::string(), answer.status);
 }
 
 std::map<std::string, std::string> NfServer::makeInvalidParams(const std::string &param, const std::string &reason)
@@ -474,7 +586,16 @@ static Open5GSSBIResponse new_response(const NfServer::AppMetadata &app,
     }
     server << app.appName() << "/" << app.appVersion();
 
-    ogs_sbi_header_set(response->http.headers, "Server", server.str().c_str());
+    /* The header of an NF is its type and its NF Instance ID, as the configuration asks.
+       Basis: 3GPP TS 29.500 V19.7.1, clause 5.2.2. */
+    std::optional<std::string> nf_instance_id;
+    if (ogs_sbi_self() && ogs_sbi_self()->nf_instance && ogs_sbi_self()->nf_instance->id) nf_instance_id = std::string(ogs_sbi_self()->nf_instance->id);
+    ogs_sbi_header_set(response->http.headers, "Server", nfserverheader::value(nfserverheader::mode(), nf_instance_id, server.str()).c_str());
+
+    /* The response names the MBSF as its source. There is no request at hand here to name the destination from.
+       Basis: 3GPP TS 29.500 V19.7.1, clause 5.2.3.2.21. */
+    const std::optional<std::string> peer_info = peerinfo::value(nf_instance_id);
+    if (peer_info) ogs_sbi_header_set(response->http.headers, peerinfo::HEADER, peer_info->c_str());
 
     return Open5GSSBIResponse(response);
 }

@@ -17,7 +17,12 @@
  */
 
 /* Covers tmgi_announcement_value() (utilities.cc), the encoding of the tmgi field of a Session
- * Description's mbs-servicetype attribute.
+ * Description's mbs-servicetype attribute for the TMGI of the MB-SMF library, whose PLMN is an ogs_plmn_id_t. The encoding itself is announcementtmgi::tmgiDecimal()
+ * (AnnouncementTmgiRules.hh), which test_03c38e7e1863_be0fbaf01ee0_1e5da92c7a8c_498e58fea442_announcement_tmgi covers on the digits of the PLMN.
+ *
+ * The MBS Service ID the library gives is the one of the Tmgi type of TS 29.571, which is six digits and no fewer; the MBSF used to take a shorter string as the number it
+ * spells, and does not any more (case 4):
+ * TS 29.571 V19.8.0 Table 5.9.4.2-1: “MBS Service ID consisting of a 6-digit fixed-length hexadecimal number between 000000 and FFFFFF.”
  *
  * Case 1 is not an invented expectation: TS 26.517 V18.6.0 clause 6.2.2.2 works the encoding
  * through for one PLMN and one MBS Service ID and states the decimal result, so the clause itself
@@ -57,20 +62,19 @@ int main(int argc, char *argv[])
         CHECK(value.has_value(), "a well-formed MBS Service ID encodes to a value");
         if (value) {
             CHECK(value.value() == 123869108302929ULL,
-                  "MCC 234 / MNC 15 / MBS Service ID 70A886 encodes to the decimal TMGI the clause states");
+                  "MCC 234 / MNC 15 / MBS Service ID 70A886 encodes to the decimal TMGI of the worked example");
         }
     }
 
-    /* Case 2: the MBS Service ID is hexadecimal, so lower case and leading zeros must encode the
-     * same way. Leading zeros of the MBS Service ID may be omitted from the decimal form
-     * (TS 26.517 cl.6.2.2.2), which is what dropping the top octets amounts to here. */
+    /* Case 2: the MBS Service ID is hexadecimal, so upper and lower case must encode the same way. Leading zeros of the MBS Service ID may be omitted from the
+     * decimal form (the header of this file has the clause), which is what dropping the top octets amounts to here: the MBS Service ID itself keeps its six digits. */
     {
         ogs_plmn_id_t plmn;
         ogs_plmn_id_build(&plmn, 234, 15, 2);
         auto upper = MBSF_NAMESPACE::tmgi_announcement_value(plmn, "00ABcd");
-        auto lower = MBSF_NAMESPACE::tmgi_announcement_value(plmn, "abcd");
+        auto lower = MBSF_NAMESPACE::tmgi_announcement_value(plmn, "00abcd");
         CHECK(upper.has_value() && lower.has_value() && upper.value() == lower.value(),
-              "case and leading zeros in the MBS Service ID do not change the encoded value");
+              "case in the MBS Service ID does not change the encoded value");
     }
 
     /* Case 3: a 3-digit MNC occupies the nibble a 2-digit MNC fills with 0xF, so the two must not
@@ -97,6 +101,11 @@ int main(int argc, char *argv[])
               "a non-hexadecimal digit yields no value");
         CHECK(!MBSF_NAMESPACE::tmgi_announcement_value(plmn, "70A886 ").has_value(),
               "trailing characters after the MBS Service ID yield no value");
+        /* The MBS Service ID is six digits, so a shorter or a longer string is none, whatever its digits (the header of this file has the table). */
+        CHECK(!MBSF_NAMESPACE::tmgi_announcement_value(plmn, "abcd").has_value(),
+              "an MBS Service ID of fewer than six digits yields no value");
+        CHECK(!MBSF_NAMESPACE::tmgi_announcement_value(plmn, "0070A886").has_value(),
+              "an MBS Service ID of more than six digits yields no value");
     }
 
 #undef CHECK

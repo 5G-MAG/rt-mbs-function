@@ -119,6 +119,26 @@ DistributionSessionDesc &DistributionSessionDesc::populateAndSetApplicationInfos
 
 }
 
+DistributionSessionDesc &DistributionSessionDesc::setInSessionObjectRepairParameters(const std::optional<std::shared_ptr<ObjRepairParameters>> &in_session_object_repair_parameters)
+{
+    if (in_session_object_repair_parameters.has_value() && in_session_object_repair_parameters.value()) {
+        m_distributionSessionDescription->setInSessionObjectRepairParameters(in_session_object_repair_parameters.value()->objectRepairParameters());
+    }
+    return *this;
+}
+
+DistributionSessionDesc &DistributionSessionDesc::setTimeSynchronizationParameters(const std::shared_ptr<reftools::mbsf::TimeSynchronizationParameters> &time_synchronization_parameters)
+{
+    /* An announced Distribution Session says how its clock is kept only when the operator has configured it, and none says SIB9.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.4. */
+    if (time_synchronization_parameters) {
+        m_distributionSessionDescription->setTimeSynchronizationParameters(time_synchronization_parameters);
+    } else {
+        m_distributionSessionDescription->setTimeSynchronizationParameters(reftools::mbsf::DistributionSessionDescription::TimeSynchronizationParametersType());
+    }
+    return *this;
+}
+
 DistributionSessionDesc &DistributionSessionDesc::populateAndSetConformanceProfiles(std::optional<std::list<std::string>> conformance_profiles)
 {
     if (!conformance_profiles.has_value()) {

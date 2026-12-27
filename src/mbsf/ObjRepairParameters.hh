@@ -20,10 +20,38 @@
  */
 
 
+#include "openapi/model/BackOffParameters.h"
 #include "openapi/model/ObjectRepairParameters.h"
 #include "common.hh"
 
+#include "ObjectRepairLocator.hh"
+
 MBSF_NAMESPACE_START
+
+namespace objectrepair {
+
+/** The Object Repair Parameters object of the repair during the session, as the specification has it.
+ *
+ * At least one of the parameters of backOffParameters has to be present when it is, so it is left out when the operator gave none.
+ *
+ * Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.8.
+ */
+inline std::shared_ptr<reftools::mbsf::ObjectRepairParameters> model(const InSession &in_session)
+{
+    std::shared_ptr<reftools::mbsf::ObjectRepairParameters> object_repair_parameters(new reftools::mbsf::ObjectRepairParameters());
+    object_repair_parameters->setObjectRepairBaseLocator(in_session.repairBaseLocator);
+    object_repair_parameters->setObjectDistributionBaseLocator(in_session.distributionBaseLocator);
+    object_repair_parameters->setRepairLimitPercentage(in_session.settings.repairLimitPercentage);
+    if (in_session.settings.offsetTime || in_session.settings.randomTimePeriod) {
+        std::shared_ptr<reftools::mbsf::BackOffParameters> back_off_params(new reftools::mbsf::BackOffParameters());
+        back_off_params->setOffsetTime(in_session.settings.offsetTime);
+        back_off_params->setRandomTimePeriod(in_session.settings.randomTimePeriod);
+        object_repair_parameters->setBackOffParameters(back_off_params);
+    }
+    return object_repair_parameters;
+}
+
+} // namespace objectrepair
 
 class ObjRepairParameters {
 public:
@@ -31,6 +59,7 @@ public:
     ObjRepairParameters(fiveg_mag_reftools::CJson &json, bool as_request);
     ObjRepairParameters(const std::shared_ptr<reftools::mbsf::ObjectRepairParameters> &object_repair_parameters);
     ObjRepairParameters(const std::optional<std::string > &object_distribution_base_locator, const std::optional<std::string > &object_repair_base_locator);
+    ObjRepairParameters(const objectrepair::InSession &in_session);
     ObjRepairParameters(const std::string &user_data_ing_session_id, const std::string &distribution_session_info_key, const std::optional<std::string > &object_distribution_base_locator = std::nullopt, const std::string &mbstf_distribution_session_id = std::string());
     ObjRepairParameters() = delete;
     ObjRepairParameters(ObjRepairParameters &&other) = delete;

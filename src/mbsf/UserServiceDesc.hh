@@ -20,6 +20,7 @@
  */
 
 #include <memory>
+#include <vector>
 
 #include "openapi/model/UserServiceDescription.h"
 #include "common.hh"
@@ -52,6 +53,25 @@ public:
     virtual ~UserServiceDesc();
 
     fiveg_mag_reftools::CJson json(bool as_request) const;
+
+    /** The User Service Descriptions document that conveys @p descriptions, as JSON.
+     *
+     * This is the root body part of a User Service Descriptions Bundle Entity, wherever the MBSF builds one: the
+     * announcement.json of an Ingest Session's bundle (announcement channel, MBS-1) and the root part of the
+     * MBS-5 answers.
+     *
+     * TS 26.517 V19.3.0 clause 5.3.1A: “The root body part of the entity shall be a User Service Descriptions document as defined in clause 5.2.2.”
+     *
+     * TS 26.517 V19.3.0 clause 5.2.2, Table 5.2.2-1, row userServiceDescriptions: “A set of one or more User Service Description objects (see clause 5.2.3).”
+     *
+     * The optional property version is not set: no clause read obliges the MBSF to number the documents it delivers.
+     * TS 26.517 V19.3.0 clause 5.2.2, Table 5.2.2-1, row version: “If not present, the latest delivered document overwrites any previously delivered ones.”
+     *
+     *
+     * \param descriptions One or more User Service Description objects; an empty entry is skipped.
+     * \throw std::invalid_argument when no object is left, since the property is mandatory with cardinality 1..N.
+     */
+    static fiveg_mag_reftools::CJson descriptionsDocument(const std::vector<std::shared_ptr<reftools::mbsf::UserServiceDescription>> &descriptions);
 
     UserServiceDesc &addDistributionSessionDesc(std::shared_ptr<DistributionSessionDesc> &distribution_session_desc);
     UserServiceDesc &addServiceScheduleDesc(std::shared_ptr<ServiceScheduleDesc> &service_schedule_desc);

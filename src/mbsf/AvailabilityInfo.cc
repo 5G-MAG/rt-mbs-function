@@ -135,12 +135,30 @@ AvailabilityInfo::~AvailabilityInfo()
 {
 }
 
+AvailabilityInfo &AvailabilityInfo::addTargetServiceArea(const std::shared_ptr<reftools::mbsf::TargetServiceArea> &target_service_area)
+{
+    if (target_service_area) m_availabilityInformation->addTargetServiceAreas(target_service_area);
+    return *this;
+}
+
 AvailabilityInfo &AvailabilityInfo::addNrParameters(int32_t freq_band_indicator, int32_t arfcn_value)
 {
     std::shared_ptr<reftools::mbsf::NrParameterSet> nr_parameter_set(new reftools::mbsf::NrParameterSet());
     nr_parameter_set->setFreqBandIndicator(freq_band_indicator);
     nr_parameter_set->setARFCNValue(arfcn_value);
     m_availabilityInformation->addNrParameters(nr_parameter_set);
+    return *this;
+}
+
+AvailabilityInfo &AvailabilityInfo::setNrRedCapUeInfo(const std::optional<std::shared_ptr<reftools::mbsf::NrRedCapUeInfo> > &nr_red_cap_ue_info)
+{
+    /* The announcement keeps a value of its own, as a later change of the Distribution Session does not change an announcement already made.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.9. */
+    if (nr_red_cap_ue_info.has_value() && nr_red_cap_ue_info.value()) {
+        m_availabilityInformation->setNrRedCapUEInfo(std::make_shared<reftools::mbsf::NrRedCapUeInfo>(*nr_red_cap_ue_info.value()));
+    } else {
+        m_availabilityInformation->setNrRedCapUEInfo(std::nullopt);
+    }
     return *this;
 }
 

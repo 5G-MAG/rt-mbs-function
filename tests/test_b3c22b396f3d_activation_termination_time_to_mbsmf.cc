@@ -29,7 +29,15 @@
  * start to the last end.
  *
  * This is that setter: both times, one of them, none (which takes a time away, as when the periods end up open), and the value in the unit of the library
- * (microseconds since the epoch, as ogs_time_now()). */
+ * (microseconds since the epoch, as ogs_time_now()).
+ *
+ * The same table gives two more parameters, which the MBSF selects from its configuration (mbsf.mbsSessionDnn and mbsf.mbsSessionSnssai):
+ * TS 26.502 V19.6.0 table 4.5.9-2: “Data Network Name (DNN) | Selected by MBSF based on MBS Application Provider authorisation. | N/A | Not applicable.”
+ * TS 26.502 V19.6.0 table 4.5.9-2: “Single-Network Slice Selection Assistance Information (S-NSSAI) | Selected by MBSF based on MBS Application Provider authorisation. | N/A | Not applicable.”
+ * What a value of the configuration has to be:
+ * TS 23.003 V19.9.0 clause 9.1.1: “The APN Network Identifier shall contain at least one label and shall have, after encoding as defined in clause 9.1 above, a maximum length of 63 octets.”
+ * TS 23.003 V19.9.0 clause 9.1.1: “An APN Network Identifier shall not start with any of the strings "rac", "lac", "sgsn" or "rnc", and it shall not end in ".gprs", i.e. the last label of the APN Network Identifier shall not be "gprs".”
+ * TS 23.003 V19.9.0 clause 28.4.2: “The SD field has a reserved value "no SD value associated with the SST" defined as hexadecimal FFFFFF.” */
 
 #include "ogs-app.h"
 #include "ogs-core.h"
@@ -40,6 +48,7 @@
 #include <chrono>
 #include <cstdio>
 #include <optional>
+#include <string>
 
 #include "mb-smf-service-consumer.h"
 
@@ -117,6 +126,36 @@ int main(int argc, char *argv[])
     session->setActiveTimeRange(first_start + std::chrono::milliseconds(250), last_end);
     CHECK(raw->start_time != nullptr && *raw->start_time == ogs_time_from_sec(1767225600) + 250000,
           "the part of a second of an instant is kept");
+
+    /* The Data Network Name and the S-NSSAI */
+    namespace net = com::fiveg_mag::ref_tools::mbsf::mbssessionnetwork;
+    CHECK(net::parseDnn("mbs.example") == std::optional<std::string>("mbs.example") && net::parseDnn("internet") && net::parseDnn("mbs-1.operator.com"),
+          "a Data Network Name is one or more labels of letters, digits and hyphens");
+    CHECK(!net::parseDnn("") && !net::parseDnn("*") && !net::parseDnn("a..b") && !net::parseDnn(".a") && !net::parseDnn("a b") && !net::parseDnn("a_b"),
+          "an empty name, the wildcard, an empty label and characters that are no label's are no name");
+    CHECK(!net::parseDnn(std::string(63, 'a')) && net::parseDnn(std::string(62, 'a')),
+          "the name has at most 63 octets once encoded");
+    CHECK(!net::parseDnn("rac1.example") && !net::parseDnn("lac") && !net::parseDnn("sgsn.example") && !net::parseDnn("rnc2") && !net::parseDnn("race.example") && net::parseDnn("trac.example"),
+          "a name does not start with the strings rac, lac, sgsn or rnc (race starts with rac, trac does not)");
+    CHECK(!net::parseDnn("mbs.gprs") && !net::parseDnn("gprs") && net::parseDnn("gprs.mbs") && net::parseDnn("mbsgprs"),
+          "and does not end in the label gprs");
+    CHECK(net::parseSnssai("1", "") && net::parseSnssai("1", "")->sst == 1 && !net::parseSnssai("1", "")->sd, "an S-NSSAI of the SST alone has no SD");
+    CHECK(net::parseSnssai("128", "00007b") && *net::parseSnssai("128", "00007b")->sd == "00007B", "the SD is six hexadecimal digits, kept in upper case");
+    CHECK(!net::parseSnssai("256", "") && !net::parseSnssai("", "") && !net::parseSnssai("-1", "") && !net::parseSnssai("1a", ""), "the SST is a number from 0 to 255");
+    CHECK(!net::parseSnssai("1", "12345") && !net::parseSnssai("1", "1234567") && !net::parseSnssai("1", "00007G") && !net::parseSnssai("1", "FFFFFF"),
+          "the SD is six hexadecimal digits, and not the value that stands for none");
+    CHECK(net::snssaiJson(*net::parseSnssai("1", "00007B")) == "{\"sst\":1,\"sd\":\"00007B\"}" && net::snssaiJson(*net::parseSnssai("2", "")) == "{\"sst\":2}",
+          "the Snssai of the context at the PCF has sst and, where there is one, sd");
+
+    CHECK(raw->dnn == nullptr && raw->snssai == nullptr, "precondition: a session of the library has neither a DNN nor an S-NSSAI");
+    session->setNetwork(std::string("mbs.example"), net::parseSnssai("1", "00007B"));
+    CHECK(raw->dnn != nullptr && std::string(raw->dnn) == "mbs.example", "the DNN of the configuration is the DNN of the MBS Session");
+    CHECK(raw->snssai != nullptr && raw->snssai->sst == 1 && raw->snssai->sd.v == 0x00007B, "and the S-NSSAI of the configuration is its S-NSSAI");
+    session->setNetwork(std::string("other.example"), net::parseSnssai("5", ""));
+    CHECK(raw->dnn != nullptr && std::string(raw->dnn) == "other.example" && raw->snssai != nullptr && raw->snssai->sst == 5 &&
+          raw->snssai->sd.v == OGS_S_NSSAI_NO_SD_VALUE, "a second selection replaces the first, an S-NSSAI without SD has the value for none");
+    session->setNetwork(std::nullopt, std::nullopt);
+    CHECK(raw->dnn == nullptr && raw->snssai == nullptr, "no configuration gives the MB-SMF neither, which selects them itself");
 
     std::fprintf(stderr, "%zu/%zu checks passed\n", total - failed, total);
     return failed == 0 ? 0 : 1;

@@ -64,7 +64,6 @@ MBSF_NAMESPACE_START
 
 static std::string random_string(size_t chars);
 static std::string content_location_value(const std::string &uri);
-static std::string encode_atom(const std::string &raw_str);
 static std::string encode_mime_token(const std::string &raw_str);
 static std::string escape_chars(const std::string_view &s, char esc, const std::string &other_chars_to_esc);
 
@@ -246,15 +245,6 @@ static std::string encode_value(const std::string &raw_str, const char *unquoted
         return std::format("\"{}\"", escape_chars(raw_str, q_esc, q_other_esc));
     }
     return raw_str;
-}
-
-// RFC 2822 Section 3.2.4 atext -- valid unquoted characters for a "word" (Content-Location is
-// defined via RFC 822's word/atom grammar per RFC 2557 Section 4.1, not a MIME parameter).
-static std::string encode_atom(const std::string &raw_str)
-{
-    static const char unquoted_atom_chars[] =
-        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&'*+-/=?^_`{|}~";
-    return encode_value(raw_str, unquoted_atom_chars);
 }
 
 // RFC 2045 Section 5.1 token -- valid unquoted characters for a MIME parameter value
