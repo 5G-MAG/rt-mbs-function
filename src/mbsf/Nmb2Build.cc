@@ -50,6 +50,7 @@
 #include "MBSFNetworkFunction.hh"
 #include "ProvisionedBitRateRules.hh"
 #include "MBSMFMBSSession.hh"
+#include "BindingIndicationRules.hh"
 #include "MbStfIngestAddrRules.hh"
 #include "NfServer.hh"
 #include "ObjManifest.hh"
@@ -137,6 +138,19 @@ static std::string make_dist_session_subscription_notif_url(const std::string &u
 static std::string make_mbstf_dist_session_subscription_notify_correlation_id(const std::string &user_data_ing_session_id, const std::string &dist_session_info_key);
 static std::string generate_uuid();
 
+/* The request is built with the Binding Indication that the MBSTF gave for the resource it targets, so that the MBSTF that holds the resource context gets it.
+   Basis: 3GPP TS 29.500 V19.7.1, clause 6.12.2. */
+static ogs_sbi_request_t *build_mbstf_request(ogs_sbi_message_t *msg)
+{
+    std::vector<std::string> components;
+    for (size_t idx = 0; idx < OGS_SBI_MAX_NUM_OF_RESOURCE_COMPONENT && msg->h.resource.component[idx]; idx++) components.push_back(msg->h.resource.component[idx]);
+    const std::optional<std::string> routing_binding(bindingindication::mbstf().routingBindingFor(bindingindication::resourceKey(components)));
+    if (routing_binding) msg->http.custom.routing_binding = const_cast<char*>(routing_binding->c_str());
+    ogs_sbi_request_t *request = ogs_sbi_build_request(msg);
+    msg->http.custom.routing_binding = nullptr;
+    return request;
+}
+
 ogs_sbi_request_t *Nmb2Build::buildNmb2DistSession(void *context, void *data) {
 
     ogs_sbi_message_t msg;
@@ -183,7 +197,7 @@ ogs_sbi_request_t *Nmb2Build::buildNmb2DistSession(void *context, void *data) {
         CJson json = create_req_data->toJSON(true);
         std::string body = std::string(json.serialise());
 
-        ogs_sbi_request_t *req = ogs_sbi_build_request(&msg);
+        ogs_sbi_request_t *req = build_mbstf_request(&msg);
         ogs_sbi_header_set(req->http.headers, OGS_SBI_CONTENT_TYPE, OGS_SBI_CONTENT_JSON_TYPE);
         req->http.content = ogs_strdup(body.c_str());
         req->http.content_length = body.size();
@@ -214,7 +228,7 @@ ogs_sbi_request_t *Nmb2Build::buildNmb2DistSessionDelete(void *context, void *da
 
     msg.h.resource.component[1] = const_cast<char*>(dist_session_id.c_str());
 
-    ogs_sbi_request_t *req = ogs_sbi_build_request(&msg);
+    ogs_sbi_request_t *req = build_mbstf_request(&msg);
 
     return req;
 }
@@ -310,7 +324,7 @@ ogs_sbi_request_t *Nmb2Build::buildNmb2DistSessionPatch(void *context, void *dat
 
     message.PatchItemList = patch_item_list;
 
-    request = ogs_sbi_build_request(&message);
+    request = build_mbstf_request(&message);
     ogs_expect(request);
 
     if (status_item.value)
@@ -360,7 +374,7 @@ ogs_sbi_request_t *Nmb2Build::buildNmb2DistSessionStatusSubscribe(void *context,
     set_mbstf_request_line(msg, OGS_SBI_HTTP_METHOD_POST, components);
 
     const std::string body(mbstfstatussubscription::requestContent(subscription));
-    ogs_sbi_request_t *req = ogs_sbi_build_request(&msg);
+    ogs_sbi_request_t *req = build_mbstf_request(&msg);
     ogs_expect(req);
     if (!req) return nullptr;
     ogs_sbi_header_set(req->http.headers, OGS_SBI_CONTENT_TYPE, OGS_SBI_CONTENT_JSON_TYPE);
@@ -381,7 +395,7 @@ ogs_sbi_request_t *Nmb2Build::buildNmb2DistSessionStatusUpdate(void *context, vo
     set_mbstf_request_line(msg, OGS_SBI_HTTP_METHOD_PATCH, components);
 
     const std::string body(mbstfstatussubscription::updateContent(std::nullopt, args->expiryTime));
-    ogs_sbi_request_t *req = ogs_sbi_build_request(&msg);
+    ogs_sbi_request_t *req = build_mbstf_request(&msg);
     ogs_expect(req);
     if (!req) return nullptr;
     ogs_sbi_header_set(req->http.headers, OGS_SBI_CONTENT_TYPE, OGS_SBI_CONTENT_PATCH_TYPE);
@@ -400,7 +414,7 @@ ogs_sbi_request_t *Nmb2Build::buildNmb2DistSessionStatusUnsubscribe(void *contex
     const std::vector<std::string> components(mbstfstatussubscription::subscriptionResource(args->distSessionId, args->subscriptionId));
     ogs_sbi_message_t msg;
     set_mbstf_request_line(msg, OGS_SBI_HTTP_METHOD_DELETE, components);
-    return ogs_sbi_build_request(&msg);
+    return build_mbstf_request(&msg);
 }
 
 ogs_sbi_request_t *Nmb2Build::buildNmb2InBandMetadata(void *context, void *data)
@@ -414,7 +428,7 @@ ogs_sbi_request_t *Nmb2Build::buildNmb2InBandMetadata(void *context, void *data)
     const std::vector<std::string> components(inbandmetadata::resource(args->distSessionId));
     ogs_sbi_message_t msg;
     set_mbstf_request_line(msg, OGS_SBI_HTTP_METHOD_POST, components);
-    ogs_sbi_request_t *req = ogs_sbi_build_request(&msg);
+    ogs_sbi_request_t *req = build_mbstf_request(&msg);
     ogs_expect(req);
     if (!req) return nullptr;
     ogs_sbi_header_set(req->http.headers, OGS_SBI_CONTENT_TYPE, args->contentType.c_str());
@@ -438,7 +452,7 @@ ogs_sbi_request_t *Nmb2Build::buildNmb2DistSessionRetrieve(void *context, void *
     const std::vector<std::string> components(mbstfstatussubscription::distSessionResource(args->distSessionId));
     ogs_sbi_message_t msg;
     set_mbstf_request_line(msg, OGS_SBI_HTTP_METHOD_GET, components);
-    return ogs_sbi_build_request(&msg);
+    return build_mbstf_request(&msg);
 }
 
 std::shared_ptr<UpTrafficFlowInfo> populate_mbstf_up_traffic_flow_info(const std::shared_ptr<UserDataIngSession::ContextData> &ds_context)

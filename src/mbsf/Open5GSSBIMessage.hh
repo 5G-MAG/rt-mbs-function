@@ -58,6 +58,8 @@ public:
     const char *method() const { return m_message?(m_message->h.method):nullptr; };
     const char *uri() const { return m_message?(m_message->h.uri):nullptr; };
     const char *location() const { return m_message?(m_message->http.location):nullptr; };
+    /** The value of the 3gpp-Sbi-Binding header of a response that was parsed with parseHeader(), nullptr when it had none. */
+    const char *binding() const { return m_message?(m_message->http.custom.binding):nullptr; };
     const char *cacheControl() const { return m_message?(m_message->http.cache_control):nullptr; };
     OpenAPI_problem_details_t *problemDetails() { return m_message?(m_message->ProblemDetails):nullptr; };
     const OpenAPI_problem_details_t *problemDetails() const { return m_message?(m_message->ProblemDetails):nullptr; };

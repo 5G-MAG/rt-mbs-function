@@ -185,6 +185,8 @@ void Open5GSSBIMessage::parseHeader(Open5GSSBIResponse &response)
                                         m_message->http.content_type = const_cast<char*>(val); } },
         { OGS_SBI_LOCATION, [this](const auto &key, const char *val) {
                                         m_message->http.location = const_cast<char*>(val); } },
+        { OGS_SBI_CUSTOM_BINDING, [this](const auto &key, const char *val) {
+                                        m_message->http.custom.binding = const_cast<char*>(val); } },
     };
     response.headersMap(hdrs_map);
 

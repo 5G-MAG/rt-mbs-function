@@ -26,6 +26,7 @@
 
 #include "common.hh"
 #include "App.hh"
+#include "BindingIndicationRules.hh"
 #include "MBSMFMBSSession.hh"
 #include "MBSProblemCause.hh"
 #include "NfServer.hh"
@@ -56,6 +57,7 @@
 #include "openapi/api/IndividualMBSUserDataIngestSessionDocumentApi-info.h"
 
 #include "Nmb2Handler.hh"
+#include "BindingIndicationRules.hh"
 
 using fiveg_mag_reftools::CJson;
 using fiveg_mag_reftools::ProblemCause;
@@ -226,6 +228,18 @@ bool Nmb2Handler::processEvent(Open5GSEvent &event)
                 }
                 /* A 307 or 308 is not the answer to the request: the request goes on to the URI of the Location header, and its answer is the one that counts. */
                 if (follow_mbstf_redirect(sbi_xact, sbi_xact_id, response, message)) return true;
+                /* The Binding Indication that the answer carries is kept for the resource, and later requests about it send it back.
+                   Basis: 3GPP TS 29.500 V19.7.1, clause 6.12.2. */
+                {
+                    std::vector<std::string> components;
+                    for (size_t idx = 0; idx < OGS_SBI_MAX_NUM_OF_RESOURCE_COMPONENT; idx++) {
+                        const char *name = message.resourceComponent(idx);
+                        if (!name || !*name) break;
+                        const std::string component(name);
+                        components.push_back(component);
+                    }
+                    bindingindication::mbstf().noteAnswer(message.method() ? message.method() : "", components, message.location() ? message.location() : "", message.resStatus(), message.binding());
+                }
                 /* The answer to a request next to the Distribution Session (the subscription to its events, its retrieval) is not what the creation, the update
                    and the release of it wait for. */
                 if (UserDataIngSession::asideRequest(sbi_xact)) {
