@@ -1211,6 +1211,13 @@ t_ingest_operations_daemon_exe = executable('test_d5e583a1312e_e59ff3dec4ec_inge
     install : false)
 test('test_d5e583a1312e_e59ff3dec4ec_ingest_session_operations_at_daemon', t_ingest_operations_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
 
+# The attributes of an MBS Distribution Session that the MBSF gives to the MB-SMF and the MBSTF, and the combinations that are refused, see the test's own file comment.
+t_ingest_attributes_daemon_exe = executable('test_194150b21a6d_532e155f8abc_ingest_attributes_to_peers_at_daemon',
+    'test_194150b21a6d_532e155f8abc_ingest_attributes_to_peers_at_daemon.cc',
+    dependencies : [dependency('libcurl'), dependency('libnghttp2')],
+    install : false)
+test('test_194150b21a6d_532e155f8abc_ingest_attributes_to_peers_at_daemon', t_ingest_attributes_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
 # Case d6412ee0dbc1: the access token that the MBSF obtains for the Nmbstf-distsession API when OAuth2 is used, with a stand-in for the NRF, the MB-SMF and the MBSTF
 t_oauth_daemon_exe = executable('test_d6412ee0dbc1_nmbstf_access_token_at_daemon',
     'test_d6412ee0dbc1_nmbstf_access_token_at_daemon.cc',
