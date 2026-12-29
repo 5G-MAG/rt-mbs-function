@@ -6369,6 +6369,10 @@ void UserDataIngSession::userServiceAnnBundled()
         }
     }
 
+    /* Only a service that chose the MBS Distribution Session is advertised on the announcement channel.
+       Basis: 3GPP TS 26.502 V19.6.0, clause 4.5.3. */
+    if (announced_service && !announcementmodes::onAnnouncementChannel(announced_service->announcementModes())) return;
+
     std::shared_ptr<Open5GSSBINFInstance> nf_instance = nullptr;
 
     const std::shared_ptr<UserServiceAnnChannel> &ann_channel = App::self().context()->userServiceAnnouncementChannel();

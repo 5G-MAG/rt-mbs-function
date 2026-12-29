@@ -49,6 +49,14 @@ inline bool passedBackOnly(const Set &modes)
     return modes.passedBack && !modes.viaMbs5 && !modes.viaDistributionSession;
 }
 
+/** Whether the bundle of the service's Ingest Sessions goes on the MBS-4-MC announcement channel (the carousel of the MBS User Service Announcement Channel). */
+inline bool onAnnouncementChannel(const Set &modes)
+{
+    /* VIA_MBS_DISTRIBUTION_SESSION is the mode that stands for the channel: the other two are advertised at MBS-5 and passed back at Nmb10.
+       Basis: 3GPP TS 29.580 V19.6.0, clause 6.1.6.3.3. */
+    return modes.viaDistributionSession;
+}
+
 /** Which of the two announcement attributes of an MBS User Data Ingest Session a response carries. */
 struct ResponseAttributes {
     bool announcement = false;     ///< mbsUserServiceAnmt: the User Service Description itself (PASSED_BACK)

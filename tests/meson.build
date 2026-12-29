@@ -218,6 +218,14 @@ test_announcement_modes_exe = executable('test_announcement_modes', 'test_announ
     install : false)
 test('test_announcement_modes', test_announcement_modes_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# announcementmodes::onAnnouncementChannel(), only a service that selected VIA_MBS_DISTRIBUTION_SESSION is on the MBS-4-MC announcement channel (defect D7 of
+# the multi-repository conformance tests), see the test's own file comment.
+test_d7_announcement_channel_by_mode_exe = executable('test_d7_announcement_channel_by_mode', 'test_d7_announcement_channel_by_mode.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_d7_announcement_channel_by_mode', test_d7_announcement_channel_by_mode_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
 # announcedRepairBaseLocator(), the repair base locator announced for a Distribution Session, see the test's own file comment.
 test_object_repair_locator_exe = executable('test_object_repair_locator', 'test_object_repair_locator.cc',
     include_directories : [libmbsf_libinc, libinc],
