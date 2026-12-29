@@ -1161,6 +1161,13 @@ t_us_api_daemon_exe = executable('test_4f9655e40686_6b55d7ec89f3_a018040c1b8e_us
     install : false)
 test('test_4f9655e40686_6b55d7ec89f3_a018040c1b8e_user_service_api_at_daemon', t_us_api_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
 
+# The operations of the Nmbsf_MBSUserService API and the attributes of the MBS User Service entity at the daemon, see the test's own file comment.
+t_us_operations_daemon_exe = executable('test_d1f49e371b77_eef55ff993d8_user_service_operations_at_daemon',
+    'test_d1f49e371b77_eef55ff993d8_user_service_operations_at_daemon.cc',
+    dependencies : [dependency('libcurl')],
+    install : false)
+test('test_d1f49e371b77_eef55ff993d8_user_service_operations_at_daemon', t_us_operations_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
 # Cases 28e8cd34f488, 4ebde0b186bf, bf68dd5a4424, d11e932a08fe, e8d4866fc77b, f01c4fcf3dec: the redirection of the requests of the Nmbsf APIs by the daemon
 t_redirect_daemon_exe = executable('test_28e8cd34f488_4ebde0b186bf_bf68dd5a4424_d11e932a08fe_e8d4866fc77b_f01c4fcf3dec_redirect_at_daemon',
     'test_28e8cd34f488_4ebde0b186bf_bf68dd5a4424_d11e932a08fe_e8d4866fc77b_f01c4fcf3dec_redirect_at_daemon.cc',
