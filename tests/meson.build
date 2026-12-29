@@ -1147,3 +1147,10 @@ t_oauth_daemon_exe = executable('test_d6412ee0dbc1_nmbstf_access_token_at_daemon
     dependencies : [dependency('libcurl'), dependency('libnghttp2')],
     install : false)
 test('test_d6412ee0dbc1_nmbstf_access_token_at_daemon', t_oauth_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
+# Cases d58e51288c5d 53188feebf9b 72547181af82 8878b1b210a8 4ec50b595f59 and others: the status subscriptions of the Nmbsf_MBSUserDataIngestSession API of the daemon, with a stand-in for the NRF, the MB-SMF and the MBSTF
+t_statsubsc_daemon_exe = executable('test_d58e51288c5d_53188feebf9b_72547181af82_8878b1b210a8_4ec50b595f59_status_subscription_api_at_daemon',
+    'test_d58e51288c5d_53188feebf9b_72547181af82_8878b1b210a8_4ec50b595f59_status_subscription_api_at_daemon.cc',
+    dependencies : [dependency('libcurl'), dependency('libnghttp2')],
+    install : false)
+test('test_d58e51288c5d_53188feebf9b_72547181af82_8878b1b210a8_4ec50b595f59_status_subscription_api_at_daemon', t_statsubsc_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
