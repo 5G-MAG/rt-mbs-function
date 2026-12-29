@@ -1024,3 +1024,27 @@ t_b8dcaf3cae8b_mikey_exe = executable('test_b8dcaf3cae8b_mikey_in_band',
     install : false)
 test('test_b8dcaf3cae8b_mikey_in_band', t_b8dcaf3cae8b_mikey_exe, suite: 'unit',
      args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# The Service Schedule Descriptions that announce the active periods of an Ingest Session, see the test's own file comment.
+t_303baca4bd73_4e191bfe135c_72af686f0f62_81428048a723_b29dcb8f_exe = executable('test_303baca4bd73_4e191bfe135c_72af686f0f62_81428048a723_b29dcb8f7229_b58351096179_service_schedule_description',
+    'test_303baca4bd73_4e191bfe135c_72af686f0f62_81428048a723_b29dcb8f7229_b58351096179_service_schedule_description.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_303baca4bd73_4e191bfe135c_72af686f0f62_81428048a723_b29dcb8f7229_b58351096179_service_schedule_description', t_303baca4bd73_4e191bfe135c_72af686f0f62_81428048a723_b29dcb8f_exe, suite: 'unit', args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# The state of a Distribution Session before and at the start of its active period, and the t-line, see the test's own file comment.
+t_3272b255b827_a19fbea160cb_47243628da9e_d88e994ffe92_active_p_exe = executable('test_3272b255b827_a19fbea160cb_47243628da9e_d88e994ffe92_active_period_states_and_time_range',
+    'test_3272b255b827_a19fbea160cb_47243628da9e_d88e994ffe92_active_period_states_and_time_range.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_3272b255b827_a19fbea160cb_47243628da9e_d88e994ffe92_active_period_states_and_time_range', t_3272b255b827_a19fbea160cb_47243628da9e_d88e994ffe92_active_p_exe, suite: 'unit', args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# The active period attributes of the Ingest Session and of its PATCH bodies, see the test's own file comment.
+t_c3f431d6e7e4_82099a7f3f71_f2b98574d46b_f08c128cd938_70d8909b_exe = executable('test_c3f431d6e7e4_82099a7f3f71_f2b98574d46b_f08c128cd938_70d8909b2c13_d6288db67b01_ing_session_active_period_types',
+    'test_c3f431d6e7e4_82099a7f3f71_f2b98574d46b_f08c128cd938_70d8909b2c13_d6288db67b01_ing_session_active_period_types.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_c3f431d6e7e4_82099a7f3f71_f2b98574d46b_f08c128cd938_70d8909b2c13_d6288db67b01_ing_session_active_period_types', t_c3f431d6e7e4_82099a7f3f71_f2b98574d46b_f08c128cd938_70d8909b_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

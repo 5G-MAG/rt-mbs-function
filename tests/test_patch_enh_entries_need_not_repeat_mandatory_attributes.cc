@@ -145,7 +145,7 @@ int main()
         const CJson removal(CJson::parse("{\"mbsDisSessInfos\":{\"ds2\":null}}"));
         const CJson done(pe::completeEntries(removal, stored));
         check(done.getObjectItemCaseSensitive("mbsDisSessInfos").getObjectItemCaseSensitive("ds2").isNull() && done.getObjectItemCaseSensitive("mbsDisSessInfos").arraySize() == 1,
-              "the entry that removes a Distribution Session stays null");
+              "d6288db67b01 the entry that removes a Distribution Session stays null");
         const CJson periods(CJson::parse("{\"actPeriodsRepRule\":null}"));
         check(pe::completeEntries(periods, stored) == periods, "a body with no entries is as it was");
         check(pe::completeEntries(one, CJson::parse("{}")) == one, "with nothing stored there is nothing to complete from");
