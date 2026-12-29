@@ -28,6 +28,11 @@
  * multicast-only.
  */
 
+/* Cases 175869594cb8 and 52c200f70a63 (nrRedCapUeInfo) and 26a7ef8186f9 (mbsFSAId), which the parent MBS User Service of broadcast service type only has:
+ * TS 29.580 V19.6.0 Table 6.2.6.2.3-1: "nrRedCapUeInfo | NrRedCapUeInfo | O | 0..1 | Contains the NR RedCap UE Information. This attribute may be present only if the parent MBS User Service is of broadcast service type. | 5MBS2"
+ * TS 29.580 V19.6.0 Table 6.2.6.2.3-1: "mbsFSAId | MbsFsaId | O | 0..1 | Represents MBS Frequency Selection Assistance information corresponding to this MBS Distribution Session. It is used to guide frequency selection at the UE for a broadcast MBS Session. This attribute may be present only if the parent MBS User Service is of broadcast service type. |"
+ */
+
 #include "ServTypeAttributeRules.hh"
 
 #include <cstdio>
@@ -87,14 +92,14 @@ int main(void)
     /* The broadcast-only attributes, refused whenever the service type is anything else. */
     ServTypeAttributes redcap;
     redcap.nrRedCapUeInfo = true;
-    check(!reports("BROADCAST", redcap, "nrRedCapUeInfo"), "nrRedCapUeInfo is accepted on BROADCAST");
-    check(reports("MULTICAST", redcap, "nrRedCapUeInfo"), "nrRedCapUeInfo is refused on MULTICAST");
+    check(!reports("BROADCAST", redcap, "nrRedCapUeInfo"), "175869594cb8 52c200f70a63 nrRedCapUeInfo is accepted on BROADCAST");
+    check(reports("MULTICAST", redcap, "nrRedCapUeInfo"), "175869594cb8 52c200f70a63 nrRedCapUeInfo is refused on MULTICAST");
     check(reports("", redcap, "nrRedCapUeInfo"), "nrRedCapUeInfo is refused when the service type is unknown");
 
     ServTypeAttributes fsa;
     fsa.mbsFSAId = true;
-    check(!reports("BROADCAST", fsa, "mbsFSAId"), "mbsFSAId is accepted on BROADCAST");
-    check(reports("MULTICAST", fsa, "mbsFSAId"), "mbsFSAId is refused on MULTICAST");
+    check(!reports("BROADCAST", fsa, "mbsFSAId"), "26a7ef8186f9 mbsFSAId is accepted on BROADCAST");
+    check(reports("MULTICAST", fsa, "mbsFSAId"), "26a7ef8186f9 mbsFSAId is refused on MULTICAST");
 
     /* The multicast-only attribute, the mirror of the two above. */
     ServTypeAttributes restricted;

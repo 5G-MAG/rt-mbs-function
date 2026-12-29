@@ -81,7 +81,7 @@ int main()
         check(announced.has_value(), "49eab36061aa a session with the settings of the repair during the session and a repair base URL has in-session parameters");
         check(announced && announced->settings.offsetTime == 2 && announced->settings.randomTimePeriod == 5 && announced->settings.repairLimitPercentage == 10.0,
               "49eab36061aa the in-session parameters are the settings that the operator gave");
-        check(announced && announced->repairBaseLocator == *repair, "49eab36061aa the repair base URL is the one of the repair after the session");
+        check(announced && announced->repairBaseLocator == *repair, "49eab36061aa d2696a35516d the repair base URL is the one of the repair after the session");
         check(announced && announced->distributionBaseLocator == distribution, "49eab36061aa the distribution base URL goes with it");
     }
 
@@ -111,7 +111,7 @@ int main()
         all.randomTimePeriod = 5;
         all.repairLimitPercentage = 10.0;
         check(!objectrepair::inSession(all, true, repair, distribution).has_value(), "49eab36061aa an OBJECT_STREAMING session has no in-session parameters, the repair is not used with it");
-        check(!objectrepair::inSession(all, false, std::nullopt, distribution).has_value(), "49eab36061aa a session with no repair base URL has no in-session parameters");
+        check(!objectrepair::inSession(all, false, std::nullopt, distribution).has_value(), "49eab36061aa d2696a35516d a session with no repair base URL has no in-session parameters");
     }
 
     /* what the Distribution Session Description carries */

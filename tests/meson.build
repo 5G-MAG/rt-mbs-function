@@ -1033,22 +1033,6 @@ t_303baca4bd73_4e191bfe135c_72af686f0f62_81428048a723_b29dcb8f_exe = executable(
     install : false)
 test('test_303baca4bd73_4e191bfe135c_72af686f0f62_81428048a723_b29dcb8f7229_b58351096179_service_schedule_description', t_303baca4bd73_4e191bfe135c_72af686f0f62_81428048a723_b29dcb8f_exe, suite: 'unit', args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
 
-# The state of a Distribution Session before and at the start of its active period, and the t-line, see the test's own file comment.
-t_3272b255b827_a19fbea160cb_47243628da9e_d88e994ffe92_active_p_exe = executable('test_3272b255b827_a19fbea160cb_47243628da9e_d88e994ffe92_active_period_states_and_time_range',
-    'test_3272b255b827_a19fbea160cb_47243628da9e_d88e994ffe92_active_period_states_and_time_range.cc',
-    include_directories : [libmbsf_libinc, libinc],
-    dependencies : [libmbsf_dep],
-    install : false)
-test('test_3272b255b827_a19fbea160cb_47243628da9e_d88e994ffe92_active_period_states_and_time_range', t_3272b255b827_a19fbea160cb_47243628da9e_d88e994ffe92_active_p_exe, suite: 'unit', args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
-
-# The active period attributes of the Ingest Session and of its PATCH bodies, see the test's own file comment.
-t_c3f431d6e7e4_82099a7f3f71_f2b98574d46b_f08c128cd938_70d8909b_exe = executable('test_c3f431d6e7e4_82099a7f3f71_f2b98574d46b_f08c128cd938_70d8909b2c13_d6288db67b01_ing_session_active_period_types',
-    'test_c3f431d6e7e4_82099a7f3f71_f2b98574d46b_f08c128cd938_70d8909b2c13_d6288db67b01_ing_session_active_period_types.cc',
-    include_directories : [libmbsf_libinc, libinc],
-    dependencies : [libmbsf_dep],
-    install : false)
-test('test_c3f431d6e7e4_82099a7f3f71_f2b98574d46b_f08c128cd938_70d8909b2c13_d6288db67b01_ing_session_active_period_types', t_c3f431d6e7e4_82099a7f3f71_f2b98574d46b_f08c128cd938_70d8909b_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
-
 # The request that deletes an MBS Distribution Session in the MBSTF, see the test's own file comment.
 t_dbfdd10cd257_nmb2_distribution_session_delete_exe = executable('test_dbfdd10cd257_nmb2_distribution_session_delete',
     'test_dbfdd10cd257_nmb2_distribution_session_delete.cc',
@@ -1065,6 +1049,14 @@ t_4c874c60ec5a_5b4926fa7fc5_d73881e0210b_6e6a04bd230f_b4780e45_exe = executable(
     install : false)
 test('test_4c874c60ec5a_5b4926fa7fc5_d73881e0210b_6e6a04bd230f_b4780e45d5c1_application_error_statuses', t_4c874c60ec5a_5b4926fa7fc5_d73881e0210b_6e6a04bd230f_b4780e45_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# The state of a Distribution Session before and at the start of its active period, and the t-line, see the test's own file comment.
+t_3272b255b827_a19fbea160cb_47243628da9e_d88e994ffe92_active_p_exe = executable('test_3272b255b827_a19fbea160cb_47243628da9e_d88e994ffe92_active_period_states_and_time_range',
+    'test_3272b255b827_a19fbea160cb_47243628da9e_d88e994ffe92_active_period_states_and_time_range.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_3272b255b827_a19fbea160cb_47243628da9e_d88e994ffe92_active_period_states_and_time_range', t_3272b255b827_a19fbea160cb_47243628da9e_d88e994ffe92_active_p_exe, suite: 'unit', args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
 # Each optional feature of the Nmbsf_MBSUserDataIngestSession API offered alone, see the test's own file comment.
 t_3fca37f21f91_9ab233b5b734_acb190a5664b_31450e0255e7_user_dat_exe = executable('test_3fca37f21f91_9ab233b5b734_acb190a5664b_31450e0255e7_user_data_ing_features_one_by_one',
     'test_3fca37f21f91_9ab233b5b734_acb190a5664b_31450e0255e7_user_data_ing_features_one_by_one.cc',
@@ -1072,6 +1064,14 @@ t_3fca37f21f91_9ab233b5b734_acb190a5664b_31450e0255e7_user_dat_exe = executable(
     dependencies : [libmbsf_dep],
     install : false)
 test('test_3fca37f21f91_9ab233b5b734_acb190a5664b_31450e0255e7_user_data_ing_features_one_by_one', t_3fca37f21f91_9ab233b5b734_acb190a5664b_31450e0255e7_user_dat_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The active period attributes of the Ingest Session and of its PATCH bodies, see the test's own file comment.
+t_c3f431d6e7e4_82099a7f3f71_f2b98574d46b_f08c128cd938_70d8909b_exe = executable('test_c3f431d6e7e4_82099a7f3f71_f2b98574d46b_f08c128cd938_70d8909b2c13_d6288db67b01_ing_session_active_period_types',
+    'test_c3f431d6e7e4_82099a7f3f71_f2b98574d46b_f08c128cd938_70d8909b2c13_d6288db67b01_ing_session_active_period_types.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_c3f431d6e7e4_82099a7f3f71_f2b98574d46b_f08c128cd938_70d8909b2c13_d6288db67b01_ing_session_active_period_types', t_c3f431d6e7e4_82099a7f3f71_f2b98574d46b_f08c128cd938_70d8909b_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
 # The bundle response of the User Service Description retrieval API, see the test's own file comment.
 t_3df443010c17_fce3faab51cd_4c2a9d03efed_bcb125e2fd38_6ff90c6a_exe = executable('test_3df443010c17_fce3faab51cd_4c2a9d03efed_bcb125e2fd38_6ff90c6a43f6_ca538629d09f_discovery_bundle_response',
@@ -1088,3 +1088,11 @@ t_d3f1ac774409_552519a59e33_387a0b354178_mbs_af_http11_and_tls_exe = executable(
     dependencies : [libmbsf_dep],
     install : false)
 test('test_d3f1ac774409_552519a59e33_387a0b354178_mbs_af_http11_and_tls', t_d3f1ac774409_552519a59e33_387a0b354178_mbs_af_http11_and_tls_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# Cases 25c2e45baab0, e435311b8034, 475cf3debd5e, 65ee1b88c9a6: mbsFSAId and nrParameters of the AvailabilityInformation
+t_25c2e45baab0_e435311b8034_475cf3debd5e_65ee1b88c9a6_availabi_exe = executable('test_25c2e45baab0_e435311b8034_475cf3debd5e_65ee1b88c9a6_availability_fsa_id_and_nr_parameters',
+    'test_25c2e45baab0_e435311b8034_475cf3debd5e_65ee1b88c9a6_availability_fsa_id_and_nr_parameters.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_25c2e45baab0_e435311b8034_475cf3debd5e_65ee1b88c9a6_availability_fsa_id_and_nr_parameters', t_25c2e45baab0_e435311b8034_475cf3debd5e_65ee1b88c9a6_availabi_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')

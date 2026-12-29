@@ -67,9 +67,9 @@ int main()
           "nor is one with a query, a fragment or a space");
 
     ri::Urls urls = ri::forRequest(ingest, true, std::nullopt);
-    check(urls.ingest && *urls.ingest == ingest && !urls.exposure, "the ingest URL of the operator goes for a session that object repair is provisioned for, and no exposure URL");
+    check(urls.ingest && *urls.ingest == ingest && !urls.exposure, "8dd0ad476b39 the ingest URL of the operator goes for a session that object repair is provisioned for, and no exposure URL");
     urls = ri::forRequest(ingest, false, std::nullopt);
-    check(!urls.ingest && !urls.exposure, "it does not go for a session that object repair is not provisioned for");
+    check(!urls.ingest && !urls.exposure, "8dd0ad476b39 it does not go for a session that object repair is not provisioned for");
     urls = ri::forRequest(std::nullopt, true, std::nullopt);
     check(!urls.ingest && !urls.exposure, "with no setting, none goes");
     urls = ri::forRequest(std::string("not a url"), true, std::nullopt);

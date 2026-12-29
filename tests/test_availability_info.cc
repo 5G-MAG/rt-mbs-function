@@ -16,9 +16,16 @@
  * under the License.
  */
 
-/* The service areas of an MBS Distribution Session in the announcement. TS 26.517 V19.2.0 table 5.2.9-1: "This property is
- * deprecated. The property shall be absent in this release." for mbsServiceAreas, and targetServiceAreas, with table 5.2.9-1a:
- * "Exactly one of the following properties shall be present: ncgiList, taiList, geographicAreaList." */
+/* The service areas of an MBS Distribution Session in the announcement, as TS 26.517 V19.3.0 tables 5.2.9-1 and 5.2.9-1a and clause 5.2.9 have them:
+ *
+ * TS 26.517 V19.3.0 Table 5.2.9-1: "mbsServiceAreas | array(MbsServiceArea) | O | 1..N | This property is deprecated. The property shall be absent in this release."
+ * TS 26.517 V19.3.0 Table 5.2.9-1: "targetServiceAreas | array(TargetServiceArea) | O | 1..N | The Target service areas of this MBS Distribution Session, as defined in table 4.5.8-1 of TS 26.502 [6]. See table 5.2.9-1a."
+ * TS 26.517 V19.3.0 Table 5.2.9-1a: "ncgiList | array(Ncgi) | C | 1..N | List of NR Cell Identifiers."
+ * TS 26.517 V19.3.0 Table 5.2.9-1a: "taiList | array(Tai) | C | 1,,N | List of Tracking Area Identifiers."
+ * TS 26.517 V19.3.0 clause 5.2.9: "Exactly one of the following properties shall be present: ncgiList, taiList, geographicAreaList."
+ *
+ * Cases 435b668fb666 (mbsServiceAreas absent), 4dd0c90e6e89 (exactly one property in a target service area), cfced83f4417 (ncgiList), a04fac3038fd (taiList),
+ * ffbda15aea22 and e5feafb2230c (targetServiceAreas, the target service areas of the announcement): the checks that name them below. */
 
 #include "ogs-app.h"
 #include "ogs-core.h"
@@ -86,23 +93,23 @@ int main()
         CJson json = announcement(std::string(R"({"ncgiList":[)") + ncgi_tai("000001", cell("000000001") + "," + cell("000000002")) + "," +
                                   ncgi_tai("000002", cell("000000003")) + R"(],"taiList":[)" + tai("000003") + "," + tai("000004") + "]}", built);
         CHECK(built && json.isObject(), "the announcement of an area with cells and tracking areas is built");
-        CHECK(!has_key(json, "mbsServiceAreas"), "mbsServiceAreas is absent");
-        CHECK(has_key(json, "targetServiceAreas"), "targetServiceAreas is present");
+        CHECK(!has_key(json, "mbsServiceAreas"), "435b668fb666 mbsServiceAreas is absent");
+        CHECK(has_key(json, "targetServiceAreas"), "ffbda15aea22 e5feafb2230c targetServiceAreas is present");
 
         CJson targets = json.index(0);
         for (std::size_t i = 0; i < json.arraySize(); i++) {
             const char *key = json.index(i).key();
             if (key && std::string(key) == "targetServiceAreas") targets = json.index(i);
         }
-        CHECK(targets.isArray() && targets.arraySize() == 2, "an area with cells and tracking areas gives two target service areas");
+        CHECK(targets.isArray() && targets.arraySize() == 2, "ffbda15aea22 e5feafb2230c an area with cells and tracking areas gives two target service areas");
         if (targets.isArray() && targets.arraySize() == 2) {
             CJson first = targets.index(0), second = targets.index(1);
             CHECK(first.isObject() && first.arraySize() == 1 && std::string(first.index(0).key()) == "ncgiList",
-                  "the first target service area has exactly one property, ncgiList");
+                  "4dd0c90e6e89 cfced83f4417 the first target service area has exactly one property, ncgiList");
             CHECK(second.isObject() && second.arraySize() == 1 && std::string(second.index(0).key()) == "taiList",
-                  "the second target service area has exactly one property, taiList");
-            CHECK(first.index(0).arraySize() == 3, "the ncgiList holds the three cells of both tracking areas");
-            CHECK(second.index(0).arraySize() == 2, "the taiList holds both tracking areas");
+                  "4dd0c90e6e89 a04fac3038fd the second target service area has exactly one property, taiList");
+            CHECK(first.index(0).arraySize() == 3, "cfced83f4417 the ncgiList holds the three cells of both tracking areas");
+            CHECK(second.index(0).arraySize() == 2, "a04fac3038fd the taiList holds both tracking areas");
         }
     }
 
@@ -115,9 +122,9 @@ int main()
             const char *key = json.index(i).key();
             if (key && std::string(key) == "targetServiceAreas") targets = json.index(i);
         }
-        CHECK(!has_key(json, "mbsServiceAreas"), "mbsServiceAreas is absent for tracking areas only");
+        CHECK(!has_key(json, "mbsServiceAreas"), "435b668fb666 mbsServiceAreas is absent for tracking areas only");
         CHECK(targets.isArray() && targets.arraySize() == 1 && std::string(targets.index(0).index(0).key()) == "taiList",
-              "tracking areas only give one target service area, a taiList");
+              "a04fac3038fd 4dd0c90e6e89 tracking areas only give one target service area, a taiList");
     }
 
     /* Nothing to announce: no service area property at all, not an empty one. */

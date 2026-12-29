@@ -12,6 +12,10 @@
  * (the FSA identifier, the restricted membership flag, the application identifier) is not compared, see test_a67404ff1a6f_multiplex_members_differ.cc.
  */
 
+/* Case 5a15efefd53f (the multiplexedServFlag of an MBS Distribution Session, and what the members of a multiplex have in common):
+ * TS 29.580 V19.6.0 Table 6.2.6.2.3-1: "multiplexedServFlag | boolean | O | 0..1 | Represents an indication that this MBS Distribution Session belongs to a multiplex, i.e. forms part of a set of MBS Distribution Sessions under the same parent MBS User Data Ingest Session with identical or empty set(s) of target service areas and multiplexed onto the same MBS Session."
+ */
+
 #include "MultiplexSignature.hh"
 
 #include "openapi/model/MbsServiceArea.h"
@@ -56,11 +60,11 @@ int main()
 {
     {   /* the flag */
         auto m = member();
-        check(!multiplexed(m), "no flag: not a member of a multiplex");
+        check(!multiplexed(m), "5a15efefd53f no flag: not a member of a multiplex");
         m->setMultiplexedServFlag(false);
-        check(!multiplexed(m), "flag false: not a member");
+        check(!multiplexed(m), "5a15efefd53f flag false: not a member");
         m->setMultiplexedServFlag(true);
-        check(multiplexed(m), "flag true: a member");
+        check(multiplexed(m), "5a15efefd53f flag true: a member");
     }
     {   /* the same */
         auto a = member(), b = member();
@@ -70,7 +74,7 @@ int main()
         a->setMbsFSAId(std::string("00B001")); b->setMbsFSAId(std::string("00B001"));
         a->setLocationDependent(true); b->setLocationDependent(true);
         a->setRestrictedFlag(false); b->setRestrictedFlag(false);
-        check(multiplex_signature(a) == multiplex_signature(b), "the same areas, QoS, FSA, location and restriction say the same");
+        check(multiplex_signature(a) == multiplex_signature(b), "5a15efefd53f the same areas, QoS, FSA, location and restriction say the same");
         a->setMultiplexedServFlag(true);
         check(multiplex_signature(a) == multiplex_signature(b), "the flag itself is not part of what is compared");
     }
@@ -83,7 +87,7 @@ int main()
             return m;
         };
         auto a = base();
-        { auto b = base(); b->setTgtServAreas(area("000002")); check(multiplex_signature(a) != multiplex_signature(b), "another target service area differs"); }
+        { auto b = base(); b->setTgtServAreas(area("000002")); check(multiplex_signature(a) != multiplex_signature(b), "5a15efefd53f another target service area differs"); }
         namespace sic = com::fiveg_mag::ref_tools::mbsf::serviceinfocombination;
         sic::mode() = sic::Mode::IDENTICAL;
         { auto b = base(); b->setMbsServInfo(qos("20 Mbps")); check(multiplex_signature(a) != multiplex_signature(b), "identical mode: another QoS differs"); }

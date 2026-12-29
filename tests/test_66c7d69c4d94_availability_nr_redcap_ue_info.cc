@@ -83,16 +83,16 @@ int main()
     std::shared_ptr<MBSF_NAMESPACE::ServiceArea> area(new MBSF_NAMESPACE::ServiceArea(area_json, false));
     MBSF_NAMESPACE::AvailabilityInfo info(area);
 
-    CHECK(!has_key(info.json(false), "nrRedCapUEInfo"), "precondition: an announcement made without the information says nothing about it");
+    CHECK(!has_key(info.json(false), "nrRedCapUEInfo"), "7609da656f8b precondition: an announcement made without the information says nothing about it");
 
     info.setNrRedCapUeInfo(info_of(NrRedCapUeInfo::VAL_NR_REDCAP_UE_ONLY));
-    CHECK(value_of(info.json(false), "nrRedCapUEInfo") == "NR_REDCAP_UE_ONLY", "NR_REDCAP_UE_ONLY is announced as nrRedCapUEInfo");
+    CHECK(value_of(info.json(false), "nrRedCapUEInfo") == "NR_REDCAP_UE_ONLY", "7609da656f8b 52c200f70a63 NR_REDCAP_UE_ONLY is announced as nrRedCapUEInfo");
 
     info.setNrRedCapUeInfo(info_of(NrRedCapUeInfo::VAL_BOTH_NR_REDCAP_UE_AND_NON_REDCAP_UE));
-    CHECK(value_of(info.json(false), "nrRedCapUEInfo") == "BOTH_NR_REDCAP_UE_AND_NON_REDCAP_UE", "BOTH_NR_REDCAP_UE_AND_NON_REDCAP_UE is announced");
+    CHECK(value_of(info.json(false), "nrRedCapUEInfo") == "BOTH_NR_REDCAP_UE_AND_NON_REDCAP_UE", "7609da656f8b BOTH_NR_REDCAP_UE_AND_NON_REDCAP_UE is announced");
 
     info.setNrRedCapUeInfo(info_of(NrRedCapUeInfo::VAL_NON_REDCAP_UE_ONLY));
-    CHECK(value_of(info.json(false), "nrRedCapUEInfo") == "NON_REDCAP_UE_ONLY", "NON_REDCAP_UE_ONLY is announced");
+    CHECK(value_of(info.json(false), "nrRedCapUEInfo") == "NON_REDCAP_UE_ONLY", "7609da656f8b NON_REDCAP_UE_ONLY is announced");
 
     info.setNrRedCapUeInfo(std::nullopt);
     CHECK(!has_key(info.json(false), "nrRedCapUEInfo"), "the information taken away is no longer announced, and is not announced as a value of its own");
