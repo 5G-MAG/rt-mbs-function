@@ -1104,3 +1104,24 @@ t_0df22b1b0340_afd0944d05a1_5735912b9389_2d7fd69ff245_distribu_exe = executable(
     dependencies : [libmbsf_dep],
     install : false)
 test('test_0df22b1b0340_afd0944d05a1_5735912b9389_2d7fd69ff245_distribution_session_description', t_0df22b1b0340_afd0944d05a1_5735912b9389_2d7fd69ff245_distribu_exe, suite: 'unit', args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# The Nmbsf_MBSUserService API of the daemon: the creation, retrieval, update, modification and deletion of an MBS User Service and its attributes, see the test's own file comment.
+t_us_api_daemon_exe = executable('test_4f9655e40686_6b55d7ec89f3_a018040c1b8e_user_service_api_at_daemon',
+    'test_4f9655e40686_6b55d7ec89f3_a018040c1b8e_user_service_api_at_daemon.cc',
+    dependencies : [dependency('libcurl')],
+    install : false)
+test('test_4f9655e40686_6b55d7ec89f3_a018040c1b8e_user_service_api_at_daemon', t_us_api_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
+# Cases 28e8cd34f488, 4ebde0b186bf, bf68dd5a4424, d11e932a08fe, e8d4866fc77b, f01c4fcf3dec: the redirection of the requests of the Nmbsf APIs by the daemon
+t_redirect_daemon_exe = executable('test_28e8cd34f488_4ebde0b186bf_bf68dd5a4424_d11e932a08fe_e8d4866fc77b_f01c4fcf3dec_redirect_at_daemon',
+    'test_28e8cd34f488_4ebde0b186bf_bf68dd5a4424_d11e932a08fe_e8d4866fc77b_f01c4fcf3dec_redirect_at_daemon.cc',
+    dependencies : [dependency('libcurl')],
+    install : false)
+test('test_28e8cd34f488_4ebde0b186bf_bf68dd5a4424_d11e932a08fe_e8d4866fc77b_f01c4fcf3dec_redirect_at_daemon', t_redirect_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 120, protocol: 'exitcode')
+
+# Cases a02074c4b88a, ef31b03dc0eb: the resource URI of the User Service Description retrieval API of the MBS AF of the daemon
+t_discovery_daemon_exe = executable('test_a02074c4b88a_ef31b03dc0eb_user_service_discovery_api_at_daemon',
+    'test_a02074c4b88a_ef31b03dc0eb_user_service_discovery_api_at_daemon.cc',
+    dependencies : [dependency('libcurl')],
+    install : false)
+test('test_a02074c4b88a_ef31b03dc0eb_user_service_discovery_api_at_daemon', t_discovery_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 120, protocol: 'exitcode')
