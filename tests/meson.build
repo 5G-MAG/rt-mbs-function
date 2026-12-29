@@ -1096,3 +1096,11 @@ t_25c2e45baab0_e435311b8034_475cf3debd5e_65ee1b88c9a6_availabi_exe = executable(
     dependencies : [libmbsf_dep],
     install : false)
 test('test_25c2e45baab0_e435311b8034_475cf3debd5e_65ee1b88c9a6_availability_fsa_id_and_nr_parameters', t_25c2e45baab0_e435311b8034_475cf3debd5e_65ee1b88c9a6_availabi_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# Cases 0df22b1b0340, afd0944d05a1, 5735912b9389, 2d7fd69ff245: the Distribution Session Description of a provisioned session
+t_0df22b1b0340_afd0944d05a1_5735912b9389_2d7fd69ff245_distribu_exe = executable('test_0df22b1b0340_afd0944d05a1_5735912b9389_2d7fd69ff245_distribution_session_description',
+    'test_0df22b1b0340_afd0944d05a1_5735912b9389_2d7fd69ff245_distribution_session_description.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_0df22b1b0340_afd0944d05a1_5735912b9389_2d7fd69ff245_distribution_session_description', t_0df22b1b0340_afd0944d05a1_5735912b9389_2d7fd69ff245_distribu_exe, suite: 'unit', args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
