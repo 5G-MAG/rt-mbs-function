@@ -901,6 +901,14 @@ t_binding_indication_no_redundancy_exe = executable('test_dd7eba51b822_binding_i
     install : false)
 test('test_dd7eba51b822_binding_indication_no_redundancy', t_binding_indication_no_redundancy_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# A comma or a semicolon in a quoted value of the Binding Indication is part of the value, see the test's own file comment.
+t_binding_indication_quoted_values_exe = executable('test_dd7eba51b822_binding_indication_quoted_values',
+    'test_dd7eba51b822_binding_indication_quoted_values.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_dd7eba51b822_binding_indication_quoted_values', t_binding_indication_quoted_values_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
 # The response of the MBSF carries exactly one Server header, see the test's own file comment.
 t_single_server_header_exe = executable('test_4769851e02b2_single_server_header',
     'test_4769851e02b2_single_server_header.cc',

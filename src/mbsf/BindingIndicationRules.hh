@@ -47,14 +47,24 @@ inline std::string trim(const std::string &text)
     return text.substr(first, last - first);
 }
 
+/** The parts of @p text that are separated by @p separator, each with the white space at its ends taken off. A separator inside a quoted string is no separator: the quoted
+ * strings of the headers (the recovery time, with the comma of its date, and the callback URI prefix) are as RFC 9110 clause 5.6.4 has them, a backslash in one escapes the next
+ * character, and one that is not closed goes to the end of the text.
+ *
+ * Basis: 3GPP TS 29.500 V19.7.1, clause 5.2.3.2.6 (the ABNF of the 3gpp-Sbi-Binding header, a comma-delimited list in which the recovery time is a quoted date-time). */
 inline std::vector<std::string> split(const std::string &text, char separator)
 {
     std::vector<std::string> parts;
     size_t from = 0;
-    while (true) {
-        const size_t at = text.find(separator, from);
-        parts.push_back(trim(text.substr(from, at == std::string::npos ? std::string::npos : at - from)));
-        if (at == std::string::npos) break;
+    bool quoted = false;
+    for (size_t at = 0; at <= text.size(); at++) {
+        if (at < text.size()) {
+            const char c = text[at];
+            if (quoted && c == '\\') { if (at + 1 < text.size()) at++; continue; }
+            if (c == '"') { quoted = !quoted; continue; }
+            if (quoted || c != separator) continue;
+        }
+        parts.push_back(trim(text.substr(from, at - from)));
         from = at + 1;
     }
     return parts;
