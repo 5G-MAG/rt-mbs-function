@@ -52,6 +52,7 @@
 #include "MBSMFMBSSession.hh"
 #include "BindingIndicationRules.hh"
 #include "MbStfIngestAddrRules.hh"
+#include "UpTrafficFlowInfoRules.hh"
 #include "NfServer.hh"
 #include "ObjManifest.hh"
 #include "Open5GSEvent.hh"
@@ -759,7 +760,7 @@ static std::shared_ptr< DistSession > build_nmb2_create_dist_session(const std::
     dist_session.reset(new DistSession());
     if (mbstf_obj_distribution_data) dist_session->setObjDistributionData(mbstf_obj_distribution_data);
     if (mbstf_pkt_distribution_data) dist_session->setPktDistributionData(mbstf_pkt_distribution_data);
-    dist_session->setUpTrafficFlowInfo(mbstf_up_traffic_flow_info);
+    uptrafficflowinfo::apply(*dist_session, mbstf_up_traffic_flow_info);
     dist_session->setMbUpfTunAddr(mbstf_mb_upf_tunnel_addr);
     dist_session->setDistSessionState(dist_session_state);
     dist_session->setMbr(mbr);

@@ -297,6 +297,15 @@ test_1207c35df965_af_ssm_only_in_create_exe = executable('test_1207c35df965_af_s
     install : false)
 test('test_1207c35df965_af_ssm_only_in_create', test_1207c35df965_af_ssm_only_in_create_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# uptrafficflowinfo::apply(), the Create request to the MBSTF has no upTrafficFlowInfo (not null) for a session that has none (defect D9 of the multi-repository
+# conformance tests), see the test's own file comment.
+test_d9_up_traffic_flow_info_absent_exe = executable('test_d9_up_traffic_flow_info_absent',
+    'test_d9_up_traffic_flow_info_absent.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_d9_up_traffic_flow_info_absent', test_d9_up_traffic_flow_info_absent_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
 # The suppFeat of an MBS User Service: the Nmbsf_MBSUserService API defines no optional feature, see the test's own file comment.
 test_78e0c449dadb_user_service_supp_feat_exe = executable('test_78e0c449dadb_user_service_supp_feat',
     'test_78e0c449dadb_user_service_supp_feat.cc',
