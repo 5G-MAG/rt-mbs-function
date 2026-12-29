@@ -77,7 +77,7 @@ inline bool isToken(const std::string &s)
  *
  * The 3gpp-Sbi-Binding header holds one binding indication or more, separated by commas, each "bl=<level>" followed by parameters. The indication that is for the resource is the
  * one without the "scope" parameter (the ones with it are for callbacks or for other services of the consumer). Its binding level and the parameters that the
- * 3gpp-Sbi-Routing-Binding header has (nfinst, nfset, nfservinst, nfserviceset, servname, backupamfinst) are copied in the order they come, the parameters that only the
+ * 3gpp-Sbi-Routing-Binding header has (nfinst, nfset, nfservinst, nfserviceset, servname, backupamfinst, backupnf) are copied in the order they come, the parameters that only the
  * 3gpp-Sbi-Binding header has (the recovery time, the notification receiver, the group, the redundancy) are left out. The indication is used when it has the parameters that its binding
  * level needs: nfinst for "nf-instance", nfset for "nf-set", nfservinst and, for the instance, nfserviceset or nfinst for "nfservice-instance", nfserviceset for "nfservice-set".
  *
@@ -85,7 +85,9 @@ inline bool isToken(const std::string &s)
  */
 inline std::optional<std::string> routingBindingFrom(const std::string &binding_header)
 {
-    static const std::vector<std::string> kept = {"nfinst", "nfset", "nfservinst", "nfserviceset", "servname", "backupamfinst"};
+    /* The parameters of the Routing Binding Indication include the backup NF of the Binding Indication (backupnf), as well as the backup AMF.
+       Basis: 3GPP TS 29.500 V19.7.1, clause 5.2.3.2.5 (the parametername of the 3gpp-Sbi-Routing-Binding header). */
+    static const std::vector<std::string> kept = {"nfinst", "nfset", "nfservinst", "nfserviceset", "servname", "backupamfinst", "backupnf"};
     for (const std::string &indication : detail::split(binding_header, ',')) {
         const std::vector<std::string> parts(detail::split(indication, ';'));
         if (parts.size() < 2 || parts[0].compare(0, 3, "bl=") != 0) continue;

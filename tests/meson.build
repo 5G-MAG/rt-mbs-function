@@ -885,6 +885,14 @@ t_binding_indication_exe = executable('test_dd7eba51b822_binding_indication_rout
 test('test_dd7eba51b822_binding_indication_routing', t_binding_indication_exe, suite: 'unit',
      args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
 
+# The backupnf parameter of the Binding Indication is kept and sent back, see the test's own file comment.
+t_binding_indication_backupnf_exe = executable('test_dd7eba51b822_binding_indication_backupnf',
+    'test_dd7eba51b822_binding_indication_backupnf.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_dd7eba51b822_binding_indication_backupnf', t_binding_indication_backupnf_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
 # The response of the MBSF carries exactly one Server header, see the test's own file comment.
 t_single_server_header_exe = executable('test_4769851e02b2_single_server_header',
     'test_4769851e02b2_single_server_header.cc',
