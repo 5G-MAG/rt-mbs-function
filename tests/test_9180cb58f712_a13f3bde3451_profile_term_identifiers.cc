@@ -38,8 +38,8 @@ static void check(bool ok, const char *what)
 int main()
 {
     /* the vocabulary of the present document */
-    check(cp::validTermIdentifier(cp::baseline()), "the baseline profile identifier of the present document is a term identifier");
-    check(cp::isUrn(cp::baseline()), "and a URN");
+    check(cp::validTermIdentifier(cp::baseline()), "7ad7949d325d the baseline profile identifier of the present document is a term identifier");
+    check(cp::isUrn(cp::baseline()), "7ad7949d325d and a URN");
 
     /* URNs, RFC 8141 */
     check(cp::isUrn("urn:3GPP:26517:17:baseline"), "urn with the namespace identifier 3GPP");

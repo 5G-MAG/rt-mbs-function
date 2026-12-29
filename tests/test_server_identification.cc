@@ -22,6 +22,10 @@
  * interface replaces it with that interface's own.
  */
 
+/* Case 32d08e3b3e6a (a comment element after the product identifier of the Server header):
+ * TS 26.517 V19.3.0 clause 8.2.3.3.1: "The Server response header field may also include comment elements (see clause 5.6.5 of RFC 9110 [19]) following the above specified product identifier, as well as additional vendor-specific product identifiers and comment elements compliant with the syntax and guidance provided in clause 10.2.4 of RFC 9110 [19]."
+ */
+
 #include <netinet/in.h>
 #include <unistd.h>
 
@@ -82,7 +86,7 @@ int main(int argc, char *argv[])
 
     check(serverident::headerValue("MBSAF", "h.example", "5G-MAG-HTTP-Server/1; microhttpd/2") ==
               "MBSAF-h.example/19 (5G-MAG-HTTP-Server/1; microhttpd/2)",
-          "the product identifier is followed by the comment element");
+          "32d08e3b3e6a the product identifier is followed by the comment element");
 
     /* The host name of this machine is what gethostname() gives, and the identifier carries it. */
     char name[HOST_NAME_MAX + 1] = {0};

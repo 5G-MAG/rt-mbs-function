@@ -70,8 +70,8 @@ int main()
 {
     /* The example of the clause: MBS Service ID 70A886, MCC 234, MNC 15 with its filler. */
     const std::optional<uint64_t> example = at::tmgiDecimal("70A886", "234", "15");
-    check(example && *example == 123869108302929ULL, "the TMGI of the example of the clause is the decimal number the clause gives");
-    check(example && *example == 0x70A88632F451ULL, "which is the octets 3 to 8 of the TMGI, 70A886 32F451");
+    check(example && *example == 123869108302929ULL, "87810dcfeb0e the TMGI of the example of the clause is the decimal number the clause gives");
+    check(example && *example == 0x70A88632F451ULL, "87810dcfeb0e which is the octets 3 to 8 of the TMGI, 70A886 32F451");
 
     /* Leading zeros and the case of the hexadecimal digits */
     const std::optional<uint64_t> lower = at::tmgiDecimal("00abcd", "001", "01");

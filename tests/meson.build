@@ -1048,3 +1048,43 @@ t_c3f431d6e7e4_82099a7f3f71_f2b98574d46b_f08c128cd938_70d8909b_exe = executable(
     dependencies : [libmbsf_dep],
     install : false)
 test('test_c3f431d6e7e4_82099a7f3f71_f2b98574d46b_f08c128cd938_70d8909b2c13_d6288db67b01_ing_session_active_period_types', t_c3f431d6e7e4_82099a7f3f71_f2b98574d46b_f08c128cd938_70d8909b_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The request that deletes an MBS Distribution Session in the MBSTF, see the test's own file comment.
+t_dbfdd10cd257_nmb2_distribution_session_delete_exe = executable('test_dbfdd10cd257_nmb2_distribution_session_delete',
+    'test_dbfdd10cd257_nmb2_distribution_session_delete.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_dbfdd10cd257_nmb2_distribution_session_delete', t_dbfdd10cd257_nmb2_distribution_session_delete_exe, suite: 'unit', args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# The application errors of the Nmbsf_MBSUserDataIngestSession service and their HTTP statuses, see the test's own file comment.
+t_4c874c60ec5a_5b4926fa7fc5_d73881e0210b_6e6a04bd230f_b4780e45_exe = executable('test_4c874c60ec5a_5b4926fa7fc5_d73881e0210b_6e6a04bd230f_b4780e45d5c1_application_error_statuses',
+    'test_4c874c60ec5a_5b4926fa7fc5_d73881e0210b_6e6a04bd230f_b4780e45d5c1_application_error_statuses.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_4c874c60ec5a_5b4926fa7fc5_d73881e0210b_6e6a04bd230f_b4780e45d5c1_application_error_statuses', t_4c874c60ec5a_5b4926fa7fc5_d73881e0210b_6e6a04bd230f_b4780e45_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# Each optional feature of the Nmbsf_MBSUserDataIngestSession API offered alone, see the test's own file comment.
+t_3fca37f21f91_9ab233b5b734_acb190a5664b_31450e0255e7_user_dat_exe = executable('test_3fca37f21f91_9ab233b5b734_acb190a5664b_31450e0255e7_user_data_ing_features_one_by_one',
+    'test_3fca37f21f91_9ab233b5b734_acb190a5664b_31450e0255e7_user_data_ing_features_one_by_one.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_3fca37f21f91_9ab233b5b734_acb190a5664b_31450e0255e7_user_data_ing_features_one_by_one', t_3fca37f21f91_9ab233b5b734_acb190a5664b_31450e0255e7_user_dat_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The bundle response of the User Service Description retrieval API, see the test's own file comment.
+t_3df443010c17_fce3faab51cd_4c2a9d03efed_bcb125e2fd38_6ff90c6a_exe = executable('test_3df443010c17_fce3faab51cd_4c2a9d03efed_bcb125e2fd38_6ff90c6a43f6_ca538629d09f_discovery_bundle_response',
+    'test_3df443010c17_fce3faab51cd_4c2a9d03efed_bcb125e2fd38_6ff90c6a43f6_ca538629d09f_discovery_bundle_response.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_3df443010c17_fce3faab51cd_4c2a9d03efed_bcb125e2fd38_6ff90c6a43f6_ca538629d09f_discovery_bundle_response', t_3df443010c17_fce3faab51cd_4c2a9d03efed_bcb125e2fd38_6ff90c6a_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+# The HTTP/1.1 endpoint of the MBS AF and TLS on it, see the test's own file comment.
+t_d3f1ac774409_552519a59e33_387a0b354178_mbs_af_http11_and_tls_exe = executable('test_d3f1ac774409_552519a59e33_387a0b354178_mbs_af_http11_and_tls',
+    'test_d3f1ac774409_552519a59e33_387a0b354178_mbs_af_http11_and_tls.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_d3f1ac774409_552519a59e33_387a0b354178_mbs_af_http11_and_tls', t_d3f1ac774409_552519a59e33_387a0b354178_mbs_af_http11_and_tls_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
