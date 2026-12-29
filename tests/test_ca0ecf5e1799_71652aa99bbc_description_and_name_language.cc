@@ -16,7 +16,8 @@
  * under the License.
  */
 
-/* Case ca0ecf5e1799 (the language of a service name) and case 71652aa99bbc (the language of a service description), the same rule in two rows.
+/* Case ca0ecf5e1799 (the language of a service name) and case 71652aa99bbc (the language of a service description), the same rule in two rows, and case
+ * 06d2e4386ce2, the language that the MBS Application Provider gives for the name and the description, which is the one that they are announced in.
  *
  * TS 26.517 V19.3.0 clause 5.2.3: “Language of the service name encoded using an ISO "alpha-3" language code according to ISO 639-2 [28].”
  * TS 26.517 V19.3.0 clause 5.2.3: “Language of the service description encoded using an ISO "alpha-3" language code according to ISO 639-2 [28].”
@@ -95,7 +96,7 @@ int main()
         const auto announced = announced_names(desc);
         const auto described = announced_descriptions(desc);
         check(announced == std::vector<std::string>({"eng:Service", "deu:Dienst"}),
-              "ca0ecf5e1799 only the names with a code of three letters are announced, in lower case");
+              "ca0ecf5e1799 06d2e4386ce2 only the names with a code of three letters are announced, in lower case");
         check(described == std::vector<std::string>({"eng:A service", "deu:Ein Dienst"}),
               "71652aa99bbc only the descriptions with a code of three letters are announced, in lower case");
     }

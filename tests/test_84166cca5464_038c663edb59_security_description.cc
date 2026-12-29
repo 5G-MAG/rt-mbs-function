@@ -16,7 +16,7 @@
  * under the License.
  */
 
-/* Cases 84166cca5464 and 038c663edb59, the SecurityDescription of the DistributionSessionDescription of an MBS Distribution Session that the MBSSF protects.
+/* Cases 84166cca5464, 038c663edb59 and ffe460da746d, the SecurityDescription of the DistributionSessionDescription of an MBS Distribution Session that the MBSSF protects.
  *
  * TS 26.517 V19.3.0 clause 5.2.10: “In order to support the transport security for MBS, the DistributionSessionDescription object may contain an object of type SecurityDescription indicating the User Plane security parameters for the MBS Distribution Session as defined in table 4.5.8-1 of TS 26.502 [6].”
  *
@@ -31,6 +31,11 @@
  * TS 26.517 V19.3.0 table 5.2.10-1: “The minimum time that an MBSF Client shall wait after initiating reception of the parent MBS User Distribution Session before sending its first MSK request.”
  *
  * TS 26.517 V19.3.0 table 5.2.10-1: “The maximum time window length over which an MBSF Client shall calculate the value of RandomTime to be used as a delay to its first MSK request in addition to offsetTime.”
+ *
+ * TS 33.501 V19.7.0 clause W.4.2: “It may include indications for which security procedures are supported by the network: control-plane procedure or user-plane procedure.”
+ *
+ * The announcement indicates the user-plane procedure with the key management servers of MBS-10 (mBSSFAddresses) and the MSK that is asked of them; that it
+ * does not announce the control-plane procedure as well is the choice of this implementation, as the clause only says “may”.
  *
  * TS 33.246 V19.0.0 clause 6.3.2.1: “Key Domain ID = MCC || MNC and is 3 bytes long.”
  *
@@ -118,7 +123,7 @@ int main(int, char *[])
         CJson json(description->toJSON(false));
         CJson addresses(json.getObjectItemCaseSensitive("mBSSFAddresses"));
         CHECK(addresses.isArray() && addresses.arraySize() == 1 && std::string(addresses.index(0)) == "https://mbssf.example.org:8443",
-              "mBSSFAddresses lists the key management server");
+              "ffe460da746d mBSSFAddresses lists the key management server, which indicates the user-plane procedure");
         CJson info(json.getObjectItemCaseSensitive("mBSServiceKeyInfo"));
         CHECK(info.isObject(), "mBSServiceKeyInfo is present");
         CHECK(string_of(info, "mBSId") == "AQIAAA==", "the MSK is identified by its Key Group and the Key Number zero");

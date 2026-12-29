@@ -16,9 +16,11 @@
  * under the License.
  */
 
-/* Cases 84166cca5464, 038c663edb59, 58b08a7d4262, 8f401d02072e and 6ab7ab06af8e: the MBSF has the MBSSF protect a Distribution Session, advertises it with the SecurityDescription
+/* Cases 84166cca5464, 038c663edb59, 58b08a7d4262, 8f401d02072e, 6ab7ab06af8e and f8fd62ef4131: the MBSF has the MBSSF protect a Distribution Session, advertises it with the SecurityDescription
  * that the MBSSF's key management gives, the key management server of MBS-10 names itself MBSSF, and it gets the keys of the UEs from the BSF (GBA) and the AAnF (AKMA)
  * that the configuration names.
+ *
+ * TS 23.247 V19.3.0 clause 6.13: “Security function may be used to protect MBS related signalling/data.”
  *
  * TS 26.502 V19.6.0 clause 4.5.2: “The MBSF is responsible for obtaining the Service protection description (if any) from the MBSSF in order to advertise this to the MBS Client in the MBS User Service Description.”
  *
@@ -226,7 +228,7 @@ int main(int, char *[])
         auto ids = ids_of({"urn:s:1", "urn:s:2"});
         ids.push_back(std::nullopt);
         const auto description = service.securityDescription("ing-1", ids, true);
-        CHECK(description != nullptr, "a Distribution Session is protected and given its SecurityDescription");
+        CHECK(description != nullptr, "f8fd62ef4131 a Distribution Session is protected and given its SecurityDescription");
         if (description) {
             CJson json(description->toJSON(false));
             CHECK(json.getObjectItemCaseSensitive("mBSSFAddresses").arraySize() == 1, "which names the key management server");
@@ -367,7 +369,7 @@ int main(int, char *[])
         service.start();
         CHECK(service.running(), "the module starts with the BSF configured");
         if (service.running()) {
-            CHECK(service.securityDescription("ing-4", ids_of({"urn:s:4"}), true) != nullptr, "a Distribution Session is protected");
+            CHECK(service.securityDescription("ing-4", ids_of({"urn:s:4"}), true) != nullptr, "f8fd62ef4131 a Distribution Session is protected");
             const std::string url = "http://127.0.0.1:" + std::to_string(service.runtime()->httpPort()) + "/keymanagement?requesttype=register";
             const std::string xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><mbmsSecurityRegister xmlns=\"urn:3GPP:metadata:2005:MBMS:securityRegistration\"><serviceID>urn:s:4</serviceID></mbmsSecurityRegister>";
             auto registerAs = [&](const std::string &user, const std::string &password, std::string &body) {

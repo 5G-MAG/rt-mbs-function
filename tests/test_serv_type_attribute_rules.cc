@@ -28,6 +28,11 @@
  * multicast-only.
  */
 
+/* Case 5f7011ff8e7d, a Distribution Session may use either a multicast MBS Session or a broadcast MBS Session: the MBSF accepts a Distribution Session of the
+ * parent MBS User Service of either service type, as long as it has none of the attributes that the other type has.
+ * TS 26.502 V19.6.0 clause 4.2.3: “The distribution methods may use either a multicast MBS Session or a broadcast MBS Session.”
+ */
+
 /* Cases 175869594cb8 and 52c200f70a63 (nrRedCapUeInfo) and 26a7ef8186f9 (mbsFSAId), which the parent MBS User Service of broadcast service type only has:
  * TS 29.580 V19.6.0 Table 6.2.6.2.3-1: "nrRedCapUeInfo | NrRedCapUeInfo | O | 0..1 | Contains the NR RedCap UE Information. This attribute may be present only if the parent MBS User Service is of broadcast service type. | 5MBS2"
  * TS 29.580 V19.6.0 Table 6.2.6.2.3-1: "mbsFSAId | MbsFsaId | O | 0..1 | Represents MBS Frequency Selection Assistance information corresponding to this MBS Distribution Session. It is used to guide frequency selection at the UE for a broadcast MBS Session. This attribute may be present only if the parent MBS User Service is of broadcast service type. |"
@@ -68,8 +73,8 @@ int main(void)
     const ServTypeAttributes none;
 
     /* Nothing provisioned, nothing to report, whatever the service type is. */
-    check(count("BROADCAST", none) == 0, "a session with none of these attributes is accepted as BROADCAST");
-    check(count("MULTICAST", none) == 0, "a session with none of these attributes is accepted as MULTICAST");
+    check(count("BROADCAST", none) == 0, "5f7011ff8e7d a session with none of these attributes is accepted as BROADCAST");
+    check(count("MULTICAST", none) == 0, "5f7011ff8e7d a session with none of these attributes is accepted as MULTICAST");
     check(count("", none) == 0, "a session with none of these attributes is accepted with no service type");
 
     /* The identifier rule, which is what TS 23.247 clause 6.5.1 decides. */

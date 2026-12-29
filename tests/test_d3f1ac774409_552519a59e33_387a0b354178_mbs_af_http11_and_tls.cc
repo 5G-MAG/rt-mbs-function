@@ -147,7 +147,7 @@ int main()
         if (server) {
             const Answer answer = get("https://127.0.0.1:" + std::to_string(port) + "/");
             check(answer.ok && answer.status == 204, "387a0b354178 an API client reaches the MBS AF over TLS");
-            check(answer.ok && answer.http_version == CURL_HTTP_VERSION_1_1, "d3f1ac774409 552519a59e33 the endpoint over TLS is an HTTP/1.1 endpoint");
+            check(answer.ok && answer.http_version == CURL_HTTP_VERSION_1_1, "d3f1ac774409 552519a59e33 ef2d923529e0 the endpoint over TLS is an HTTP/1.1 endpoint");
             const Answer cleartext = get("http://127.0.0.1:" + std::to_string(port) + "/");
             check(!cleartext.ok || cleartext.status != 204, "387a0b354178 the address that has TLS configured is not served in cleartext");
         }
@@ -164,7 +164,7 @@ int main()
         check(server != nullptr && !server->tlsEnabled(), "the MBS AF server given no certificate is the plain HTTP server");
         if (server) {
             const Answer answer = get("http://127.0.0.1:" + std::to_string(port) + "/");
-            check(answer.ok && answer.status == 204 && answer.http_version == CURL_HTTP_VERSION_1_1, "d3f1ac774409 552519a59e33 the endpoint without TLS is an HTTP/1.1 endpoint");
+            check(answer.ok && answer.status == 204 && answer.http_version == CURL_HTTP_VERSION_1_1, "d3f1ac774409 552519a59e33 ef2d923529e0 the endpoint without TLS is an HTTP/1.1 endpoint");
         }
     }
 

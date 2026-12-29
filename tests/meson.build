@@ -1125,3 +1125,11 @@ t_discovery_daemon_exe = executable('test_a02074c4b88a_ef31b03dc0eb_user_service
     dependencies : [dependency('libcurl')],
     install : false)
 test('test_a02074c4b88a_ef31b03dc0eb_user_service_discovery_api_at_daemon', t_discovery_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 120, protocol: 'exitcode')
+
+# Cases 4bd79373a00c, f3c1b94c9fa6: the any UE indication and the NR RedCap UE information of the MBS Session at the MB-SMF
+t_4bd79373a00c_f3c1b94c9fa6_mb_smf_session_any_ue_and_redcap_exe = executable('test_4bd79373a00c_f3c1b94c9fa6_mb_smf_session_any_ue_and_redcap',
+    'test_4bd79373a00c_f3c1b94c9fa6_mb_smf_session_any_ue_and_redcap.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_4bd79373a00c_f3c1b94c9fa6_mb_smf_session_any_ue_and_redcap', t_4bd79373a00c_f3c1b94c9fa6_mb_smf_session_any_ue_and_redcap_exe, suite: 'unit', args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')

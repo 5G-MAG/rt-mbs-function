@@ -27,6 +27,11 @@
  * TS 26.517 V19.3.0 Table 5.2.9-2: "freqBandIndicator | Uinteger | M | 1 | NR frequency band number, corresponding to the FreqBandIndicatorNR parameter in clause 6.3.2 of TS 38.331 [42]."
  * TS 26.517 V19.3.0 Table 5.2.9-2: "aRFCNValue | Uinteger | M | 1 | ARFCN applicable to a downlink NR global frequency raster, corresponding to the ARFCN-ValueNR parameter specified in clause 6.3.2 of TS 38.331 [42]."
  *
+ * Cases 60db04733902 (the Service Announcement of a broadcast MBS Session may include the MBS FSA ID and the frequency information) and c245ddaa4a7a (different service
+ * providers of localized services, each with its own target service area and FSA identifier):
+ * TS 23.247 V19.3.0 clause 6.11: "If the MBS Session is for broadcast, the Service Announcement may include the MBS FSA ID(s) and optional frequency information associated with the broadcast MBS session and may also include an indication that the MBS Session is intended for NR (e)RedCap UEs, UEs that are neither NR RedCap UEs nor NR eRedCap UEs, any kind of UEs as defined in TS 26.502 [18]."
+ * TS 22.261 V19.15.0 clause 6.41.2.10: "The operator of a hosting network shall support a mechanism allowing different service providers of localized services to disseminate their services and content over broadcast/multicast transport. This mechanism should also provide means to include diverse content in the same transmission, e.g., to include advertisements with other content, or to include multiple content in the same media delivered to the user."
+ *
  * The OpenAPI of TS 26.517 (NrParameterSet) lists both properties as required, so every set that is announced has both.  */
 
 #include "ogs-app.h"
@@ -99,7 +104,7 @@ int main()
         info.addNrParameters(28, 156810);
         const CJson json(info.json(false));
         const CJson parameters(member(json, "nrParameters"));
-        CHECK(parameters.isArray() && parameters.arraySize() == 2, "e435311b8034 one set of radio parameters for each frequency that is configured");
+        CHECK(parameters.isArray() && parameters.arraySize() == 2, "e435311b8034 60db04733902 one set of radio parameters for each frequency that is configured");
         if (parameters.isArray() && parameters.arraySize() == 2) {
             for (std::size_t i = 0; i < 2; i++) {
                 const CJson set(parameters.index(i));
@@ -113,7 +118,16 @@ int main()
                   "475cf3debd5e 65ee1b88c9a6 the second frequency has its own band number and ARFCN");
         }
         const CJson fsa(member(json, "mbsFSAId"));
-        CHECK(fsa.isString() && std::string(fsa.stringValue()) == "00B001", "25c2e45baab0 the identifier is announced with the radio parameters that it is the lookup key of");
+        CHECK(fsa.isString() && std::string(fsa.stringValue()) == "00B001", "25c2e45baab0 60db04733902 the identifier is announced with the radio parameters that it is the lookup key of");
+    }
+
+    /* Two providers of localized services: each Distribution Session is announced with the identifier of its own area, apart from the other. */
+    {
+        MBSF_NAMESPACE::AvailabilityInfo first(no_area, std::optional<std::string>("00B001"));
+        MBSF_NAMESPACE::AvailabilityInfo second(no_area, std::optional<std::string>("00B002"));
+        const CJson one(first.json(false)), two(second.json(false));
+        CHECK(std::string(member(one, "mbsFSAId").stringValue()) == "00B001" && std::string(member(two, "mbsFSAId").stringValue()) == "00B002",
+              "c245ddaa4a7a the announcements of two providers of localized services have each the FSA identifier of its own area");
     }
 
     std::fprintf(stderr, "%zu checks, %zu failed\n", total, failed);

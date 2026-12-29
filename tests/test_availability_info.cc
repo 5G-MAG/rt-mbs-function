@@ -24,6 +24,9 @@
  * TS 26.517 V19.3.0 Table 5.2.9-1a: "taiList | array(Tai) | C | 1,,N | List of Tracking Area Identifiers."
  * TS 26.517 V19.3.0 clause 5.2.9: "Exactly one of the following properties shall be present: ncgiList, taiList, geographicAreaList."
  *
+ * Case f6595ccbf40b (for a local MBS service the Service Announcement may include the MBS service area, here as the target service areas):
+ * TS 23.247 V19.3.0 clause 6.11: "For local MBS service, the Service Announcement may include the MBS service area. The MBS service area used by AF can be Cell ID list, TAI list, geographical area information or civic address information. Amongst them, Cell ID list and TAI list shall only be used by AFs who reside in trust domain, and when the AFs are aware of such information."
+ *
  * Cases 435b668fb666 (mbsServiceAreas absent), 4dd0c90e6e89 (exactly one property in a target service area), cfced83f4417 (ncgiList), a04fac3038fd (taiList),
  * ffbda15aea22 and e5feafb2230c (targetServiceAreas, the target service areas of the announcement): the checks that name them below. */
 
@@ -94,7 +97,7 @@ int main()
                                   ncgi_tai("000002", cell("000000003")) + R"(],"taiList":[)" + tai("000003") + "," + tai("000004") + "]}", built);
         CHECK(built && json.isObject(), "the announcement of an area with cells and tracking areas is built");
         CHECK(!has_key(json, "mbsServiceAreas"), "435b668fb666 mbsServiceAreas is absent");
-        CHECK(has_key(json, "targetServiceAreas"), "ffbda15aea22 e5feafb2230c targetServiceAreas is present");
+        CHECK(has_key(json, "targetServiceAreas"), "ffbda15aea22 e5feafb2230c f6595ccbf40b targetServiceAreas is present");
 
         CJson targets = json.index(0);
         for (std::size_t i = 0; i < json.arraySize(); i++) {

@@ -84,7 +84,7 @@ int main(int argc, char *argv[])
     ogs_sbi_request_t *request = mbsf::Nmb2Build::buildNmb2DistSessionDelete(nullptr, &ids);
     CHECK(request != nullptr, "dbfdd10cd257 the request to delete a Distribution Session is built");
     if (request) {
-        CHECK(request->h.method && std::strcmp(request->h.method, "DELETE") == 0, "dbfdd10cd257 the MBSF deletes the Distribution Session in the MBSTF with the HTTP DELETE method");
+        CHECK(request->h.method && std::strcmp(request->h.method, "DELETE") == 0, "dbfdd10cd257 215955b39629 the MBSF deletes the Distribution Session in the MBSTF with the HTTP DELETE method");
         CHECK(path_of(request) == "/nmbstf-distsession/v1/dist-sessions/" + id,
               "dbfdd10cd257 the DELETE targets the Individual MBS Distribution Session resource of the identifier of the Distribution Session");
         CHECK(request->http.content == nullptr && request->http.content_length == 0, "dbfdd10cd257 the DELETE request has no body");

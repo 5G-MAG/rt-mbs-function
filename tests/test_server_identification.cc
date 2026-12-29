@@ -26,6 +26,10 @@
  * TS 26.517 V19.3.0 clause 8.2.3.3.1: "The Server response header field may also include comment elements (see clause 5.6.5 of RFC 9110 [19]) following the above specified product identifier, as well as additional vendor-specific product identifiers and comment elements compliant with the syntax and guidance provided in clause 10.2.4 of RFC 9110 [19]."
  */
 
+/* Cases bb8f5f924d02 (the product identifier token of the MBS AF is MBSAF) and 619e2336d9c1 (the MBS AF identifies itself with a Server response header):
+ * TS 26.517 V19.3.0 clause 8.2.3.3.4: "The MBS AF shall identify itself to the MBSF Client at reference point MBS-5 and to the MBSTF at reference point MBS-11 using a Server response header field that complies with the general provisions specified in clause 8.2.3.3.1. The product identifier token shall be set to the value MBSAF."
+ */
+
 #include <netinet/in.h>
 #include <unistd.h>
 
@@ -74,7 +78,7 @@ int main(int argc, char *argv[])
 {
     /* The example of clause 8.2.3.3.1, with the release as the version. */
     check(serverident::productIdentifier("MBSAF", "vm10240.mno.net") == "MBSAF-vm10240.mno.net/19",
-          "type, one hyphen, host name and release number");
+          "bb8f5f924d02 619e2336d9c1 type, one hyphen, host name and release number");
     check(serverident::productIdentifier("MBSAF", "my-host") == "MBSAF-my-host/19",
           "a hyphen inside the host name is kept; the first hyphen is the separator because the type has none");
 
@@ -107,7 +111,7 @@ int main(int argc, char *argv[])
     const std::string value = serverident::headerValue("MBSAF", "h.example", "c");
     server.serverName(value);
     HTTPResponse response = server.makeResponse();
-    check(response.getHeader("Server") == std::optional<std::string>(value), "a response made by the server carries the Server header");
+    check(response.getHeader("Server") == std::optional<std::string>(value), "619e2336d9c1 a response made by the server carries the Server header");
 
     /* The MBS-1 path of the same server names itself MBSF, the MBS-5 path keeps the server's MBSAF. */
     auto stub = std::make_shared<StubHandler>();
