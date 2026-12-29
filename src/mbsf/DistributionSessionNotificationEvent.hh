@@ -18,12 +18,15 @@
  * See the License for the specific language governing permissions and limitations
  * under the License.
  */
+#include <memory>
+
 #include "common.hh"
 #include "Open5GSEvent.hh"
 
 MBSF_NAMESPACE_START
 
 class DistributionSessionInfoSubscription;
+class UserDataIngStatSubsc;
 
 class DistributionSessionNotificationEvent : public Open5GSEvent {
 public:
@@ -40,7 +43,8 @@ public:
     DistributionSessionNotificationEvent &operator=(DistributionSessionNotificationEvent &&other) = delete;
     DistributionSessionNotificationEvent &operator=(const DistributionSessionNotificationEvent &other) = delete;
 
-    const DistributionSessionInfoSubscription &distributionSessionInfoSubscription() const;
+    /** The status subscription that the notification is for. It is held by the event, which may be handled after the subscription of the Distribution Session has gone. */
+    const std::weak_ptr<UserDataIngStatSubsc> &userDataIngStatSubsc() const;
     void releaseEventData();
 };
 

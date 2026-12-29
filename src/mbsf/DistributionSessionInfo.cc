@@ -110,7 +110,6 @@ DistributionSessionInfo::DistributionSessionInfo(CJson &json, bool as_request)
     ,m_eventSubscriptions()
     ,m_eventTimestamps()
     ,m_statusNotifyReqData(nullptr)
-    ,m_mbsDistributionSessionInfoSubscription(nullptr)
     ,m_availabilityInfo(nullptr)
     ,m_mutex()
     ,m_dataIngestSessionEstablished(false)
@@ -126,7 +125,6 @@ DistributionSessionInfo::DistributionSessionInfo(const std::shared_ptr<MBSDistri
     ,m_eventSubscriptions()
     ,m_eventTimestamps()
     ,m_statusNotifyReqData(nullptr)
-    ,m_mbsDistributionSessionInfoSubscription(nullptr)
     ,m_availabilityInfo(nullptr)
     ,m_mutex()
     ,m_dataIngestSessionEstablished(false)
@@ -149,7 +147,6 @@ DistributionSessionInfo::DistributionSessionInfo(
     ,m_eventSubscriptions()
     ,m_eventTimestamps()
     ,m_statusNotifyReqData(nullptr)
-    ,m_mbsDistributionSessionInfoSubscription(nullptr)
     ,m_availabilityInfo(nullptr)
     ,m_mutex()
     ,m_dataIngestSessionEstablished(false)
@@ -324,25 +321,44 @@ std::shared_ptr<reftools::mbsf::ExternalMbsServiceArea> DistributionSessionInfo:
 
 void DistributionSessionInfo::addEventSubscription(const std::weak_ptr<UserDataIngStatSubsc> &stat_subscription, std::shared_ptr< reftools::mbsf::Event > event)
 {
-    if (!m_mbsDistributionSessionInfoSubscription) {
-        m_mbsDistributionSessionInfoSubscription.reset(new DistributionSessionInfoSubscription(weak_from_this(), stat_subscription));
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+    const std::shared_ptr<UserDataIngStatSubsc> owner(stat_subscription.lock());
+    std::shared_ptr<DistributionSessionInfoSubscription> found;
+    for (const auto &subscription : m_mbsDistributionSessionInfoSubscriptions) {
+        if (subscription->userDataIngStatSubsc().lock() == owner) {
+            found = subscription;
+            break;
+        }
     }
-    m_mbsDistributionSessionInfoSubscription->setEvents(event);
-
+    if (!found) {
+        found.reset(new DistributionSessionInfoSubscription(weak_from_this(), stat_subscription));
+        m_mbsDistributionSessionInfoSubscriptions.push_back(found);
+    }
+    found->setEvents(event);
 }
 
-void DistributionSessionInfo::resetEventSubscription()
+void DistributionSessionInfo::resetEventSubscription(const std::weak_ptr<UserDataIngStatSubsc> &stat_subscription)
 {
-    if (!m_mbsDistributionSessionInfoSubscription) return;
-    m_mbsDistributionSessionInfoSubscription->resetEvents();
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+    const std::shared_ptr<UserDataIngStatSubsc> owner(stat_subscription.lock());
+    for (const auto &subscription : m_mbsDistributionSessionInfoSubscriptions) {
+        if (subscription->userDataIngStatSubsc().lock() == owner) subscription->resetEvents();
+    }
 }
 
-void DistributionSessionInfo::removeEventSubscription()
+void DistributionSessionInfo::removeEventSubscription(const std::weak_ptr<UserDataIngStatSubsc> &stat_subscription)
 {
-    if (!m_mbsDistributionSessionInfoSubscription) return;
-    resetEventSubscription();
-    m_mbsDistributionSessionInfoSubscription.reset();
-
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+    const std::shared_ptr<UserDataIngStatSubsc> owner(stat_subscription.lock());
+    for (auto it = m_mbsDistributionSessionInfoSubscriptions.begin(); it != m_mbsDistributionSessionInfoSubscriptions.end();) {
+        const std::shared_ptr<UserDataIngStatSubsc> subscribed((*it)->userDataIngStatSubsc().lock());
+        if (subscribed == owner || !subscribed) {
+            (*it)->resetEvents();
+            it = m_mbsDistributionSessionInfoSubscriptions.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 void DistributionSessionInfo::registerEvent(std::shared_ptr<DistSessionEventReport> dist_sess_event_report)
@@ -373,7 +389,13 @@ void DistributionSessionInfo::registerEvent(SubscribedEvents::EventTypeBitMask e
 
 void DistributionSessionInfo::sendSubscriptionNotifications()
 {
-    if (m_mbsDistributionSessionInfoSubscription) m_mbsDistributionSessionInfoSubscription->pushNotificationsEvent();
+    /* Every subscription that names this Distribution Session is sent its notification, and not only the first that was made. */
+    std::vector<std::shared_ptr<DistributionSessionInfoSubscription>> subscriptions;
+    {
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
+        subscriptions = m_mbsDistributionSessionInfoSubscriptions;
+    }
+    for (const auto &subscription : subscriptions) subscription->pushNotificationsEvent();
 }
 
 const DistSessionEventReportList::EventReportListType &DistributionSessionInfo::distributionSessionEventReports() const

@@ -28,7 +28,7 @@ MBSF_NAMESPACE_START
 
 namespace {
   struct EventData {
-    const DistributionSessionInfoSubscription &dist_session;
+    std::weak_ptr<UserDataIngStatSubsc> stat_subsc;
   };
 }
 
@@ -42,14 +42,14 @@ DistributionSessionNotificationEvent::DistributionSessionNotificationEvent(const
 {
     ogs_event_t *evt = ogsEvent();
     evt->id = LocalEvents::SEND_NOTIFICATION;
-    EventData *evt_data = new EventData{dist_session};
+    EventData *evt_data = new EventData{dist_session.userDataIngStatSubsc()};
     evt->sbi.data = reinterpret_cast<void*>(evt_data);
 }
 
-const DistributionSessionInfoSubscription &DistributionSessionNotificationEvent::distributionSessionInfoSubscription() const
+const std::weak_ptr<UserDataIngStatSubsc> &DistributionSessionNotificationEvent::userDataIngStatSubsc() const
 {
     EventData *evt_data = reinterpret_cast<EventData*>(sbiData());
-    return evt_data->dist_session;
+    return evt_data->stat_subsc;
 }
 
 void DistributionSessionNotificationEvent::releaseEventData()

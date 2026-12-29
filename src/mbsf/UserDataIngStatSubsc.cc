@@ -985,9 +985,8 @@ bool UserDataIngStatSubsc::processEvent(Open5GSEvent &event)
      case LocalEvents::SEND_NOTIFICATION:
         {
             DistributionSessionNotificationEvent dist_event(event);
-            const auto &subsc = dist_event.distributionSessionInfoSubscription();
-            ogs_debug("Sending notifications for subscription %p", &subsc);
-            const std::weak_ptr<UserDataIngStatSubsc> stat_subsc = subsc.userDataIngStatSubsc();
+            const std::weak_ptr<UserDataIngStatSubsc> stat_subsc = dist_event.userDataIngStatSubsc();
+            ogs_debug("Sending notifications for the status subscription of a Distribution Session event");
             if (auto sp = stat_subsc.lock()) {
                 // sp is std::shared_ptr<UserDataIngStatSubsc>
                 sp->sendNotifications(); // call the method on the shared_ptr
@@ -1246,7 +1245,7 @@ void UserDataIngStatSubsc::resetEventSubscriptions() {
         std::shared_ptr< UserDataIngSession::ContextData > context_data = user_data_ing_session->getDistributionSessionInfoData(dist_session_id);
         if (!context_data) continue;
         std::shared_ptr<DistributionSessionInfo> distribution_session_info = context_data->distributionSessionInfo;
-        distribution_session_info->resetEventSubscription();
+        distribution_session_info->resetEventSubscription(weak_from_this());
     }
 
 }
@@ -1265,7 +1264,7 @@ void UserDataIngStatSubsc::removeEventSubscriptions() {
         std::shared_ptr< UserDataIngSession::ContextData > context_data = user_data_ing_session->getDistributionSessionInfoData(dist_session_id);
         if (!context_data) continue;
         std::shared_ptr<DistributionSessionInfo> distribution_session_info = context_data->distributionSessionInfo;
-        distribution_session_info->removeEventSubscription();
+        distribution_session_info->removeEventSubscription(weak_from_this());
     }
 
 }

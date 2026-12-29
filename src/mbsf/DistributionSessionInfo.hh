@@ -25,6 +25,7 @@
 
 #include <chrono>
 #include <memory>
+#include <vector>
 
 #include "openapi/model/MBSDistributionSessionInfo.h"
 #include "openapi/model/DistributionMethod.h"
@@ -94,8 +95,8 @@ public:
 
     DistributionSessionInfo &processStatusNotifyReqData(std::shared_ptr<UserDataIngSession> ing_sess, fiveg_mag_reftools::CJson &json, bool as_request);
     void addEventSubscription(const std::weak_ptr<UserDataIngStatSubsc> &stat_subscription, std::shared_ptr< reftools::mbsf::Event > event);
-    void resetEventSubscription();
-    void removeEventSubscription();
+    void resetEventSubscription(const std::weak_ptr<UserDataIngStatSubsc> &stat_subscription);
+    void removeEventSubscription(const std::weak_ptr<UserDataIngStatSubsc> &stat_subscription);
     void processDataIngestFailure(std::shared_ptr<DistSessionEventReport> dist_sess_event_report);
     void processServiceManagementFailure(std::shared_ptr<DistSessionEventReport> dist_sess_event_report);
 
@@ -155,7 +156,9 @@ private:
     std::map<std::string, DistributionSessionInfoSubscription> m_eventSubscriptions;
     SubscribedEvents m_eventTimestamps;
     std::shared_ptr<reftools::mbsf::StatusNotifyReqData> m_statusNotifyReqData;
-    std::unique_ptr<DistributionSessionInfoSubscription> m_mbsDistributionSessionInfoSubscription;
+    /** The status subscriptions that name this Distribution Session, one for each, so that each of them is sent the notification of an event.
+     *  Basis: 3GPP TS 29.580 V19.6.0, clause 5.3.2.9.2: "In order to notify the NF service consumer on the occurrence of previously subscribed MBS User Data Ingest Session Status event(s), the MBSF shall send an HTTP POST request targeting the URI "{notifUri}", with the "notifUri" variable set to the notification URI received during the creation of the corresponding MBS User Data Ingest Session Status Subscription". */
+    std::vector<std::shared_ptr<DistributionSessionInfoSubscription>> m_mbsDistributionSessionInfoSubscriptions;
     std::shared_ptr<AvailabilityInfo> m_availabilityInfo;
     std::recursive_mutex m_mutex;
     bool m_dataIngestSessionEstablished;
