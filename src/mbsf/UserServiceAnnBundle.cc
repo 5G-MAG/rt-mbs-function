@@ -60,6 +60,7 @@
 #include "Open5GSEvent.hh"
 #include "QoSReq.hh"
 #include "InBandMetadataRules.hh"
+#include "SdpConnectionRules.hh"
 #include "ServiceNameDescRules.hh"
 #include "UserDataIngSession.hh"
 #include "UserService.hh"
@@ -432,7 +433,8 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
     auto build_media = [&](const std::string &media_type, const std::string &proto, const std::string &fmt,
                            const MediaAttributes &extra_attributes) {
         auto media = MediaDescription::makeMediaDescription(media_type, dist_session_ctx->ssm_port, proto, fmt);
-        if (!ssm_dest.empty()) {
+        /* A packet session has its "c=" line at session level (see sdpconnection::place below), so only an object one has it here. */
+        if (!ssm_dest.empty() && object_distribution) {
             auto conn_info = ConnectionInformation::makeConnectionInformation(ssm_dest, family);
             media->connectionInformationAdd(conn_info);
         }
@@ -573,6 +575,9 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
         for (const auto &m : medias) dist_session_ctx->sdp->mediaDescriptionAdd(m);
     }
 
+    /* The "c=" line is at session level for a packet session, and in the media descriptions for an object one.
+       Basis: 3GPP TS 26.346 V19.3.0, clause 8B.3.2.3. */
+    sdpconnection::place(*dist_session_ctx->sdp, object_distribution, ssm_dest, family);
 
     if (service_type_value) dist_session_ctx->sdp->sessionAttributeAdd("mbs-servicetype", *service_type_value);
 

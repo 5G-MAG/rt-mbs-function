@@ -150,6 +150,7 @@ libmbsf_dist_sources = files('''
     AccessToken.hh
     MbStfIngestAddrRules.hh
     UpTrafficFlowInfoRules.hh
+    SdpConnectionRules.hh
     MbstfStatusSubscriptionRules.hh
     BindingIndicationRules.hh
     AdmissionRules.hh

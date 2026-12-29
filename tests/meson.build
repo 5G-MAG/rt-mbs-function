@@ -86,6 +86,14 @@ test_sdp_announced_attributes_exe = executable('test_sdp_announced_attributes', 
     install : false)
 test('test_sdp_announced_attributes', test_sdp_announced_attributes_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# sdpconnection::place(), the connection data ("c=") of the Session Description of a Packet Distribution Session is at session level (defect D8 of the
+# multi-repository conformance tests), see the test's own file comment.
+test_d8_sdp_connection_data_at_session_level_exe = executable('test_d8_sdp_connection_data_at_session_level', 'test_d8_sdp_connection_data_at_session_level.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_d8_sdp_connection_data_at_session_level', test_d8_sdp_connection_data_at_session_level_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
 # evaluatePreconditions(), If-Match and If-None-Match handling, see the test's own file comment.
 test_conditional_request_exe = executable('test_conditional_request', 'test_conditional_request.cc',
     include_directories : [libmbsf_libinc, libinc],
