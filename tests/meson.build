@@ -1168,6 +1168,13 @@ t_us_operations_daemon_exe = executable('test_d1f49e371b77_eef55ff993d8_user_ser
     install : false)
 test('test_d1f49e371b77_eef55ff993d8_user_service_operations_at_daemon', t_us_operations_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
 
+# The HTTP conventions of the Nmbsf APIs (HTTP/2, JSON, the error responses) at the daemon, see the test's own file comment.
+t_nmbsf_http_daemon_exe = executable('test_12c9ef5dc4c2_232b7b7137eb_nmbsf_http_conventions_at_daemon',
+    'test_12c9ef5dc4c2_232b7b7137eb_nmbsf_http_conventions_at_daemon.cc',
+    dependencies : [dependency('libcurl')],
+    install : false)
+test('test_12c9ef5dc4c2_232b7b7137eb_nmbsf_http_conventions_at_daemon', t_nmbsf_http_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
 # Cases 28e8cd34f488, 4ebde0b186bf, bf68dd5a4424, d11e932a08fe, e8d4866fc77b, f01c4fcf3dec: the redirection of the requests of the Nmbsf APIs by the daemon
 t_redirect_daemon_exe = executable('test_28e8cd34f488_4ebde0b186bf_bf68dd5a4424_d11e932a08fe_e8d4866fc77b_f01c4fcf3dec_redirect_at_daemon',
     'test_28e8cd34f488_4ebde0b186bf_bf68dd5a4424_d11e932a08fe_e8d4866fc77b_f01c4fcf3dec_redirect_at_daemon.cc',
