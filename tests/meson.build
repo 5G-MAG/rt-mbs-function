@@ -1133,3 +1133,17 @@ t_4bd79373a00c_f3c1b94c9fa6_mb_smf_session_any_ue_and_redcap_exe = executable('t
     dependencies : [libmbsf_dep],
     install : false)
 test('test_4bd79373a00c_f3c1b94c9fa6_mb_smf_session_any_ue_and_redcap', t_4bd79373a00c_f3c1b94c9fa6_mb_smf_session_any_ue_and_redcap_exe, suite: 'unit', args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# Cases c4336c0414ba 490e9740fe43 ca511c88cbc7 c95a42bc5a4b 24b0793cfd09 and others: the Nmbsf_MBSUserDataIngestSession API of the daemon, with a stand-in for the NRF, the MB-SMF and the MBSTF
+t_ingest_daemon_exe = executable('test_c4336c0414ba_490e9740fe43_ca511c88cbc7_c95a42bc5a4b_24b0793cfd09_ingest_session_api_at_daemon',
+    'test_c4336c0414ba_490e9740fe43_ca511c88cbc7_c95a42bc5a4b_24b0793cfd09_ingest_session_api_at_daemon.cc',
+    dependencies : [dependency('libcurl'), dependency('libnghttp2')],
+    install : false)
+test('test_c4336c0414ba_490e9740fe43_ca511c88cbc7_c95a42bc5a4b_24b0793cfd09_ingest_session_api_at_daemon', t_ingest_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
+# Case d6412ee0dbc1: the access token that the MBSF obtains for the Nmbstf-distsession API when OAuth2 is used, with a stand-in for the NRF, the MB-SMF and the MBSTF
+t_oauth_daemon_exe = executable('test_d6412ee0dbc1_nmbstf_access_token_at_daemon',
+    'test_d6412ee0dbc1_nmbstf_access_token_at_daemon.cc',
+    dependencies : [dependency('libcurl'), dependency('libnghttp2')],
+    install : false)
+test('test_d6412ee0dbc1_nmbstf_access_token_at_daemon', t_oauth_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
