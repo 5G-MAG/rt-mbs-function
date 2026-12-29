@@ -92,8 +92,8 @@ int main(int argc, char *argv[])
                "bl=nf-instance; nfinst=54804518-4191-46b3-955c-ac631f953ed8; nfset=set1.smfset.5gc.mnc012.mcc345"),
           "a binding to an NF instance, with its NF set, is given as it is");
     CHECK(same(bi::routingBindingFrom("bl=nf-set; nfset=set1.mbstfset.5gc.mnc012.mcc345"), "bl=nf-set; nfset=set1.mbstfset.5gc.mnc012.mcc345"), "a binding to an NF set");
-    CHECK(same(bi::routingBindingFrom("bl=nf-set; nfset=set1; recoverytime=2026-12-28T10:00:00Z; group=g1; no-redundancy=true"), "bl=nf-set; nfset=set1"),
-          "what only the Binding Indication has (recovery time, group, redundancy) is not in the Routing Binding Indication");
+    CHECK(same(bi::routingBindingFrom("bl=nf-set; nfset=set1; recoverytime=2026-12-28T10:00:00Z; group=g1"), "bl=nf-set; nfset=set1"),
+          "what only the Binding Indication has (recovery time, group) is not in the Routing Binding Indication");
     CHECK(same(bi::routingBindingFrom("bl=nf-set; nfset=other; scope=callback, bl=nf-instance; nfinst=i1"), "bl=nf-instance; nfinst=i1"),
           "an indication for callbacks is not the one for the resource, the next one is");
     CHECK(same(bi::routingBindingFrom("bl=nfservice-instance; nfservinst=s1; nfserviceset=ss1"), "bl=nfservice-instance; nfservinst=s1; nfserviceset=ss1"), "a binding to an NF service instance with its service set");

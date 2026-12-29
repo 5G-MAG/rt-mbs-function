@@ -73,17 +73,28 @@ inline bool isToken(const std::string &s)
 
 }  // namespace detail
 
-/** The value of the 3gpp-Sbi-Routing-Binding header that a Binding Indication of a response gives, nothing when the response carries none that can be used.
+/** What the Binding Indication of a response that is for the resource gives: the value of the 3gpp-Sbi-Routing-Binding header, and whether the resource is exclusively bound to
+ * an NF service instance, in which case no Routing Binding Indication is sent for it. */
+struct Indication {
+    std::string routing;     ///< the value of the 3gpp-Sbi-Routing-Binding header, which is not sent when @c exclusive
+    bool exclusive = false;  ///< the parameter no-redundancy is true
+};
+
+/** The Binding Indication of a response that is for the resource, nothing when the response carries none that can be used.
  *
  * The 3gpp-Sbi-Binding header holds one binding indication or more, separated by commas, each "bl=<level>" followed by parameters. The indication that is for the resource is the
  * one without the "scope" parameter (the ones with it are for callbacks or for other services of the consumer). Its binding level and the parameters that the
  * 3gpp-Sbi-Routing-Binding header has (nfinst, nfset, nfservinst, nfserviceset, servname, backupamfinst, backupnf) are copied in the order they come, the parameters that only the
- * 3gpp-Sbi-Binding header has (the recovery time, the notification receiver, the group, the redundancy) are left out. The indication is used when it has the parameters that its binding
+ * 3gpp-Sbi-Binding header has (the recovery time, the notification receiver, the group) are left out. The indication is used when it has the parameters that its binding
  * level needs: nfinst for "nf-instance", nfset for "nf-set", nfservinst and, for the instance, nfserviceset or nfinst for "nfservice-instance", nfserviceset for "nfservice-set".
+ * An indication with no-redundancy=true says that the resource is exclusively bound to the NF service instance: it is used whatever else it has (the clause requires the level
+ * nfservice-instance, the nfservinst and the nfserviceset or the nfinst with it, and says nothing on one that does not; implementation choice), and no Routing Binding Indication
+ * is to be sent for the resource.
  *
- * Basis: 3GPP TS 29.500 V19.7.1, clause 6.12.2 (the NF Service Consumer stores the Binding Indication and includes it in a 3gpp-Sbi-Routing-Binding header) and clauses 5.2.3.2.5 and 5.2.3.2.6 (the headers).
+ * Basis: 3GPP TS 29.500 V19.7.1, clause 6.12.2 (the NF Service Consumer stores the Binding Indication and includes it in a 3gpp-Sbi-Routing-Binding header), clauses 5.2.3.2.5 and
+ * 5.2.3.2.6 (the headers) and clause 5.2.3.2.6 for the no-redundancy parameter (the HTTP client does not include any routing binding indication in the requests that target a resource with no-redundancy).
  */
-inline std::optional<std::string> routingBindingFrom(const std::string &binding_header)
+inline std::optional<Indication> indicationFrom(const std::string &binding_header)
 {
     /* The parameters of the Routing Binding Indication include the backup NF of the Binding Indication (backupnf), as well as the backup AMF.
        Basis: 3GPP TS 29.500 V19.7.1, clause 5.2.3.2.5 (the parametername of the 3gpp-Sbi-Routing-Binding header). */
@@ -95,12 +106,14 @@ inline std::optional<std::string> routingBindingFrom(const std::string &binding_
         if (level != "nf-instance" && level != "nf-set" && level != "nfservice-instance" && level != "nfservice-set") continue;
         std::map<std::string, std::string> values;
         std::string out("bl=" + level);
-        bool for_other_use = false, malformed = false;
+        bool for_other_use = false, malformed = false, exclusive = false;
         for (size_t idx = 1; idx < parts.size(); idx++) {
             const size_t eq = parts[idx].find('=');
             if (eq == std::string::npos) { malformed = true; break; }
             const std::string name(parts[idx].substr(0, eq)), value(parts[idx].substr(eq + 1));
             if (name == "scope") { for_other_use = true; break; }
+            /* The only value of no-redundancy is true. */
+            if (name == "no-redundancy") { if (value == "true") exclusive = true; continue; }
             if (std::find(kept.begin(), kept.end(), name) == kept.end()) continue;
             if (!detail::isToken(value)) { malformed = true; break; }
             values[name] = value;
@@ -112,9 +125,18 @@ inline std::optional<std::string> routingBindingFrom(const std::string &binding_
         else if (level == "nf-set") complete = values.count("nfset") != 0;
         else if (level == "nfservice-set") complete = values.count("nfserviceset") != 0;
         else complete = values.count("nfservinst") != 0 && (values.count("nfserviceset") != 0 || values.count("nfinst") != 0);
-        if (complete) return out;
+        if (complete || exclusive) return Indication{out, exclusive};
     }
     return std::nullopt;
+}
+
+/** The value of the 3gpp-Sbi-Routing-Binding header that a Binding Indication of a response gives, nothing when the response carries none that can be used or when it says that
+ * the resource is exclusively bound to an NF service instance (no Routing Binding Indication is sent for such a resource, see indicationFrom()). */
+inline std::optional<std::string> routingBindingFrom(const std::string &binding_header)
+{
+    const std::optional<Indication> indication(indicationFrom(binding_header));
+    if (!indication || indication->exclusive) return std::nullopt;
+    return indication->routing;
 }
 
 /** The key under which the Binding Indication of the resource is kept: the path of the resource below the API root and the version, e.g. "dist-sessions/<id>". */
@@ -143,14 +165,16 @@ inline std::string resourceKeyOfLocation(const std::string &location)
 class Store {
 public:
     /** Keeps the routing binding that @p binding_header (the value of the 3gpp-Sbi-Binding header of a response) gives for the resource @p key, in the place of the one held.
-     * A response with no usable Binding Indication leaves the one held as it is. Returns whether one was kept. */
+     * A response with no usable Binding Indication leaves the one held as it is. A Binding Indication that says no-redundancy ends the one held and holds none: the requests that
+     * target the resource carry no Routing Binding Indication. Returns whether the response had a usable Binding Indication. */
     bool remember(const std::string &key, const std::string &binding_header)
     {
         if (key.empty()) return false;
-        const std::optional<std::string> routing(routingBindingFrom(binding_header));
-        if (!routing) return false;
+        const std::optional<Indication> indication(indicationFrom(binding_header));
+        if (!indication) return false;
         std::lock_guard<std::mutex> lock(m_mutex);
-        m_bindings[key] = *routing;
+        if (indication->exclusive) m_bindings.erase(key);
+        else m_bindings[key] = indication->routing;
         return true;
     }
 

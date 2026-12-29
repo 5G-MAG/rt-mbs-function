@@ -893,6 +893,14 @@ t_binding_indication_backupnf_exe = executable('test_dd7eba51b822_binding_indica
     install : false)
 test('test_dd7eba51b822_binding_indication_backupnf', t_binding_indication_backupnf_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# The no-redundancy parameter of the Binding Indication ends the Routing Binding Indication of the resource, see the test's own file comment.
+t_binding_indication_no_redundancy_exe = executable('test_dd7eba51b822_binding_indication_no_redundancy',
+    'test_dd7eba51b822_binding_indication_no_redundancy.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_dd7eba51b822_binding_indication_no_redundancy', t_binding_indication_no_redundancy_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
 # The response of the MBSF carries exactly one Server header, see the test's own file comment.
 t_single_server_header_exe = executable('test_4769851e02b2_single_server_header',
     'test_4769851e02b2_single_server_header.cc',
