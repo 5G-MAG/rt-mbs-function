@@ -22,6 +22,10 @@
  *
  * TS 29.581 V19.3.0 clause 6.1.9: “If OAuth2 is used, an NF Service Consumer, prior to consuming services offered by the Nmbstf-distsession API, shall obtain a "token" from the authorization server, by invoking the Access Token Request service, as described in 3GPP TS 29.510 [10], clause 5.4.2.2.”
  * TS 29.581 V19.3.0 clause 6.1.9: “The Nmbstf-distsession API defines a single scope "nmbstf-distsession " for the entire service, and it does not define any additional scopes at resource or operation level.”
+ *
+ * Case da3ca4a6aee2: the MBSF, which is the AF towards the MB-SMF, is authorized by the 5GC for interacting with it, in the same way, for the Nmbsmf_MBSSession API.
+ * TS 23.247 V19.3.0 clause 6.1.1: “The AF should be authorized by the 5GC for delivering MBS data to the 5GC and/or interacting with the 5GC.”
+ * TS 29.532 V19.3.0 clause 6.2.9: “If OAuth2 is used, an NF Service Consumer, prior to consuming services offered by the Nmbsmf_MBSSession API, shall obtain a "token" from the authorization server, by invoking the Access Token Request service, as described in 3GPP TS 29.510 [10], clause 5.4.2.2.”
  */
 
 #include "MbsfPeers.hh"
@@ -60,6 +64,14 @@ int main(int argc, char **argv)
         check(!for_mbstf.empty(), "d6412ee0dbc1 the MBSF makes an Access Token Request for the scope of the Nmbstf-distsession API");
         check(matches(for_mbstf, "grant_type=client_credentials"), "d6412ee0dbc1 the Access Token Request is for the Client Credentials grant");
         check(matches(for_mbstf, "targetNfType=MBSTF") && matches(for_mbstf, "nfType=MBSF"), "d6412ee0dbc1 the Access Token Request names the MBSF as the consumer and the MBSTF as the producer");
+
+        std::string for_mbsmf;
+        for (const auto &token : tokens) if (token.body.find("nmbsmf-mbssession") != std::string::npos) for_mbsmf = token.body;
+        check(!for_mbsmf.empty() && matches(for_mbsmf, "grant_type=client_credentials") && matches(for_mbsmf, "targetNfType=MB_SMF") && matches(for_mbsmf, "nfType=MBSF"),
+              "da3ca4a6aee2 the MBSF makes an Access Token Request for the scope of the Nmbsmf-mbssession API, as the consumer of the MB-SMF, before it interacts with the 5GC");
+        const auto mbsmf = peers.requests("POST", "/nmbsmf-mbssession/v1/mbs-sessions");
+        check(!mbsmf.empty() && mbsmf[0].header("authorization") == "Bearer fake-token",
+              "da3ca4a6aee2 the request to the MB-SMF carries the token that the NRF granted (got " + (mbsmf.empty() ? std::string("no request") : mbsmf[0].header("authorization")) + ")");
 
         const auto mbstf = peers.requests("POST", "/nmbstf-distsession/v1/dist-sessions");
         check(!mbstf.empty(), "the MBSF asks the MBSTF to create the Distribution Session");
