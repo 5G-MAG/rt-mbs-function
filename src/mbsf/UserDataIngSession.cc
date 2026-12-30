@@ -6772,6 +6772,13 @@ static std::optional<std::string> negotiate_supp_feat(const std::optional<std::s
 }
 
 /* The servType of the parent MBS User Service of @p user_data_ing_session, empty when it has none. */
+/* Whether the MBSF has a radio frequency (mbsf.nrParameters) to announce a Broadcast Distribution Session with, for the MBS FSA identifier that it names.
+   Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.9. */
+static ingbody::NrFrequencyLookup nr_frequency_configured()
+{
+    return [](const std::optional<std::string> &mbs_fsa_id) { return !App::self().context()->nrFrequenciesFor(mbs_fsa_id).empty(); };
+}
+
 static std::string parent_serv_type(const std::shared_ptr<UserDataIngSession> &user_data_ing_session)
 {
     const std::shared_ptr<UserService> &parent_user_service = user_data_ing_session->mbsUserService();
@@ -6807,7 +6814,7 @@ static bool validate_state_setting_options(const std::shared_ptr<UserDataIngSess
     }
     /* The active periods, the attributes the parent MBS User Service's servType permits and the packets ingest method are named in
        IngSessionBodyRules.hh, with the citations; PUT and PATCH apply the same rules to their body. */
-    for (const auto &[param, reason] : ingbody::invalidParams(*mbs_user_data_ing_session, parent_serv_type(user_data_ing_session))) {
+    for (const auto &[param, reason] : ingbody::invalidParams(*mbs_user_data_ing_session, parent_serv_type(user_data_ing_session), nr_frequency_configured())) {
         invalid_params[param] = reason;
     }
     std::shared_ptr<Context> context = App::self().context();
@@ -6949,7 +6956,7 @@ static bool refuse_invalid_ing_session_body(const std::shared_ptr<UserDataIngSes
                                             Open5GSSBIMessage &message, const NfServer::AppMetadata &app_meta,
                                             const std::optional<NfServer::InterfaceMetadata> &api)
 {
-    const std::map<std::string, std::string> invalid_params(ingbody::invalidParams(body, parent_serv_type(user_data_ing_session)));
+    const std::map<std::string, std::string> invalid_params(ingbody::invalidParams(body, parent_serv_type(user_data_ing_session), nr_frequency_configured()));
     if (invalid_params.empty()) return false;
     ogs_assert(true == NfServer::sendError(stream, ProblemCause::OPTIONAL_IE_INCORRECT, 3, message,
                                             app_meta, api, std::nullopt, std::nullopt, std::nullopt, invalid_params));

@@ -20,6 +20,7 @@
 
 #include <cctype>
 #include <chrono>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -105,14 +106,40 @@ inline std::optional<std::string> pckIngMethodRefusal(const reftools::mbsf::MBSD
     return std::nullopt;
 }
 
+/** Whether the MBSF has a radio frequency to announce a Broadcast Distribution Session with, given the MBS FSA identifier that it names (or none): what Context::nrFrequenciesFor()
+ * finds. */
+using NrFrequencyLookup = std::function<bool(const std::optional<std::string> &mbs_fsa_id)>;
+
+/** Why a Broadcast Distribution Session @p info is refused for want of a radio frequency, or nothing when it is accepted.
+ *
+ * The announcement of a Broadcast Distribution Session carries nrParameters, the radio frequencies that the MBSF looks up by the MBS FSA identifier of the session. The MBSF has
+ * none to give for a session whose identifier (or none, for a session that names no identifier) the operator listed no frequency for, so it refuses the session where it is
+ * provisioned: the identifier is what picks the frequencies. A session of another service type has no nrParameters, and without @p lookup the rule is not applied.
+ *
+ * Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.9. */
+inline std::optional<std::string> nrFrequencyRefusal(const std::string &serv_type, const reftools::mbsf::MBSDistributionSessionInfo &info, const NrFrequencyLookup &lookup)
+{
+    if (!lookup || serv_type != "BROADCAST") return std::nullopt;
+    const auto &mbs_fsa_id = info.getMbsFSAId();
+    if (lookup(mbs_fsa_id)) return std::nullopt;
+    if (mbs_fsa_id.has_value()) {
+        return "no radio frequency is configured at the MBSF (mbsf.nrParameters) for this MBS FSA identifier, so the AvailabilityInformation of the announcement of the Broadcast "
+               "MBS Distribution Session could not carry nrParameters";
+    }
+    return "the MBSF has no default radio frequency configured (mbsf.nrParameters), so a Broadcast MBS Distribution Session needs an mbsFSAId that has one for the AvailabilityInformation "
+           "of its announcement to carry nrParameters";
+}
+
 /** The invalidParams of an MBS User Data Ingest Session body: the actPeriods as actPeriods, and each attribute of a Distribution Session that the
  * parent MBS User Service's @p serv_type does not permit, or that its operating mode does not permit, as mbsDisSessInfos.<key>.<attribute>, each with
- * its reason. Empty when the body is accepted.
+ * its reason; with @p nr_frequency_configured, a Broadcast Distribution Session that the MBSF has no radio frequency for as mbsDisSessInfos.<key>.mbsFSAId (see nrFrequencyRefusal()).
+ * Empty when the body is accepted.
  *
  * For a create the body is the request; for an update it is the PUT body or the stored session with the PATCH merged into it. A Distribution Session
  * entry that is null (a deletion request) has nothing to refuse.
  */
-inline std::map<std::string, std::string> invalidParams(const reftools::mbsf::MBSUserDataIngSession &ing_session, const std::string &serv_type)
+inline std::map<std::string, std::string> invalidParams(const reftools::mbsf::MBSUserDataIngSession &ing_session, const std::string &serv_type,
+                                                        const NrFrequencyLookup &nr_frequency_configured = nullptr)
 {
     std::map<std::string, std::string> params;
 
@@ -135,6 +162,9 @@ inline std::map<std::string, std::string> invalidParams(const reftools::mbsf::MB
 
         const std::optional<std::string> ing_method(pckIngMethodRefusal(info));
         if (ing_method.has_value()) params["mbsDisSessInfos." + key + ".pckDistrInfo.pckIngMethod"] = ing_method.value();
+
+        const std::optional<std::string> no_frequency(nrFrequencyRefusal(serv_type, info, nr_frequency_configured));
+        if (no_frequency.has_value()) params["mbsDisSessInfos." + key + ".mbsFSAId"] = no_frequency.value();
     }
     return params;
 }

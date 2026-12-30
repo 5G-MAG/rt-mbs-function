@@ -325,12 +325,13 @@ public:
      * Basis: 3GPP TS 29.500 V19.7.1, clause 6.10.9.1. */
     const std::vector<redirect::Entry> &redirects() const { return m_redirects; }
 
-    /* The NR frequencies a Broadcast MBS Distribution Session is transmitted on. TS 26.517 V18.6.0 table 5.2.9-1 gives
-     * nrParameters of AvailabilityInformation presence M, which CR0021r1 made conditional (5G-MAG/Standards#220).
-     * TS 26.517 V18.6.0 clause 5.2.9, NOTE 2: “The radio frequencies may be obtained by interrogating the OAM using the value of the mbsFSAId property as a lookup key.”
+    /* The NR frequencies a Broadcast MBS Distribution Session is transmitted on. TS 26.517 V19.3.0 table 5.2.9-1 gives
+     * nrParameters of AvailabilityInformation presence M, so the announcement of a Broadcast session always carries them.
+     * TS 26.517 V19.3.0 clause 5.2.9, NOTE 2: “The radio frequencies may be obtained by interrogating the OAM using the value of the mbsFSAId property as a lookup key.”
      * No OAM interface is defined for the MBSF, so the operator lists them in mbsf.nrParameters, which is this
      * implementation's own configuration and not a specified interface. An entry without an mbsFSAId is the default
-     * for a session that names none, or none that is listed. */
+     * for a session that names none, or none that is listed. A Broadcast session with no frequency is refused where it is
+     * provisioned (IngSessionBodyRules.hh). */
     struct NrFrequency {
         std::optional<std::string> mbsFSAId;
         int32_t freqBandIndicator;

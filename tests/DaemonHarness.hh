@@ -58,6 +58,10 @@ inline std::string g_dir;
 inline std::string g_nrfUri;
 /* The port of the MBS AF server of the daemon (the User Service Description retrieval API of MBS-5); a port that nothing listens on at the time when it is 0. */
 inline unsigned g_mbsafPort = 0;
+/* The mbsf.nrParameters of the daemon (lines under mbsf:, indented by two spaces): the radio frequency that a Broadcast Distribution Session is announced with. A Broadcast session
+ * that the MBSF has no frequency for is refused (case 7bfb92f39cec), so the default is one frequency, the default entry that names no FSA identifier; a test that needs
+ * another one sets this before it starts the daemon. */
+inline std::string g_nrParameters = "  nrParameters:\n    - freqBandIndicator: 78\n      aRFCNValue: 633334\n";
 
 inline void check(bool ok, const std::string &what)
 {
@@ -125,7 +129,7 @@ inline std::string configuration(unsigned port, const std::string &extra = std::
            "    client:\n      nrf:\n        - uri: " + (g_nrfUri.empty() ? "http://127.0.0.1:" + std::to_string(freePort()) : g_nrfUri) + "\n"
            "  mbsUserServices:\n    - addr: 127.0.0.1\n      port: " + std::to_string(port) + "\n"
            "  mbsUserDataIngestSession:\n    - addr: 127.0.0.1\n      port: " + std::to_string(port) + "\n"
-           "  userServiceAnnouncement:\n    docRoot: " + g_dir + "/docroot\n" + extra +
+           "  userServiceAnnouncement:\n    docRoot: " + g_dir + "/docroot\n" + g_nrParameters + extra +
            "mbsaf:\n  server:\n    - addr: 127.0.0.1\n      port: " + std::to_string(g_mbsafPort ? g_mbsafPort : freePort()) + "\n";
 }
 

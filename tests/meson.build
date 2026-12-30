@@ -1303,3 +1303,17 @@ t_0c05789bdac4_absolute_session_description_locator_daemon_exe = executable('tes
     dependencies : [dependency('libcurl'), dependency('libnghttp2')],
     install : false)
 test('test_0c05789bdac4_absolute_session_description_locator_at_daemon', t_0c05789bdac4_absolute_session_description_locator_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
+# Case 7bfb92f39cec: nrParameters of the announcement of a Broadcast Distribution Session, and the refusal of a Broadcast session that has no frequency to announce, see the test's own file comment
+t_7bfb92f39cec_nr_parameters_of_a_broadcast_session_exe = executable('test_7bfb92f39cec_nr_parameters_of_a_broadcast_session',
+    'test_7bfb92f39cec_nr_parameters_of_a_broadcast_session.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_7bfb92f39cec_nr_parameters_of_a_broadcast_session', t_7bfb92f39cec_nr_parameters_of_a_broadcast_session_exe, suite: 'unit', args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+t_7bfb92f39cec_nr_parameters_daemon_exe = executable('test_7bfb92f39cec_nr_parameters_at_daemon',
+    'test_7bfb92f39cec_nr_parameters_at_daemon.cc',
+    dependencies : [dependency('libcurl'), dependency('libnghttp2')],
+    install : false)
+test('test_7bfb92f39cec_nr_parameters_at_daemon', t_7bfb92f39cec_nr_parameters_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')

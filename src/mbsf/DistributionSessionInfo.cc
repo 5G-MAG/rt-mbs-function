@@ -610,25 +610,25 @@ std::shared_ptr<AvailabilityInfo> DistributionSessionInfo::populateAvailabilityI
        Basis: 3GPP TS 38.300 V19.5.0, clause 16.14.12. */
     const auto intended_service_areas = broadcast_service ? App::self().context()->intendedServiceAreasFor(mbs_fSa_id)
                                                           : std::vector<intendedservicearea::Area>();
-    if (!tgt_serv_areas.has_value() && !mbs_fSa_id.has_value() && !target_ue_classes && intended_service_areas.empty()) return nullptr;
+    /* The radio frequencies of a Broadcast session are announced as its nrParameters, which a Broadcast session has whatever else it gives, so they make the
+       AvailabilityInformation by themselves. Their values come from mbsf.nrParameters (see Context.hh), the OAM interface not being defined for the MBSF, and the
+       provisioning of a Broadcast session that has none is refused (IngSessionBodyRules.hh).
+       Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.9. */
+    const auto frequencies = broadcast_service ? App::self().context()->nrFrequenciesFor(mbs_fSa_id) : std::vector<Context::NrFrequency>();
+    if (broadcast_service && frequencies.empty()) {
+        ogs_warn("No NR frequency is configured (mbsf.nrParameters) for a Broadcast MBS Distribution Session with mbsFSAId \"%s\": "
+                 "its AvailabilityInformation is announced without nrParameters",
+                 mbs_fSa_id ? mbs_fSa_id->c_str() : "(none)");
+    }
+    if (!tgt_serv_areas.has_value() && !mbs_fSa_id.has_value() && !target_ue_classes && intended_service_areas.empty() && frequencies.empty()) return nullptr;
     std::shared_ptr<AvailabilityInfo> availability_info(new AvailabilityInfo(tgt_serv_areas, mbs_fSa_id));
     availability_info->addTargetServiceArea(intendedservicearea::targetServiceArea(intended_service_areas));
     if (broadcast_service) {
         /* The Target UE classes are what the Application Provider gave as nrRedCapUeInfo, for a broadcast session only.
            Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.9. */
         availability_info->setNrRedCapUeInfo(nr_red_cap_ue_info);
-        // TS 26.517 V18.6.0 table 5.2.9-1 gives nrParameters “(Broadcast MBS Distribution Session only.)”. Its values come
-        // from mbsf.nrParameters (see Context.hh). The table's presence column says M while CR0021r1 made the property
-        // conditional (5G-MAG/Standards#220), and the OpenAPI of clause A.2.1 has it optional, so a session with no
-        // configured entry is announced without it and the operator is told, rather than refused.
-        const auto frequencies = App::self().context()->nrFrequenciesFor(mbs_fSa_id);
         for (const auto &freq : frequencies) {
             availability_info->addNrParameters(freq.freqBandIndicator, freq.aRFCNValue);
-        }
-        if (frequencies.empty()) {
-            ogs_warn("No NR frequency is configured (mbsf.nrParameters) for a Broadcast MBS Distribution Session with mbsFSAId \"%s\": "
-                     "its AvailabilityInformation is announced without nrParameters",
-                     mbs_fSa_id ? mbs_fSa_id->c_str() : "(none)");
         }
     }
     return availability_info;
