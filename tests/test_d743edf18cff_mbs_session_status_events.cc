@@ -16,6 +16,13 @@
  * under the License.
  */
 
+/* Cases whose rows these tests prove as well:
+ * Case c40a1c73e8a0:
+ * TS 26.502 V19.6.0 clause 4.6.2: "- If the event originates in the MB-SMF at reference point Nmb1 or in the PCF at reference point Nmb12, it is propagated to the MBS Application Provider (AF/AS) at reference point Nmb10 (or via the NEF at reference point Nmb5). The MBSF conditions the event payload for external usage."
+ * Case cd3f2e11e776:
+ * TS 26.502 V19.6.0 clause 4.6.2: "During the lifecycle of a MBS User Service Session, a number of notification messages may be sent by different Network Functions. The MBSF may modify event information when passing on notifications from other Network Functions to the MBS Application Provider (AF/AS) at reference point Nmb10 or (via the NEF) at reference point Nmb5."
+ */
+
 /* Case d743edf18cff, the events of TS 29.580 table 6.2.6.3.4-1 that the MBSF never raised.
  *
  * TS 26.502 V19.6.0 Table 4.6.2-1: “The MBS Session is started.”
@@ -104,11 +111,11 @@ int main(int argc, char *argv[])
     /* The events of a delivery status. */
     {
         const auto started = mss::eventsForDeliveryStatus(true);
-        CHECK(has(started, SubscribedEvents::SESSION_STARTED), "d743edf18cff a delivery status of started raises SESSION_STARTED");
+        CHECK(has(started, SubscribedEvents::SESSION_STARTED), "c40a1c73e8a0 d743edf18cff a delivery status of started raises SESSION_STARTED");
         CHECK(has(started, SubscribedEvents::DELIVERY_STARTED), "d743edf18cff and DELIVERY_STARTED");
         CHECK(!has(started, SubscribedEvents::SESSION_RELEASED), "d743edf18cff and not SESSION_RELEASED");
         const auto terminated = mss::eventsForDeliveryStatus(false);
-        CHECK(terminated.size() == 1 && has(terminated, SubscribedEvents::SESSION_RELEASED), "d743edf18cff a delivery status of terminated raises SESSION_RELEASED only");
+        CHECK(terminated.size() == 1 && has(terminated, SubscribedEvents::SESSION_RELEASED), "c40a1c73e8a0 cd3f2e11e776 d743edf18cff a delivery status of terminated raises SESSION_RELEASED only");
         CHECK(!started.empty() && !started[0].second.empty(), "d743edf18cff each event carries additional information");
     }
     CHECK(mss::serviceManagementFailureInfo(std::nullopt) == "The MB-SMF refused the MBS Session", "d743edf18cff the failure of an MB-SMF that gave no cause says what happened");

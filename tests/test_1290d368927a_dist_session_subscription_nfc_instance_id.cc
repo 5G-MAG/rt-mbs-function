@@ -16,6 +16,11 @@
  * under the License.
  */
 
+/* Cases whose rows these tests prove as well:
+ * Case cedd15f84e3f:
+ * TS 26.502 V19.6.0 clause 7.3.2.5: "Description: Invoked by MBSF on the MBSTF when it needs to monitor at least one event relevant to the MBS Distribution session. The MBSF may subscribe to multiple events in a subscription."
+ */
+
 /* Case 1290d368927a, the nfcInstanceId of the DistSessionSubscription that the MBSF, as the NF service consumer, makes with the creation of a Distribution
  * Session at the MBSTF.
  *
@@ -64,7 +69,7 @@ int main(int, char *[])
         CHECK(string_of(json, "notifyUri") == "http://mbsf.example:7777/nmbsf-notify/v1/notify", "notifyUri is the one given");
         CHECK(string_of(json, "notifyCorrelationId") == "ing-1/key-1", "notifyCorrelationId is the one given");
         CJson events(json.getObjectItemCaseSensitive("eventList"));
-        CHECK(events.isArray() && events.arraySize() == 6, "the six events of a Distribution Session are subscribed");
+        CHECK(events.isArray() && events.arraySize() == 6, "cedd15f84e3f the six events of a Distribution Session are subscribed");
     }
 
     /* Available only when it is: with none the attribute is left out, it is not an empty string. */

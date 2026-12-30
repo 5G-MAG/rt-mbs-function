@@ -16,6 +16,13 @@
  * under the License.
  */
 
+/* Cases whose rows these tests prove as well:
+ * Case 16437b656bd8:
+ * TS 29.580 V19.6.0 Table 6.2.6.2.2-1: “redMbsServAreaInfo | map(ReducedMbsServArea) | O | 1..N | Contains the MBS Distribution Session(s) for which the provided MBS Service Area was only partially accepted by the MB-SMF and the corresponding retained (reduced) MBS Service Area. The key of the map shall be a string set to the same value received from the NF service consumer within "mbsDisSessInfos" attribute to enable the identification of the concerned MBS Distribution session. This attribute may be present only in a response to an MBS User Data Ingest Session update/modification request. | MBSErrorHandling”
+ * Case 8ad5268eaad1:
+ * TS 29.571 V19.8.0 Table 5.9.4.4-1: "intendedServAreaList | array(IntendedServiceArea) | O | 1..N | List of NR NTN Intended Service Areas (NOTE 2)"
+ */
+
 /* Covers ServiceArea::fromServiceArea() and the per-type conversions it uses, the direction that
  * reads an MBS Service Area back out of the mb-smf-service-consumer types, and
  * MBSMFMBSSession::getReducedServiceArea() which exposes the reduced area the MB-SMF reports
@@ -112,7 +119,7 @@ int main(int argc, char *argv[])
         MBSF_NAMESPACE::ServiceArea service_area(model);
         mb_smf_sc_mbs_service_area_t *lib = service_area.populateServiceArea();
 
-        CHECK(lib && ogs_list_count(&lib->intended_service_areas) == 2, "populateServiceArea() carries both Intended Service Areas");
+        CHECK(lib && ogs_list_count(&lib->intended_service_areas) == 2, "8ad5268eaad1 populateServiceArea() carries both Intended Service Areas");
         if (lib && ogs_list_count(&lib->intended_service_areas) == 2) {
             mb_smf_sc_intended_service_area_t *a = (mb_smf_sc_intended_service_area_t*)ogs_list_first(&lib->intended_service_areas);
             mb_smf_sc_intended_service_area_t *b = (mb_smf_sc_intended_service_area_t*)ogs_list_next(a);
@@ -123,7 +130,7 @@ int main(int argc, char *argv[])
 
             std::shared_ptr<MbsServiceArea> back = MBSF_NAMESPACE::ServiceArea::fromServiceArea(lib);
             const auto &list = back ? back->getIntendedServAreaList() : MbsServiceArea::IntendedServAreaListType();
-            CHECK(list.has_value() && list.value().size() == 2, "fromServiceArea() returns both Intended Service Areas");
+            CHECK(list.has_value() && list.value().size() == 2, "8ad5268eaad1 fromServiceArea() returns both Intended Service Areas");
             if (list.has_value() && list.value().size() == 2) {
                 CHECK(list.value().front().value() == first_text, "the first Intended Service Area is returned as the same base64 text");
             }
@@ -252,7 +259,7 @@ int main(int argc, char *argv[])
         raw->red_mbs_service_area = make_area();
 
         std::shared_ptr<MbsServiceArea> reduced = session->getReducedServiceArea();
-        CHECK(!!reduced, "a reduced service area on the session is reported by the wrapper");
+        CHECK(!!reduced, "16437b656bd8 a reduced service area on the session is reported by the wrapper");
         if (reduced) {
             CHECK(reduced->getTaiList().has_value() && reduced->getTaiList().value().size() == 1,
                   "the reported reduced service area carries the TAI the MB-SMF kept");

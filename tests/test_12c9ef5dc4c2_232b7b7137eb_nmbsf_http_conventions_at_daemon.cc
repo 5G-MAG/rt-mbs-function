@@ -16,6 +16,11 @@
  * under the License.
  */
 
+/* Cases whose rows these tests prove as well:
+ * Case 2c06d102f659:
+ * TS 26.517 V19.3.0 clause 8.2.1.2: "The HTTP protocol version used to invoke Nmbsf service operations on the MBSF at reference point Nmb10 is specified in clauses 6.1.2.1 and 6.2.2.1 of TS 29.580 [17]."
+ */
+
 /* Cases 12c9ef5dc4c2 232b7b7137eb (HTTP/2 and its transport), 62416f2e2590 b4d18d190b14 (JSON and its content type), 83fee1f2f1e0 ca27d6fd8003 (the error
  * responses of the Nmbsf_MBSUserService API) and 2f7e5d24c1bc be1b807b502c (the error responses of the Nmbsf_MBSUserDataIngestSession API).
  *
@@ -90,8 +95,8 @@ int main(int argc, char **argv)
         const std::string path = pathOf(created.header("location"));
 
         /* HTTP/2 over TCP: a connection that starts as HTTP/2 is served as HTTP/2, for both APIs. */
-        check(versionOf(port, US) == CURL_HTTP_VERSION_2_0, "12c9ef5dc4c2 232b7b7137eb the Nmbsf_MBSUserService API is served over HTTP/2 on a TCP connection that starts as HTTP/2 (version " + std::to_string(versionOf(port, US)) + ")");
-        check(versionOf(port, INGEST) == CURL_HTTP_VERSION_2_0, "12c9ef5dc4c2 232b7b7137eb the Nmbsf_MBSUserDataIngestSession API is served over HTTP/2 on a TCP connection that starts as HTTP/2 (version " + std::to_string(versionOf(port, INGEST)) + ")");
+        check(versionOf(port, US) == CURL_HTTP_VERSION_2_0, "2c06d102f659 12c9ef5dc4c2 232b7b7137eb the Nmbsf_MBSUserService API is served over HTTP/2 on a TCP connection that starts as HTTP/2 (version " + std::to_string(versionOf(port, US)) + ")");
+        check(versionOf(port, INGEST) == CURL_HTTP_VERSION_2_0, "2c06d102f659 12c9ef5dc4c2 232b7b7137eb the Nmbsf_MBSUserDataIngestSession API is served over HTTP/2 on a TCP connection that starts as HTTP/2 (version " + std::to_string(versionOf(port, INGEST)) + ")");
 
         /* JSON, signalled by application/json: the representations that the APIs answer are JSON objects or arrays. */
         const Reply got = request(port, "GET", path);

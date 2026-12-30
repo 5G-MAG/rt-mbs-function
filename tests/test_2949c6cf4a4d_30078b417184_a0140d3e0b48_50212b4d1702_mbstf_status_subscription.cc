@@ -16,6 +16,15 @@
  * under the License.
  */
 
+/* Cases whose rows these tests prove as well:
+ * Case a4a1a3b9dfb6:
+ * TS 26.502 V19.6.0 clause 7.3.2.5: "Description: Invoked by MBSF on the MBSTF when it needs to monitor at least one event relevant to the MBS Distribution session. The MBSF may subscribe to multiple events in a subscription."
+ * Case cedd15f84e3f:
+ * TS 26.502 V19.6.0 clause 7.3.2.5: "Description: Invoked by MBSF on the MBSTF when it needs to monitor at least one event relevant to the MBS Distribution session. The MBSF may subscribe to multiple events in a subscription."
+ * Case d960b69ecb94:
+ * TS 29.581 V19.3.0 clause 5.2.2.6.2: "The NF Service Consumer (e.g. MBSF) shall subscribe to MBSTF service notifications by using the HTTP POST method as shown in Figure 5.2.2.6.2-1."
+ */
+
 /* Cases 30078b417184 (StatusSubscribe), a0140d3e0b48 and 50212b4d1702 (StatusUnsubscribe) and 2949c6cf4a4d (Retrieve): the MBSF as the NF Service Consumer of the
  * MBSTF. The MBSF put the subscription to the events of a Distribution Session in the creation of the Distribution Session and used no other operation.
  *
@@ -103,16 +112,16 @@ int main(int, char *[])
     /* The resources of the three operations. */
     const std::string dist("2d4f7a1c-0a52-4fbb-9d3e-5a2f0c1e7b11");
     check(mss::distSessionResource(dist) == std::vector<std::string>({"dist-sessions", dist}), "the Retrieve reads the resource of the Distribution Session");
-    check(mss::collectionResource(dist) == std::vector<std::string>({"dist-sessions", dist, "subscriptions"}), "the StatusSubscribe posts to the subscriptions of it");
+    check(mss::collectionResource(dist) == std::vector<std::string>({"dist-sessions", dist, "subscriptions"}), "a4a1a3b9dfb6 d960b69ecb94 the StatusSubscribe posts to the subscriptions of it");
     check(mss::subscriptionResource(dist, "s-17") == std::vector<std::string>({"dist-sessions", dist, "subscriptions", "s-17"}),
           "the StatusUnsubscribe deletes the individual subscription");
 
     /* The content of the StatusSubscribe: the subscription of the Distribution Session in a StatusSubscribeReqData. */
     {
         const std::string content(compact(mss::requestContent(dss::make("http://127.0.0.58:7778/notify/ing/key", "ing/key", "6b1c0f3e-8a24-4e0c-b5d7-1c2d3e4f5a6b"))));
-        check(contains(content, "\"subscription\":{"), "the content is a StatusSubscribeReqData with the subscription");
+        check(contains(content, "\"subscription\":{"), "a4a1a3b9dfb6 the content is a StatusSubscribeReqData with the subscription");
         check(contains(content, "\"eventList\":[") && contains(content, "\"SESSION_ACTIVATED\"") && contains(content, "\"DATA_INGEST_SESSION_ESTABLISHED\""),
-              "it lists the events to be notified");
+              "cedd15f84e3f it lists the events to be notified");
         check(contains(content, "\"notifyUri\":\"http://127.0.0.58:7778/notify/ing/key\""), "it gives the notification URI");
         check(contains(content, "\"notifyCorrelationId\":\"ing/key\""), "and the notification correlation id");
         check(contains(content, "\"nfcInstanceId\":\"6b1c0f3e-8a24-4e0c-b5d7-1c2d3e4f5a6b\""), "and the NF Instance ID of the MBSF");
@@ -143,7 +152,7 @@ int main(int, char *[])
             "\"reportList\":{\"eventReportList\":[{\"eventType\":\"DATA_INGEST_SESSION_ESTABLISHED\",\"timeStamp\":\"2026-12-24T10:00:00Z\"}]}}");
 
         mss::SubscribeAnswer answer(mss::readSubscribeAnswer(201, location.c_str(), with_reports, dist));
-        check(answer.created && answer.subscriptionId == "s-17", "a 201 with the Location of the subscription is a created subscription");
+        check(answer.created && answer.subscriptionId == "s-17", "d960b69ecb94 a 201 with the Location of the subscription is a created subscription");
         check(answer.expiryTime == std::optional<std::string>("2027-01-01T00:00:00Z"), "its expiry time is the one the MBSTF gave");
         check(answer.reports.has_value() && contains(compact(answer.reports->serialise()), "DATA_INGEST_SESSION_ESTABLISHED"),
               "the events the answer reports are kept, to be processed as a notification");

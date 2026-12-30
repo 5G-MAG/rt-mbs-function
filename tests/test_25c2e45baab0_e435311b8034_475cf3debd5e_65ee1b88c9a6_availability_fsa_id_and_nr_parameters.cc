@@ -16,6 +16,11 @@
  * under the License.
  */
 
+/* Cases whose rows these tests prove as well:
+ * Case 61f321876198:
+ * TS 38.300 V19.5.0 clause 16.10.6.5.1: "Mobility procedures for MBS reception allow the UE to start or continue receiving MBS service(s) when changing cells. The gNB may indicate in the MCCH the list of neighbour cells providing the same MBS broadcast service(s) as provided in the serving cell. This allows the UE, e.g., to request unicast reception of the service before moving to a cell not providing the MBS broadcast service(s) using PTM transmission. To avoid the need to read MBS broadcast related system information and potentially MCCH on neighbour frequencies, the UE is made aware of which frequency is providing which MBS broadcast services via PTM, through User Service Description, as defined in TS 26.517 [46], or the combination of the following:"
+ */
+
 /* Case 25c2e45baab0 (the MBS FSA identifier of a Broadcast MBS Distribution Session), e435311b8034 (the radio parameters of it), 475cf3debd5e (aRFCNValue) and
  * 65ee1b88c9a6 (freqBandIndicator). The AvailabilityInformation of the announcement carries the mbsFSAId property that the Application Provider gave, and the
  * nrParameters property, an NrParameterSet for each radio frequency that the operator configured for it, which has both of its properties.
@@ -104,7 +109,7 @@ int main()
         info.addNrParameters(28, 156810);
         const CJson json(info.json(false));
         const CJson parameters(member(json, "nrParameters"));
-        CHECK(parameters.isArray() && parameters.arraySize() == 2, "e435311b8034 60db04733902 one set of radio parameters for each frequency that is configured");
+        CHECK(parameters.isArray() && parameters.arraySize() == 2, "61f321876198 e435311b8034 60db04733902 one set of radio parameters for each frequency that is configured");
         if (parameters.isArray() && parameters.arraySize() == 2) {
             for (std::size_t i = 0; i < 2; i++) {
                 const CJson set(parameters.index(i));

@@ -16,6 +16,11 @@
  * under the License.
  */
 
+/* Cases whose rows these tests prove as well:
+ * Case 0f12e75f547a:
+ * TS 29.580 V19.6.0 Table 6.2.5.2.3.1-3: "3gpp-Sbi-Target-Nf-Id | string | O | 0..1 | Identifier of the target NF service consumer (service) instance towards which the notification request is redirected."
+ */
+
 /* Cases 0a1e5e394157 and 35da534aee36 (the 307 and the 308 of the GET on the MBS User Services collection), c9b33920a798 (the Location header) and
  * 86d6b52599bf (the 3gpp-Sbi-Target-Nf-Id header), and the same responses of every other resource and method of the Nmbsf_MBSUserService and
  * Nmbsf_MBSUserDataIngestSession APIs, which the MBSF produces through one function. The MBSF never answered a request with a redirection.
@@ -163,7 +168,7 @@ int main()
     {
         const std::optional<rd::TargetNf> read(rd::parseTargetNfId("nfinst=54804518-4191-46b3-955c-ac631f953ed8; nfservinst=xyz"));
         check(read && read->nfInstanceId == "54804518-4191-46b3-955c-ac631f953ed8" && read->nfServiceInstanceId && *read->nfServiceInstanceId == "xyz",
-              "the header is read for the NF instance and the NF service instance");
+              "0f12e75f547a the header is read for the NF instance and the NF service instance");
         const std::optional<rd::TargetNf> bare(rd::parseTargetNfId("nfinst=54804518-4191-46b3-955c-ac631f953ed8"));
         check(bare && !bare->nfServiceInstanceId, "the NF service instance is optional");
         check(!rd::parseTargetNfId("nfservinst=xyz") && !rd::parseTargetNfId("") && !rd::parseTargetNfId(nullptr) && !rd::parseTargetNfId("54804518"),
@@ -186,7 +191,7 @@ int main()
     {
         const std::optional<rd::Follow> follow(rd::follow(308, "http://127.0.0.60:7777/x/y", "nfinst=54804518-4191-46b3-955c-ac631f953ed8", "", sent, false));
         check(follow && follow->permanent && follow->target && follow->target->nfInstanceId == "54804518-4191-46b3-955c-ac631f953ed8",
-              "a 308 is permanent, and the instance of the 3gpp-Sbi-Target-Nf-Id header is kept");
+              "0f12e75f547a a 308 is permanent, and the instance of the 3gpp-Sbi-Target-Nf-Id header is kept");
     }
     {
         const std::optional<rd::Follow> follow(rd::follow(307, "/nmbstf-distsession/v1/dist-sessions/d2", nullptr, "", sent, false));

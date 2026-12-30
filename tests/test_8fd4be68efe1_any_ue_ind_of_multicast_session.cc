@@ -16,6 +16,11 @@
  * under the License.
  */
 
+/* Cases whose rows these tests prove as well:
+ * Case ac06acfd7a60:
+ * TS 29.571 V19.8.0 Table 5.9.4.6-1: “anyUeInd | boolean | O | 0..1 | Indication that any UE may join the MBS session. This IE may be provided if the "serviceType" attribute indicates a multicast MBS session. When present, it shall be set as follows: - true: any UE may join the MBS session - false (default): the MBS session is not open to any UE Write-Only: true”
+ */
+
 /* Case 8fd4be68efe1, the Indication that any UE may join of the MBS Session Context at the MB-SMF.
  *
  * TS 26.502 V19.6.0 table 4.5.9-2: “Indication that any UE may join (see NOTE) | MBS Distribution Session | 4.5.6 | Restricted membership flag”
@@ -83,7 +88,7 @@ int main(int argc, char *argv[])
         auto *session = fresh();
         CHECK(!session->getAnyUeInd(), "precondition: a session of the library is not open to any UE until it is told so");
         anyueind::give(*session, "MULTICAST", std::nullopt);
-        CHECK(session->getAnyUeInd(), "8fd4be68efe1 a Multicast session without restrictedFlag is open to any UE, as the omitted flag is false");
+        CHECK(session->getAnyUeInd(), "ac06acfd7a60 8fd4be68efe1 a Multicast session without restrictedFlag is open to any UE, as the omitted flag is false");
     }
     {
         auto *session = fresh();
@@ -93,7 +98,7 @@ int main(int argc, char *argv[])
     {
         auto *session = fresh();
         anyueind::give(*session, "MULTICAST", true);
-        CHECK(!session->getAnyUeInd(), "restrictedFlag true is not open to any UE");
+        CHECK(!session->getAnyUeInd(), "ac06acfd7a60 restrictedFlag true is not open to any UE");
     }
     {
         /* An update that takes the flag away makes the session open to any UE again */
@@ -111,7 +116,7 @@ int main(int argc, char *argv[])
         /* The indication is for the multicast service type only: nothing is given for a Broadcast session */
         auto *session = fresh();
         anyueind::give(*session, "BROADCAST", std::nullopt);
-        CHECK(!session->getAnyUeInd(), "a Broadcast session is given no indication");
+        CHECK(!session->getAnyUeInd(), "ac06acfd7a60 a Broadcast session is given no indication");
         anyueind::give(*session, "BROADCAST", false);
         CHECK(!session->getAnyUeInd(), "a Broadcast session is given none whatever the flag");
         anyueind::give(*session, "", std::nullopt);

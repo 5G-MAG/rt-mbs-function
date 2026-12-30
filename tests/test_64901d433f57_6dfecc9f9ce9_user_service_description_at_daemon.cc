@@ -16,6 +16,11 @@
  * under the License.
  */
 
+/* Cases whose rows these tests prove as well:
+ * Case baf7e6d615c1:
+ * TS 26.517 V19.3.0 clause 5.2.7: "The MBS Distribution Session shall be available to the MBS Client during the time interval(s) announced by the session schedule. The MBS Client shall not activate reception of that MBS Distribution Session outside this time window."
+ */
+
 /* Cases 64901d433f57 6dfecc9f9ce9 3edde6612707 06fe79fd9431 1e7d1e753b4d 76661b55fb2d 139408d6f6c6 418744f20c80 2e664a900a18 352633b570c1 61244385f216 6298377411ef
  * (the MBS User Service Descriptions document that the MBSF gives at MBS-5, with the Session Descriptions of the bundle), 144bf6f715fa (the MBS User Service Announcement
  * Channel), e49626693808 (the three ServiceAnnouncementModes), 33a7bc7608e3 (the activation at the start of each scheduled time) and c49f515478f5 (the MBSF is the entry
@@ -511,8 +516,8 @@ int main(int argc, char **argv)
         };
         const double s1 = static_cast<double>(a_start1), e1 = static_cast<double>(a_stop1), s2 = static_cast<double>(a_start2), e2 = static_cast<double>(a_stop2);
         check(stateAt(0, s1 - 1.5, "ESTABLISHED") && !stateAt(0, s1 - 1.5, "ACTIVE"),
-              "33a7bc7608e3 the Distribution Session is established before the first scheduled time, and is not active before it");
-        check(stateAt(s1 + 1.5, e1 - 1.0, "ACTIVE") && stateOnly(s1 + 1.5, e1 - 1.0, "ACTIVE"), "33a7bc7608e3 it is ACTIVE from the start of the first scheduled time (the AF may send data from the start time)");
+              "33a7bc7608e3 baf7e6d615c1 the Distribution Session is established before the first scheduled time, and is not active before it");
+        check(stateAt(s1 + 1.5, e1 - 1.0, "ACTIVE") && stateOnly(s1 + 1.5, e1 - 1.0, "ACTIVE"), "33a7bc7608e3 baf7e6d615c1 it is ACTIVE from the start of the first scheduled time (the AF may send data from the start time)");
         check(stateAt(e1 + 1.5, s2 - 1.0, "ESTABLISHED") && !stateAt(e1 + 1.5, s2 - 1.0, "ACTIVE"), "33a7bc7608e3 it is ESTABLISHED, not active, between the two scheduled times");
         check(stateAt(s2 + 1.5, e2 - 1.0, "ACTIVE") && stateOnly(s2 + 1.5, e2 - 1.0, "ACTIVE"), "33a7bc7608e3 it is ACTIVE again from the start of the second scheduled time (the AF may send data at any scheduled activation time)");
         const std::string a_dist_id = stringMember(created_a.body, "mbsDistSessionId");

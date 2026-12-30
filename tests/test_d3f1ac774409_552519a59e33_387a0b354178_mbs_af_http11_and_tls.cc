@@ -16,6 +16,11 @@
  * under the License.
  */
 
+/* Cases whose rows these tests prove as well:
+ * Case a2719d93c7db:
+ * TS 26.517 V19.3.0 clause 8.2.1.4: "The endpoint exposed by the MBS AF to the MBSF Application Provider at reference point MBS-1 for the purpose of retrieving User Service Description bundles using the API specified in clause 8A.2 shall comply with the general provisions specified in clause 8.2.1.1."
+ */
+
 /* Cases d3f1ac774409 (MBS-11, the endpoint exposed by the MBS AF to the MBSTF), 552519a59e33 (MBS-5, the endpoint exposed to the MBSF Client) and
  * 387a0b354178 (TLS is supported on these interfaces): the HTTP server that the MBSF starts as the co-located MBS AF (startUserServAnnServer()) exposes an
  * HTTP/1.1 endpoint, and serves it with TLS when it is given a certificate and a key. The test starts the server on the loopback interface and calls it as
@@ -143,10 +148,10 @@ int main()
             server = startUserServAnnServer(SockAddr(AF_INET, "127.0.0.1", port), handler, HTTPServer::TlsConfig{cert, key, std::nullopt}, error);
         }
         port--;
-        check(server != nullptr && server->tlsEnabled(), "387a0b354178 the MBS AF server is started with TLS when it is given a certificate and a key");
+        check(server != nullptr && server->tlsEnabled(), "a2719d93c7db 387a0b354178 the MBS AF server is started with TLS when it is given a certificate and a key");
         if (server) {
             const Answer answer = get("https://127.0.0.1:" + std::to_string(port) + "/");
-            check(answer.ok && answer.status == 204, "387a0b354178 an API client reaches the MBS AF over TLS");
+            check(answer.ok && answer.status == 204, "a2719d93c7db 387a0b354178 an API client reaches the MBS AF over TLS");
             check(answer.ok && answer.http_version == CURL_HTTP_VERSION_1_1, "d3f1ac774409 552519a59e33 ef2d923529e0 the endpoint over TLS is an HTTP/1.1 endpoint");
             const Answer cleartext = get("http://127.0.0.1:" + std::to_string(port) + "/");
             check(!cleartext.ok || cleartext.status != 204, "387a0b354178 the address that has TLS configured is not served in cleartext");

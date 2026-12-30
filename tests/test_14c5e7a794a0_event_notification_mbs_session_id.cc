@@ -16,6 +16,11 @@
  * under the License.
  */
 
+/* Cases whose rows these tests prove as well:
+ * Case cd3f2e11e776:
+ * TS 26.502 V19.6.0 clause 4.6.2: "During the lifecycle of a MBS User Service Session, a number of notification messages may be sent by different Network Functions. The MBSF may modify event information when passing on notifications from other Network Functions to the MBS Application Provider (AF/AS) at reference point Nmb10 or (via the NEF) at reference point Nmb5."
+ */
+
 /* Covers eventnotification::make(), which builds the EventNotification of a status event of an MBS User Data Ingest Session. The MBSF named the
  * Distribution Session an event relates to (mbsDisSessionId) and never gave the identifier of its MBS Session (mbsSessionId), which the type allows when the
  * Distribution Session is named. The handler needs a live Open5GS and is not run by the test: what the notification carries is a function of the values
@@ -74,7 +79,7 @@ int main()
     {
         CJson json(notification(std::string("AP_MBS_SESSION_1"), tmgi()));
         CJson id(json.getObjectItemCaseSensitive("mbsSessionId"));
-        check(!id.isNull() && id.isObject(), "14c5e7a794a0 an event of a Distribution Session carries the MBS Session Identifier of that Distribution Session");
+        check(!id.isNull() && id.isObject(), "cd3f2e11e776 14c5e7a794a0 an event of a Distribution Session carries the MBS Session Identifier of that Distribution Session");
         CJson tmgi_json(id.getObjectItemCaseSensitive("tmgi"));
         check(!tmgi_json.isNull() && std::string(tmgi_json.getObjectItemCaseSensitive("mbsServiceId")) == "000001",
               "14c5e7a794a0 the MBS Session Identifier is the TMGI of the Distribution Session");

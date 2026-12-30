@@ -16,6 +16,11 @@
  * under the License.
  */
 
+/* Cases whose rows these tests prove as well:
+ * Case 16437b656bd8:
+ * TS 29.580 V19.6.0 Table 6.2.6.2.2-1: “redMbsServAreaInfo | map(ReducedMbsServArea) | O | 1..N | Contains the MBS Distribution Session(s) for which the provided MBS Service Area was only partially accepted by the MB-SMF and the corresponding retained (reduced) MBS Service Area. The key of the map shall be a string set to the same value received from the NF service consumer within "mbsDisSessInfos" attribute to enable the identification of the concerned MBS Distribution session. This attribute may be present only in a response to an MBS User Data Ingest Session update/modification request. | MBSErrorHandling”
+ */
+
 /* An MBS User Data Ingest Session is answered only when the MB-SMF has created its MBS Session and the MBSTF its Distribution Session, so the test starts the
  * real open5gs-mbsfd (its path is the first argument) with an NRF at a MbsfPeers (MbsfPeers.hh), which is also the MB-SMF and the MBSTF that the NRF names, and
  * sends the requests of the sessions API to the daemon. What the daemon asks of the MB-SMF and the MBSTF is what the peers have received.
@@ -221,7 +226,7 @@ int main(int argc, char **argv)
         std::printf("INFO: reduced update: %ld %s\n", reduced_update.status, reduced_update.body.c_str());
         const std::string reduced_info = objectMember(reduced_update.body, "redMbsServAreaInfo");
         check(reduced_update.answered && reduced_update.status == 200 && reduced_info.find("\"Alpha\"") != std::string::npos && reduced_info.find("\"Beta\"") != std::string::npos,
-              "42545ff592fd the response to the update is the reduced service area under the key of each Distribution Session that the consumer gave, Alpha and Beta (got " +
+              "16437b656bd8 42545ff592fd the response to the update is the reduced service area under the key of each Distribution Session that the consumer gave, Alpha and Beta (got " +
               std::to_string(reduced_update.status) + " " + reduced_info.substr(0, 80) + ")");
         peers.mbsSessionExtra.clear();
         check(request(port, "DELETE", reduced_path).status == 204, "the Ingest Session with the reduced service area is deleted");
