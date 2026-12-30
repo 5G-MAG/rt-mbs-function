@@ -278,6 +278,30 @@ int main(int argc, char *argv[])
               "ea9d58513119 and it is sent ACTIVE when the Application Provider asks for it");
     }
 
+    /* 0a9ffbcf9e93: the MBSF rescinds the MBS User Service Announcement of a Distribution Session in the middle of its active period, for an operational
+     * reason, the severe error that the MBSTF reports (UserDataIngSession::stopAdvertisingAfterSevereError() clears the announcement and its URL and
+     * rebuilds or withdraws the bundle by the decision advertised()). It announces the Distribution Session again when the next active period starts.
+     *
+     * TS 26.502 V19.6.0 clause 5.4: “The MBSF may rescind an MBS User Service Announcement at any time for operational reasons.”
+     */
+    {
+        Session s;
+        s.tick(ESTABLISHED);
+        s.tick(ACTIVE);
+        check(advertised(s.info, s.hold),
+              "0a9ffbcf9e93 the ACTIVE Distribution Session of an active period is advertised in the MBS User Service Announcement");
+        s.report(DATA_INGEST_FAILURE);
+        check(!advertised(s.info, s.hold),
+              "0a9ffbcf9e93 the announcement is rescinded when the MBSTF reports the error, with the active period still running");
+        s.tick(ACTIVE);
+        check(!advertised(s.info, s.hold) && !advertised(ESTABLISHED, s.hold) && !advertised(ACTIVE, s.hold),
+              "0a9ffbcf9e93 and it stays rescinded for the rest of the active period, whatever state the schedule gives");
+        s.tick(INACTIVE);
+        s.tick(ESTABLISHED);
+        check(advertised(s.info, s.hold),
+              "0a9ffbcf9e93 the Distribution Session is advertised again when the next active period begins");
+    }
+
     /* A failure while not ACTIVE is the failure of the establishment: back to INACTIVE, no hold, as before. */
     {
         Session s;
