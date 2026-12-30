@@ -25,6 +25,11 @@
  * TS 29.581 V19.3.0 clause 5.2.2.8.1: “2a. On success, the MBSF shall return a "204 No Content" response.”
  */
 
+/* The events that the MBSF itself originates reach the consumer directly:
+ * Case 559c45c508c7:
+ * TS 26.502 V19.6.0 clause 4.6.2: "- If the event originates in the MBSF itself, it is propagated directly to the MBS Application Provider (AF/AS) at reference point Nmb10 (or via the NEF at reference point Nmb5)."
+ */
+
 /* The status subscription resources of the Nmbsf_MBSUserDataIngestSession API (TS 29.580 clause 6.2.3), the notification (clause 6.2.5) and the data types
  * (clause 6.2.6), at the daemon: the real open5gs-mbsfd (its path is the first argument), with an NRF at a MbsfPeers (MbsfPeers.hh), which is also the
  * MB-SMF and the MBSTF that the NRF names, and the receiver of the notifications. The Ingest Session has a schedule that starts a while after its creation, so that
@@ -34,7 +39,7 @@
  * 9ca9e8ab8f80 80410bfbb7e2 (retrieve), a250d4022faa 0dca16c91ead 2fca55a9a9a7 41e4528eebbf eb3d8923b233 f5bca0509c52 (PUT), 9e36115452ef eae6a413f3fa 2bef8b481c21
  * f5f355169833 e58d7b9faeaf af19e4cf0816 10ccdcce2f24 828edd92d26c (PATCH), 5aafcb63c4c2 fd2304204fdf 4f5a5c5deeaf (DELETE), e9ba01c7b73f (the individual resource),
  * 13b713ff535e 6c9dec69b308 ee3e64ee895f 5fc755d37174 (mandatory attributes), 31dd56f82005 e441fd4fbdc4 5a606d2bf41e 9d733c214257 2f48b9aea7c5 8bbbc6097179 059d42fa66bc
- * e0199bf81390 a121ba2ecdab f977730b4e76 036974423ae2 eb9880f04d69 cbf685af7732 (the notification) and 23a46b840767 (the MBSF as the receiver of the
+ * e0199bf81390 a121ba2ecdab f977730b4e76 036974423ae2 eb9880f04d69 559c45c508c7 cbf685af7732 (the notification) and 23a46b840767 (the MBSF as the receiver of the
  * notification of the MBSTF).
  *
  * The specification allows 200 with the resource or 204 with no content for a successful PUT and PATCH: the MBSF answers 200, an implementation choice that the test
@@ -346,6 +351,31 @@ int main(int argc, char **argv)
         const Reply answer = reportFromMbstf(ingest_id, "SESSION_ACTIVATED");
         check(answer.answered && answer.status == 204 && answer.body.empty(),
               "23a46b840767 the MBSF, the NF service consumer of the notification of the MBSTF, returns 204 No Content on success (got " + std::to_string(answer.status) + ")");
+
+        /* 559c45c508c7: an event that originates in the MBSF itself is reported directly. The MBSF derives the start and the termination of the Ingest Session from what the MBSTF reports
+         * of its Distribution Sessions, and the receiver of the subscription is told by the MBSF, not by the MBSTF. A second Ingest Session, whose active period is far away, has the subscription. */
+        const std::string far_schedule = "\"actPeriods\":[{\"startTime\":\"" + timeIn(1200) + "\",\"stopTime\":\"" + timeIn(1800) + "\"}],\"suppFeat\":\"2\"";
+        const Reply created_two = request(port, "POST", api + "/sessions", ingestBody(service, "\"K2\":" + packetSession("1 Mbps", tmgiSessionId("000002")), far_schedule));
+        check(created_two.answered && created_two.status == 201, "the second Ingest Session is created (got " + std::to_string(created_two.status) + ")");
+        const std::string ingest_two = createdId(created_two);
+        const Reply sub_two = request(port, "POST", collection,
+            "{\"mbsIngSessionId\":\"" + ingest_two + "\",\"eventSubscs\":[{\"statusEvent\":\"USER_DATA_ING_SESS_STARTED\"},{\"statusEvent\":\"USER_DATA_ING_SESS_TERMINATED\"}],\"notifUri\":\"" + notify + "5\"}");
+        check(sub_two.status == 201, "the subscription to the events of the second Ingest Session is created (got " + std::to_string(sub_two.status) + ")");
+        check(waitFor([&] { for (const auto &r : peers.requestsTo("POST", MBSTF)) if (stringMember(objectMember(r.body, "distSession"), "notifyCorrelationId").rfind(ingest_two, 0) == 0) return true; return false; }, 30),
+              "the Distribution Session of the second Ingest Session is created at the MBSTF");
+        check(notificationsOf(peers, "/notify/5", "USER_DATA_ING_SESS_STARTED").empty(), "559c45c508c7 no event is reported before the MBSTF has reported one");
+        check(reportFromMbstf(ingest_two, "DATA_INGEST_SESSION_ESTABLISHED").status == 204, "the report of the establishment of the Distribution Session is received");
+        check(waitFor([&] { return !notificationsOf(peers, "/notify/5", "USER_DATA_ING_SESS_STARTED").empty(); }, 30),
+              "559c45c508c7 an event that originates in the MBSF itself, the start of the Ingest Session, is propagated directly to the receiver of the subscription");
+        check(reportFromMbstf(ingest_two, "SESSION_DEACTIVATED").status == 204, "the report of the deactivation of the Distribution Session is received");
+        check(reportFromMbstf(ingest_two, "DATA_INGEST_SESSION_TERMINATED").status == 204, "the report of the termination of the Distribution Session is received");
+        check(waitFor([&] { return !notificationsOf(peers, "/notify/5", "USER_DATA_ING_SESS_TERMINATED").empty(); }, 30),
+              "559c45c508c7 an event that originates in the MBSF itself, the termination of the Ingest Session, is propagated directly to the receiver of the subscription");
+        check(notificationsOf(peers, "/notify/5", "USER_DATA_ING_SESS_STARTED").size() == 1 && notificationsOf(peers, "/notify/5", "USER_DATA_ING_SESS_TERMINATED").size() == 1,
+              "559c45c508c7 each of the two events is reported once, as the report of the MBSTF that is processed again changes nothing");
+        for (const auto &r : notificationsOf(peers, "/notify/5", "USER_DATA_ING_SESS_TERMINATED")) {
+            check(matches(r.body, "\"mbsIngSessionId\"\\s*:\\s*\"" + ingest_two + "\""), "2f48b9aea7c5 559c45c508c7 the notification of the termination names the second Ingest Session");
+        }
     }
     if (g_fail != 0) dumpPeersAndLog(peers);
     return fixture.result();

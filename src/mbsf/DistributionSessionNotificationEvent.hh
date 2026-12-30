@@ -33,6 +33,7 @@ public:
     /* Constructors and Destructor */
     DistributionSessionNotificationEvent(Open5GSEvent &event);
     DistributionSessionNotificationEvent(const DistributionSessionInfoSubscription &dist_session);
+    DistributionSessionNotificationEvent(const std::weak_ptr<UserDataIngStatSubsc> &stat_subsc);
     DistributionSessionNotificationEvent() = delete;
     DistributionSessionNotificationEvent(DistributionSessionNotificationEvent &&other) = delete;
     DistributionSessionNotificationEvent(const DistributionSessionNotificationEvent &other) = delete;

@@ -45,6 +45,7 @@
 #include "ApplicationServiceDesc.hh"
 #include "ConformanceProfileRules.hh"
 #include "DistributionSessionInfoSubscription.hh"
+#include "DistributionSessionNotificationEvent.hh"
 #include "DistributionSessionDesc.hh"
 #include "ObjRepairParameters.hh"
 #include "LocalEvents.hh"
@@ -399,6 +400,22 @@ void DistributionSessionInfo::sendSubscriptionNotifications()
     for (const auto &subscription : subscriptions) subscription->pushNotificationsEvent();
 }
 
+/* What the MBSTF reports of a Distribution Session is what the MBSF derives the start and the termination of the MBS User Data Ingest Session from. The
+   subscribers to the events of the Ingest Session are told when the report has been processed, as it is the occurrence of the event, and not when something
+   else happens to drive a pass over the subscriptions, which for a subscription that names events of the Ingest Session alone may be never.
+   Basis: 3GPP TS 29.580 V19.6.0, clause 5.3.2.9.2. */
+static void notify_ingest_session_subscribers(const std::shared_ptr<UserDataIngSession> &ing_sess)
+{
+    if (!ing_sess) return;
+    const std::string &ing_sess_id = ing_sess->userDataIngSessionId();
+    for (const auto &entry : App::self().context()->userDataIngStatSubscs()) {
+        const std::shared_ptr<UserDataIngStatSubsc> &stat_subsc = entry.second;
+        if (!stat_subsc || stat_subsc->userDataIngSessionId() != ing_sess_id) continue;
+        std::shared_ptr<Open5GSEvent> event(new DistributionSessionNotificationEvent(std::weak_ptr<UserDataIngStatSubsc>(stat_subsc)));
+        App::self().ogsApp()->pushEvent(event);
+    }
+}
+
 const DistSessionEventReportList::EventReportListType &DistributionSessionInfo::distributionSessionEventReports() const
 {
     std::shared_ptr< DistSessionEventReportList > distribution_session_event_reports = m_statusNotifyReqData->getReportList();
@@ -422,6 +439,7 @@ DistributionSessionInfo &DistributionSessionInfo::processStatusNotifyReqData(std
         registerEvent(dist_sess_event_report);
     }
     sendSubscriptionNotifications();
+    notify_ingest_session_subscribers(ing_sess);
 
     return *this;
 }

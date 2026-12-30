@@ -46,6 +46,15 @@ DistributionSessionNotificationEvent::DistributionSessionNotificationEvent(const
     evt->sbi.data = reinterpret_cast<void*>(evt_data);
 }
 
+DistributionSessionNotificationEvent::DistributionSessionNotificationEvent(const std::weak_ptr<UserDataIngStatSubsc> &stat_subsc)
+    :Open5GSEvent(new ogs_event_t)
+{
+    ogs_event_t *evt = ogsEvent();
+    evt->id = LocalEvents::SEND_NOTIFICATION;
+    EventData *evt_data = new EventData{stat_subsc};
+    evt->sbi.data = reinterpret_cast<void*>(evt_data);
+}
+
 const std::weak_ptr<UserDataIngStatSubsc> &DistributionSessionNotificationEvent::userDataIngStatSubsc() const
 {
     EventData *evt_data = reinterpret_cast<EventData*>(sbiData());
