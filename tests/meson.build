@@ -1281,3 +1281,11 @@ t_usd_bundle_exe = executable('test_13143d328710_181889ef621e_user_service_descr
     dependencies : [dependency('libcurl'), dependency('libnghttp2'), dependency('libmicrohttpd')],
     install : false)
 test('test_13143d328710_181889ef621e_user_service_descriptions_bundle_at_daemon', t_usd_bundle_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
+# Case cf253ebc0ef1: one Application Service Description for each Distribution Session Description, see the test's own file comment
+t_cf253ebc0ef1_one_application_service_description_exe = executable('test_cf253ebc0ef1_one_application_service_description',
+    'test_cf253ebc0ef1_one_application_service_description.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_cf253ebc0ef1_one_application_service_description', t_cf253ebc0ef1_one_application_service_description_exe, suite: 'unit', args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')

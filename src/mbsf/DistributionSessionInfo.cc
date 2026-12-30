@@ -654,8 +654,9 @@ std::optional<std::list<std::shared_ptr<ApplicationServiceDesc>>> DistributionSe
         if (obj_dist_method_info && obj_dist_method_info.value()) {
             auto &dist_method_info = obj_dist_method_info.value();
             /* Only an OBJECT_STREAMING session has Application Service Entry Point documents among its object acquisition identifiers: those of the
-               other operating modes are the URL of an object manifest or of objects. See ApplicationServiceEntryPointRules.hh.
-               Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.4. */
+               other operating modes are the URL of an object manifest or of objects, and a Distribution Session Description has at most one of them in this release.
+               See ApplicationServiceEntryPointRules.hh.
+               Basis: 3GPP TS 26.517 V19.3.0, clauses 5.1.1 and 5.2.4. */
             {
                 std::string entry_point_prefix;
                 const auto &obj_distr_uri = dist_method_info->getObjDistrUri();

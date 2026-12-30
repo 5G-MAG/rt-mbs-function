@@ -113,11 +113,11 @@ int main()
     const std::vector<std::string> ids{"manifest.mpd", "alt/master.m3u8", "extra.bin"};
     const std::string prefix = "http://mbstf.example/live/";
     {
+        /* This release permits one Application Service Description for each Distribution Session Description (case cf253ebc0ef1), so of the two documents the first is the member. */
         const auto members = entrypoint::announced(true, prefix, ids);
-        check(members.size() == 2, "70dea6ff521f an OBJECT_STREAMING session has a member for each entry point document it has");
-        check(members.size() == 2 && members[0].locator == prefix + "manifest.mpd" && members[0].contentType == "application/dash+xml" &&
-                  members[1].locator == prefix + "alt/master.m3u8" && members[1].contentType == "application/vnd.apple.mpegurl",
-              "70dea6ff521f the members have the locator and the type of their document, in the order of the identifiers");
+        check(members.size() == 1, "70dea6ff521f an OBJECT_STREAMING session has a member for its entry point document, one in this release");
+        check(members.size() == 1 && members[0].locator == prefix + "manifest.mpd" && members[0].contentType == "application/dash+xml",
+              "70dea6ff521f the member has the locator and the type of the first document of the identifiers");
     }
     {
         const auto members = entrypoint::announced(false, prefix, ids);

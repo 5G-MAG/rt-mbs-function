@@ -61,13 +61,16 @@ inline std::optional<std::string> contentType(const std::string &locator)
     return std::nullopt;
 }
 
-/** The members of the applicationServiceDescriptions array of a Distribution Session, in the order of the identifiers, or none.
+/** The members of the applicationServiceDescriptions array of a Distribution Session: the first of the identifiers that is an entry point document of a known format, or none.
+ *
+ * A Distribution Session Description has at most one Application Service Description in this release, so the document that the Application Provider gave first is the one
+ * announced and the others are not: the MBS Client has nothing to select among on a distinct MIME content type.
  *
  * @p streaming whether the operating mode is OBJECT_STREAMING, the only one whose object acquisition identifiers are Application Service Entry Point documents;
  * those of the other modes are the URL of an object manifest or objects, which no entry point format describes.
  * @p prefix the URL that the identifiers are resolved against, with its trailing slash.
  *
- * Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.4.
+ * Basis: 3GPP TS 26.517 V19.3.0, clauses 5.1.1 and 5.2.4.
  */
 inline std::vector<Announced> announced(bool streaming, const std::string &prefix, const std::vector<std::string> &acquisition_ids)
 {
@@ -75,7 +78,9 @@ inline std::vector<Announced> announced(bool streaming, const std::string &prefi
     if (!streaming) return result;
     for (const auto &id : acquisition_ids) {
         const auto type = contentType(id);
-        if (type) result.push_back(Announced{prefix + id, *type});
+        if (!type) continue;
+        result.push_back(Announced{prefix + id, *type});
+        break;
     }
     return result;
 }
