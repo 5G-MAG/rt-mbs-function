@@ -1218,6 +1218,21 @@ t_ingest_attributes_daemon_exe = executable('test_194150b21a6d_532e155f8abc_inge
     install : false)
 test('test_194150b21a6d_532e155f8abc_ingest_attributes_to_peers_at_daemon', t_ingest_attributes_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
 
+# The MBS User Service Description that the MBSF gives at MBS-5 with its Session Descriptions and schedule, the announcement channel, the three announcement modes and the
+# activation at each scheduled time, see the test's own file comment.
+t_user_service_description_daemon_exe = executable('test_64901d433f57_6dfecc9f9ce9_user_service_description_at_daemon',
+    'test_64901d433f57_6dfecc9f9ce9_user_service_description_at_daemon.cc',
+    dependencies : [dependency('libcurl'), dependency('libnghttp2')],
+    install : false)
+test('test_64901d433f57_6dfecc9f9ce9_user_service_description_at_daemon', t_user_service_description_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
+# Case d6e95aee63c9: the Distribution Sessions of a multiplex have the same MBS Session Identifier, at the daemon
+t_multiplex_same_id_daemon_exe = executable('test_d6e95aee63c9_multiplex_same_mbs_session_id_at_daemon',
+    'test_d6e95aee63c9_multiplex_same_mbs_session_id_at_daemon.cc',
+    dependencies : [dependency('libcurl'), dependency('libnghttp2')],
+    install : false)
+test('test_d6e95aee63c9_multiplex_same_mbs_session_id_at_daemon', t_multiplex_same_id_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
 # Case d6412ee0dbc1: the access token that the MBSF obtains for the Nmbstf-distsession API when OAuth2 is used, with a stand-in for the NRF, the MB-SMF and the MBSTF
 t_oauth_daemon_exe = executable('test_d6412ee0dbc1_nmbstf_access_token_at_daemon',
     'test_d6412ee0dbc1_nmbstf_access_token_at_daemon.cc',
