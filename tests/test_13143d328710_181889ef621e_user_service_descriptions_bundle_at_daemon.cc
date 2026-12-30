@@ -479,7 +479,8 @@ int main(int argc, char **argv)
             bool internal = !sessions.empty();
             for (const std::string &s : sessions) {
                 const std::string locator = stringMember(s, "sessionDescriptionLocator");
-                internal = internal && !locator.empty() && locator.find("://") == std::string::npos && locations.count(locator) == 1;
+                /* The locator is an absolute URL (case 0c05789bdac4), which is the Content-Location of the body part that holds the document: the reference stays within the entity. */
+                internal = internal && !locator.empty() && locations.count(locator) == 1;
             }
             check(internal && sessions.size() == locations.size(),
                   "44eca1568b7d the User Service Descriptions document uses no external reference to a resource that it directly references: the sessionDescriptionLocator of each Distribution Session Description is the Content-Location of a body part of the entity");

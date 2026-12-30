@@ -41,6 +41,7 @@
 #include <sys/socket.h>
 
 #include "Nmb2Build.hh"
+#include "AnnouncementBundleUrl.hh"
 #include "InBandMetadataRules.hh"
 
 #include <rtsdp/ConnectionInformation.hh>
@@ -50,6 +51,7 @@
 
 namespace sd = com::fiveg_mag::ref_tools::mbsf::inbandmetadata;
 namespace mbsf = com::fiveg_mag::ref_tools::mbsf;
+namespace bundleurl = com::fiveg_mag::ref_tools::mbsf::bundleurl;
 LIBRTSDP_NAMESPACE_USING(ConnectionInformation);
 LIBRTSDP_NAMESPACE_USING(SDP);
 LIBRTSDP_NAMESPACE_USING(Originator);
@@ -129,7 +131,7 @@ int main(int argc, char *argv[])
     CHECK(!sd::toSend(true, true, false), "a session that is not ACTIVE is not sending");
 
     CHECK(sd::resource("abc") == (std::vector<std::string>{"dist-sessions", "abc", "in-band-metadata"}), "the in-band metadata is below the Distribution Session at the MBSTF");
-    CHECK(sd::sessionDescriptionLocation("ds1") == "ds1.sdp", "the Session Description is identified in the FLUTE session by the locator that the announcement gives it");
+    CHECK(bundleurl::sessionDescriptionLocator("127.0.0.1:7777", "ing", "ds1") == "http://127.0.0.1:7777/x-5gmag-service-announcements/v1/mbs-1/user-data-ingest-session/ing/ds1.sdp", "the Session Description is identified in the FLUTE session by the locator that the announcement gives it");
     CHECK(std::string(sd::sdpMediaType()) == "application/sdp", "the media type is that of a Session Description");
 
     CHECK(sd::readAnswer(204).accepted, "204 accepts the file");
@@ -141,7 +143,7 @@ int main(int argc, char *argv[])
     mbsf::Nmb2Build::AsideArgs args;
     args.distSessionId = "5b0d0ad4-4ab6-4cf4-8e7c-2f7c1b2f0a11";
     args.contentType = sd::sdpMediaType();
-    args.contentLocation = sd::sessionDescriptionLocation("ds1");
+    args.contentLocation = bundleurl::sessionDescriptionLocator("", "", "ds1");
     args.content = sdp_text;
 
     ogs_sbi_request_t *request = mbsf::Nmb2Build::buildNmb2InBandMetadata(nullptr, &args);

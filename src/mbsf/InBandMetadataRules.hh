@@ -89,12 +89,6 @@ inline std::vector<std::string> resource(const std::string &dist_session_id)
     return {"dist-sessions", dist_session_id, "in-band-metadata"};
 }
 
-/** The URL that identifies the Session Description in the FLUTE session: the locator that the announcement gives it, which is relative to the base of the session. */
-inline std::string sessionDescriptionLocation(const std::string &dist_session_info_key)
-{
-    return locatorname::segment(dist_session_info_key) + ".sdp";
-}
-
 /** Whether the session end time of the Session Description was extended: the time that the Session Description gave before (@p old_end; @p none where it gave none, and the session
  * has no end) is earlier than the one it gives now, or the end is taken away.
  * Basis: 3GPP TS 26.346 V19.3.0, clause 9.3.7.3. */

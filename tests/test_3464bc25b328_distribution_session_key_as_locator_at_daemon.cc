@@ -192,9 +192,13 @@ int main(int argc, char **argv)
             const size_t close = announced.body.find('"', open + 1);
             locators.insert(announced.body.substr(open + 1, close - open - 1));
         }
-        check(locators == expected, "3464bc25b328 the sessionDescriptionLocator of each Distribution Session is its key as one segment of a URL and .sdp");
+        /* The locator is the absolute URL of the document at the MBS AF (case 0c05789bdac4): the bundle URL of the Ingest Session and the name of the document below it. */
+        const std::string base = "http://127.0.0.1:" + std::to_string(g_mbsafPort) + "/x-5gmag-service-announcements/v1/mbs-1/user-data-ingest-session/" + ingest_id + "/";
+        std::set<std::string> names;
+        for (const std::string &l : locators) names.insert(l.compare(0, base.size(), base) == 0 ? l.substr(base.size()) : l);
+        check(names == expected, "3464bc25b328 the sessionDescriptionLocator of each Distribution Session is its key as one segment of a URL and .sdp, below the URL of the bundle");
         bool one_segment = !locators.empty();
-        for (const std::string &l : locators)
+        for (const std::string &l : names)
             if (l.find('/') != std::string::npos || l.find(' ') != std::string::npos || l.find('?') != std::string::npos || l.find('#') != std::string::npos) one_segment = false;
         check(one_segment, "3464bc25b328 no locator has a '/', a space, '?' or '#' that a key gave it: each is a URL that leads to the one document");
 

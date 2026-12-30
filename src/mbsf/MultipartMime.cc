@@ -17,12 +17,15 @@
  * under the License.
  */
 
+#include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <format>
 #include <list>
 #include <map>
 #include <random>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "common.hh"
@@ -105,7 +108,16 @@ void MultipartMime::addPart(const std::vector<char> &body, const std::map<std::s
         std::string disposition_hdr = std::format("Content-Disposition: {}; filename={}\r\n", disposition_type.value(), encode_mime_token(filename_part));
         m_body.insert(m_body.end(), disposition_hdr.begin(), disposition_hdr.end());
     }
-    if (content_location) {
+    /* A part whose own headers say where it is (a Content-Location of its file's metadata, such as the absolute URL of a Session Description) has that header and no second one
+       from the name of the file.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 5.3.1A. */
+    bool located = false;
+    for (const auto &[field, value] : headers) {
+        static const std::string_view name("content-location");
+        located = located || (field.size() == name.size() &&
+                              std::equal(field.begin(), field.end(), name.begin(), [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == b; }));
+    }
+    if (content_location && !located) {
         /* The value is the bare URI, never a quoted string.
            RFC 2557 clause 4.1: "content-location = "Content-Location:" [CFWS] URI [CFWS]", with
            "URI = absoluteURI | relativeURI". CFWS admits comments and folding white space only, so

@@ -1603,6 +1603,11 @@ std::string Context::userServAnnServerAuthority() const
     return std::string();
 }
 
+std::string Context::sessionDescriptionLocator(const std::string &ingest_session_id, const std::string &dist_session_key) const
+{
+    return bundleurl::sessionDescriptionLocator(userServAnnServerAuthority(), ingest_session_id, dist_session_key, userServAnnServerTls());
+}
+
 bool Context::userServAnnServerTls() const
 {
     for (const auto &svr : m_userServAnnServers) {

@@ -28,12 +28,14 @@
 #include <cstdio>
 #include <string>
 
+#include "AnnouncementBundleUrl.hh"
 #include "AssociatedProcedureRules.hh"
 #include "InBandMetadataRules.hh"
 #include "LocatorName.hh"
 
 namespace ln = com::fiveg_mag::ref_tools::mbsf::locatorname;
 namespace ibm = com::fiveg_mag::ref_tools::mbsf::inbandmetadata;
+namespace bundleurl = com::fiveg_mag::ref_tools::mbsf::bundleurl;
 namespace adpd = com::fiveg_mag::ref_tools::mbsf::adpd;
 
 static size_t total = 0, failed = 0;
@@ -87,12 +89,12 @@ int main()
     CHECK(round_trip, "the key is what the segment decodes to, for each octet");
     CHECK(injective, "two different keys never give the same name, so the documents of the Distribution Sessions of an Ingest Session do not replace one another");
 
-    CHECK(ibm::sessionDescriptionLocation("Key 1/a b") == "Key%201%2Fa%20b.sdp", "the locator of the Session Description in the in-band metadata is the key as a segment and .sdp");
+    CHECK(bundleurl::sessionDescriptionLocator("", "", "Key 1/a b") == "Key%201%2Fa%20b.sdp", "the locator of the Session Description, with no co-located server to be absolute against, is the key as a segment and .sdp");
     CHECK(ibm::mikeyLocation("Key 1/a b") == "Key%201%2Fa%20b.mikey", "the location of the MIKEY message is the key as a segment and .mikey");
     CHECK(adpd::location("Key 1/a b") == "Key%201%2Fa%20b.adpd.xml", "the location of the ADPD is the key as a segment and .adpd.xml");
-    CHECK(ibm::sessionDescriptionLocation("K1") == "K1.sdp" && ibm::mikeyLocation("K1") == "K1.mikey" && adpd::location("K1") == "K1.adpd.xml",
+    CHECK(bundleurl::sessionDescriptionLocator("", "", "K1") == "K1.sdp" && ibm::mikeyLocation("K1") == "K1.mikey" && adpd::location("K1") == "K1.adpd.xml",
           "the locations of the documents of a usual key are as they were");
-    CHECK(ibm::sessionDescriptionLocation("../evil").find('/') == std::string::npos && adpd::location("../evil").find('/') == std::string::npos &&
+    CHECK(bundleurl::sessionDescriptionLocator("", "", "../evil").find('/') == std::string::npos && adpd::location("../evil").find('/') == std::string::npos &&
               ibm::mikeyLocation("../evil").find('/') == std::string::npos,
           "no location has a '/' that a key gave it");
 

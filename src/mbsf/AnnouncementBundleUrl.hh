@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "common.hh"
+#include "LocatorName.hh"
 
 MBSF_NAMESPACE_START
 
@@ -65,6 +66,18 @@ inline std::string objectLocator(const std::string &authority, const std::string
 inline std::string mbs1Url(const std::string &authority, const std::string &ingest_session_id, bool tls = false)
 {
     return std::format("{}://{}{}{}/", scheme(tls), authority, mbs1Path(), ingest_session_id);
+}
+
+/** The locator that the announcement gives the Session Description of a Distribution Session: the absolute URL under which the co-located server serves the document, the bundle
+ * URL of the Ingest Session at MBS-1 and the name of the document below it (the key of the Distribution Session as one segment of a URL, and .sdp). Without the authority of a
+ * co-located server there is no URL to be absolute against, and the locator is the name of the document, as the files of the document root are named. \p tls: the server
+ * serves HTTPS.
+ *  Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.4. */
+inline std::string sessionDescriptionLocator(const std::string &authority, const std::string &ingest_session_id, const std::string &dist_session_key, bool tls = false)
+{
+    const std::string name = locatorname::segment(dist_session_key) + ".sdp";
+    if (authority.empty()) return name;
+    return mbs1Url(authority, ingest_session_id, tls) + name;
 }
 
 /** The MBS-5 URL of the announcement of a service, from the authority of the co-located server and the external service identifier. TS 26.517 V19.3.0 clause 9.2.2

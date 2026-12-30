@@ -647,16 +647,19 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
         return false;
     }
 
+    /* The Session Description is located by the URL that the announcement gives it, which is the Content-Location of its body part in the bundle and the URL that identifies it
+       in the FLUTE session when a new version of it is sent in-band.
+       Basis: 3GPP TS 26.517 V19.3.0, clauses 5.2.4 and 5.3.1A. */
+    const std::string locator = App::self().context()->sessionDescriptionLocator(user_data_ing_session->userDataIngSessionId(), dist_session_ctx->distSessionInfoKey);
     bool rv = writeToFile(root_dir.string(), sdp_filename.string(), sdp_content, err);
     if (rv) {
-        rv = writeToFile(metadata_dir.string(), sdp_filename.string(), "Content-Type: application/sdp\r\n", err);
+        rv = writeToFile(metadata_dir.string(), sdp_filename.string(), "Content-Type: application/sdp\r\nContent-Location: " + locator + "\r\n", err);
         if (rv) {
             addToServingFiles(sdp_filename.string());
             /* When the end time was extended the new version is sent in-band of the download session, which the MBSTF does for the file that it is given.
                Basis: 3GPP TS 26.346 V19.3.0, clause 9.3.7.3. */
             if (new_sdp_version && end_extended) {
-                user_data_ing_session->postInBandMetadata(dist_session_ctx->distSessionInfoKey, inbandmetadata::sdpMediaType(),
-                                                          inbandmetadata::sessionDescriptionLocation(dist_session_ctx->distSessionInfoKey), sdp_content);
+                user_data_ing_session->postInBandMetadata(dist_session_ctx->distSessionInfoKey, inbandmetadata::sdpMediaType(), locator, sdp_content);
             }
         } else {
             ogs_error("Failed to write metadata for %s, Error: %s", sdp_filename.string().c_str(), err.c_str());

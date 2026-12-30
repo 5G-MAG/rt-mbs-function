@@ -1289,3 +1289,17 @@ t_cf253ebc0ef1_one_application_service_description_exe = executable('test_cf253e
     dependencies : [libmbsf_dep],
     install : false)
 test('test_cf253ebc0ef1_one_application_service_description', t_cf253ebc0ef1_one_application_service_description_exe, suite: 'unit', args: ['-c'] + files('test_mbsmf_tmgi.yaml'), timeout: 60, protocol: 'exitcode')
+
+# Case 0c05789bdac4: the absolute URL of the Session Description as the sessionDescriptionLocator and as the Content-Location of its body part, see the test's own file comment
+t_0c05789bdac4_absolute_session_description_locator_exe = executable('test_0c05789bdac4_absolute_session_description_locator',
+    'test_0c05789bdac4_absolute_session_description_locator.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_0c05789bdac4_absolute_session_description_locator', t_0c05789bdac4_absolute_session_description_locator_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+t_0c05789bdac4_absolute_session_description_locator_daemon_exe = executable('test_0c05789bdac4_absolute_session_description_locator_at_daemon',
+    'test_0c05789bdac4_absolute_session_description_locator_at_daemon.cc',
+    dependencies : [dependency('libcurl'), dependency('libnghttp2')],
+    install : false)
+test('test_0c05789bdac4_absolute_session_description_locator_at_daemon', t_0c05789bdac4_absolute_session_description_locator_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')

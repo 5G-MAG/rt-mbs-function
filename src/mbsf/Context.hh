@@ -163,6 +163,9 @@ public:
     /* Whether that first server serves HTTPS, so that the MBS-1 and MBS-5 URLs the MBSF announces for it are https URLs (TS 26.517 V19.3.0
        clause 8.2.1.1). */
     bool userServAnnServerTls() const;
+    /* The locator that the announcement gives the Session Description of the Distribution Session with the key dist_session_key of an Ingest Session: the absolute URL under
+       which the first co-located server serves the document (see bundleurl::sessionDescriptionLocator()), which is also the Content-Location of its body part in the bundle. */
+    std::string sessionDescriptionLocator(const std::string &ingest_session_id, const std::string &dist_session_key) const;
 
     enum ServerType {
         OPEN5GS_SBI_SERVER,

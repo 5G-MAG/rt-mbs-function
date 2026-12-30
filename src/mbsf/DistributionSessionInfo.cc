@@ -795,8 +795,10 @@ std::shared_ptr<DistributionSessionDesc> DistributionSessionInfo::populateDistri
 {
     if (!m_mbsDistributionSessionInfo) return nullptr;
 
-    /* The key of the Distribution Session is any unique string (TS 29.580 V19.6.0, Table 6.2.6.2.2-1, mbsDisSessInfos), and the locator is a URL: the key is one segment of it. */
-    std::string session_description_locator = locatorname::segment(distribution_session_info_key) + ".sdp";
+    /* The key of the Distribution Session is any unique string (TS 29.580 V19.6.0, Table 6.2.6.2.2-1, mbsDisSessInfos), and the locator is a URL: the key is one segment of it.
+       The locator is the absolute URL of the document at the co-located server, which its body part in the bundle has as Content-Location.
+       Basis: 3GPP TS 26.517 V19.3.0, clause 5.2.4. */
+    std::string session_description_locator = App::self().context()->sessionDescriptionLocator(user_data_ing_session_id, distribution_session_info_key);
 
     /* The conformance profiles are the ones the operator lists, because the Application Provider has no attribute to give them; none stands for the Baseline profile.
        Basis: 3GPP TS 26.517 V19.3.0, clause 12.2. */
