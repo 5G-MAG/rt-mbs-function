@@ -1267,3 +1267,10 @@ t_statsubsc_res_exe = executable('test_002a1f35e06e_0dca16c91ead_status_subscrip
     dependencies : [dependency('libcurl'), dependency('libnghttp2')],
     install : false)
 test('test_002a1f35e06e_0dca16c91ead_status_subscription_resources_at_daemon', t_statsubsc_res_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
+# Cases 13143d328710 181889ef621e 39d373026cc2 d6049b42c645 1f5193a0797e and others: the User Service Descriptions bundle at MBS-5 and the announcement channel at MBS-4-MC at the daemon, see the test's own file comment
+t_usd_bundle_exe = executable('test_13143d328710_181889ef621e_user_service_descriptions_bundle_at_daemon',
+    'test_13143d328710_181889ef621e_user_service_descriptions_bundle_at_daemon.cc',
+    dependencies : [dependency('libcurl'), dependency('libnghttp2'), dependency('libmicrohttpd')],
+    install : false)
+test('test_13143d328710_181889ef621e_user_service_descriptions_bundle_at_daemon', t_usd_bundle_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')

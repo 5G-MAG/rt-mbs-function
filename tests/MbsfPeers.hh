@@ -90,6 +90,8 @@ public:
     std::atomic<int> mbsSessionStatus{201};
     /* The status that the stand-in MBSTF answers to the creation of a Distribution Session. */
     std::atomic<int> distSessionStatus{201};
+    /* The key that the consumer gave a Distribution Session, for which the stand-in MBSTF refuses the creation with 403 whatever distSessionStatus is, none by default. */
+    std::string refusedConsumerKey;
     /* Whether the stand-in MBSTF reports the activation and the deactivation of a Distribution Session to the notification URI of its subscription (the
      * Nmbstf_DistSession_StatusNotify service operation), as the MBSTF does. */
     std::atomic<bool> reportsToMbsf{true};
@@ -97,6 +99,9 @@ public:
     std::string mbsSessionExtra;
     /* Members that the stand-in MBSTF adds to the Distribution Session that it returns (the text of JSON members without braces), none by default. */
     std::string distSessionExtra;
+    /* Members that the stand-in MBSTF adds to the objDistributionData of the Distribution Session that it returns, when the session has any (the text of JSON members
+     * without braces, as the base URLs that the MBSTF assigns), none by default. */
+    std::string objDistributionDataExtra;
 
     FakeSbiPeers server;
 
@@ -205,9 +210,19 @@ private:
             reply.status = 204;
         } else if (route == "/nmbstf-distsession/v1/dist-sessions" && r.method == "POST") {
             reply.status = distSessionStatus;
+            if (!refusedConsumerKey.empty()) {
+                const std::string correlation = stringMember(objectMember(r.body, "distSession"), "notifyCorrelationId");
+                const std::string tail = "/" + refusedConsumerKey;
+                if (correlation.size() >= tail.size() && correlation.compare(correlation.size() - tail.size(), tail.size(), tail) == 0) reply.status = 403;
+            }
             if (reply.status == 201) {
                 std::string session = objectMember(r.body, "distSession");
                 const std::string id = stringMember(session, "distSessionId");
+                if (!objDistributionDataExtra.empty()) {
+                    const auto data = session.find("\"objDistributionData\"");
+                    const auto brace = data == std::string::npos ? std::string::npos : session.find('{', data);
+                    if (brace != std::string::npos) session.insert(brace + 1, objDistributionDataExtra + (session[brace + 1] == '}' ? "" : ","));
+                }
                 if (!distSessionExtra.empty() && session.size() > 1) session.insert(session.size() - 1, "," + distSessionExtra);
                 {
                     std::lock_guard<std::mutex> lock(m_mutex);
