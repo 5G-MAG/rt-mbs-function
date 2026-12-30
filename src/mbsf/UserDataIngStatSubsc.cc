@@ -1343,6 +1343,13 @@ void UserDataIngStatSubsc::subscriptionPatch(Open5GSSBIStream &stream, Open5GSSB
     CJson req_json(CJson::Null);
     try {
         req_json = CJson::parse(request.content());
+        /* The body of the PATCH is an MBSUserDataIngStatSubscPatch, a JSON object: a document of another type does not comply with the schema of the patch, and the PATCH is
+           rejected with 400 (INVALID_MSG_FORMAT) instead of being applied as one that changes nothing. See TS 29.500 V19.7.1, clause 5.2.7.2. */
+        if (!req_json.isObject()) {
+            ogs_assert(true == NfServer::sendError(stream, ProblemCause::INVALID_MSG_FORMAT, 1, message, app_meta, api, "Bad Request",
+                                                   "The body of the PATCH is not an MBSUserDataIngStatSubscPatch: it is not a JSON object"));
+            return;
+        }
         //updateSubscription(req_json, true);
         modify(req_json, true);
         sendUpdateResponse(stream, request, api, app_meta);

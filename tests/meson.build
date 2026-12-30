@@ -1260,3 +1260,10 @@ t_statsubsc_daemon_exe = executable('test_d58e51288c5d_53188feebf9b_72547181af82
     dependencies : [dependency('libcurl'), dependency('libnghttp2')],
     install : false)
 test('test_d58e51288c5d_53188feebf9b_72547181af82_8878b1b210a8_4ec50b595f59_status_subscription_api_at_daemon', t_statsubsc_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
+# Cases 002a1f35e06e 0dca16c91ead 9e36115452ef 5aafcb63c4c2 and others: the status subscription resources, the notification and the data types of the Nmbsf_MBSUserDataIngestSession API at the daemon, see the test's own file comment
+t_statsubsc_res_exe = executable('test_002a1f35e06e_0dca16c91ead_status_subscription_resources_at_daemon',
+    'test_002a1f35e06e_0dca16c91ead_status_subscription_resources_at_daemon.cc',
+    dependencies : [dependency('libcurl'), dependency('libnghttp2')],
+    install : false)
+test('test_002a1f35e06e_0dca16c91ead_status_subscription_resources_at_daemon', t_statsubsc_res_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
