@@ -61,6 +61,7 @@
 #include "QoSReq.hh"
 #include "InBandMetadataRules.hh"
 #include "SdpConnectionRules.hh"
+#include "LocatorName.hh"
 #include "ServiceNameDescRules.hh"
 #include "UserDataIngSession.hh"
 #include "UserService.hh"
@@ -230,7 +231,8 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
     root_dir /= user_data_ing_session->userDataIngSessionId();
     auto metadata_dir = root_dir / ".metadata";
 
-    std::filesystem::path sdp_filename{dist_session_ctx->distSessionInfoKey + ".sdp"};
+    /* The file is the one that the locator of the Distribution Session names, which has the key as one segment of a URL (TS 29.580 V19.6.0, Table 6.2.6.2.2-1, mbsDisSessInfos). */
+    std::filesystem::path sdp_filename{locatorname::segment(dist_session_ctx->distSessionInfoKey) + ".sdp"};
 
     // servNameDescs is required with minItems:1 (TS29580_Nmbsf_MBSUserService.yaml), so front() itself
     // is schema-safe. Each list entry is still individually optional in the generated model, wrapped in

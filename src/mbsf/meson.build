@@ -138,6 +138,7 @@ libmbsf_dist_sources = files('''
     MbsSecurityContextRules.hh
     EntityState.hh
     InBandMetadataRules.hh
+    LocatorName.hh
     AssociatedProcedureRules.hh
     ServiceNameDescRules.hh
     PcfClient.cc

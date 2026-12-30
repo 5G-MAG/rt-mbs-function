@@ -1233,6 +1233,20 @@ t_multiplex_same_id_daemon_exe = executable('test_d6e95aee63c9_multiplex_same_mb
     install : false)
 test('test_d6e95aee63c9_multiplex_same_mbs_session_id_at_daemon', t_multiplex_same_id_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
 
+# Case 3464bc25b328: the key of a Distribution Session as one segment of a URL and as the name of a file, see the test's own file comment.
+t_key_as_locator_exe = executable('test_3464bc25b328_distribution_session_key_as_locator',
+    'test_3464bc25b328_distribution_session_key_as_locator.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_3464bc25b328_distribution_session_key_as_locator', t_key_as_locator_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
+t_key_as_locator_daemon_exe = executable('test_3464bc25b328_distribution_session_key_as_locator_at_daemon',
+    'test_3464bc25b328_distribution_session_key_as_locator_at_daemon.cc',
+    dependencies : [dependency('libcurl'), dependency('libnghttp2')],
+    install : false)
+test('test_3464bc25b328_distribution_session_key_as_locator_at_daemon', t_key_as_locator_daemon_exe, args : [mbsfd_exe], suite: 'unit', timeout: 300, protocol: 'exitcode')
+
 # Case d6412ee0dbc1: the access token that the MBSF obtains for the Nmbstf-distsession API when OAuth2 is used, with a stand-in for the NRF, the MB-SMF and the MBSTF
 t_oauth_daemon_exe = executable('test_d6412ee0dbc1_nmbstf_access_token_at_daemon',
     'test_d6412ee0dbc1_nmbstf_access_token_at_daemon.cc',

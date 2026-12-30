@@ -48,6 +48,7 @@
 #include "DistributionSessionDesc.hh"
 #include "ObjRepairParameters.hh"
 #include "LocalEvents.hh"
+#include "LocatorName.hh"
 #include "SevereErrorHold.hh"
 #include "SubscribedEvents.hh"
 #include "UserDataIngStatSubsc.hh"
@@ -775,7 +776,8 @@ std::shared_ptr<DistributionSessionDesc> DistributionSessionInfo::populateDistri
 {
     if (!m_mbsDistributionSessionInfo) return nullptr;
 
-    std::string session_description_locator = /*user_data_ing_session_id + "/" +*/ distribution_session_info_key + ".sdp";
+    /* The key of the Distribution Session is any unique string (TS 29.580 V19.6.0, Table 6.2.6.2.2-1, mbsDisSessInfos), and the locator is a URL: the key is one segment of it. */
+    std::string session_description_locator = locatorname::segment(distribution_session_info_key) + ".sdp";
 
     /* The conformance profiles are the ones the operator lists, because the Application Provider has no attribute to give them; none stands for the Baseline profile.
        Basis: 3GPP TS 26.517 V19.3.0, clause 12.2. */

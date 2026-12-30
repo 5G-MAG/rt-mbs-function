@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "common.hh"
+#include "LocatorName.hh"
 
 MBSF_NAMESPACE_START
 
@@ -67,10 +68,10 @@ struct Description {
  * Basis: 3GPP TS 26.346 V19.3.0, clause 9.2. */
 inline const char *mediaType() { return "application/mbms-associated-procedure-description+xml"; }
 
-/** The URL that identifies the ADPD of the Distribution Session in the FLUTE session: the key of the Distribution Session and .adpd.xml, relative to the base of the session. */
+/** The URL that identifies the ADPD of the Distribution Session in the FLUTE session: the key of the Distribution Session as a segment of a URL and .adpd.xml, relative to the base of the session. */
 inline std::string location(const std::string &dist_session_info_key)
 {
-    return dist_session_info_key + ".adpd.xml";
+    return locatorname::segment(dist_session_info_key) + ".adpd.xml";
 }
 
 namespace detail {

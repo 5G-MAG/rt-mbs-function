@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "common.hh"
+#include "LocatorName.hh"
 
 MBSF_NAMESPACE_START
 
@@ -52,7 +53,7 @@ inline const char *mikeyMediaType() { return "application/mikey"; }
 /** The URL that identifies the MIKEY message of the Distribution Session in the FLUTE session: its own object, with its own identifier in the File Delivery Table. */
 inline std::string mikeyLocation(const std::string &dist_session_info_key)
 {
-    return dist_session_info_key + ".mikey";
+    return locatorname::segment(dist_session_info_key) + ".mikey";
 }
 
 /** What names the keys that a MIKEY message carries: the MSK ID and the MTK ID, as hexadecimal text; the message is sent again when it changes. */
@@ -91,7 +92,7 @@ inline std::vector<std::string> resource(const std::string &dist_session_id)
 /** The URL that identifies the Session Description in the FLUTE session: the locator that the announcement gives it, which is relative to the base of the session. */
 inline std::string sessionDescriptionLocation(const std::string &dist_session_info_key)
 {
-    return dist_session_info_key + ".sdp";
+    return locatorname::segment(dist_session_info_key) + ".sdp";
 }
 
 /** Whether the session end time of the Session Description was extended: the time that the Session Description gave before (@p old_end; @p none where it gave none, and the session
