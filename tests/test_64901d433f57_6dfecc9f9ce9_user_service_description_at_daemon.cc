@@ -516,10 +516,22 @@ int main(int argc, char **argv)
         check(stateAt(e1 + 1.5, s2 - 1.0, "ESTABLISHED") && !stateAt(e1 + 1.5, s2 - 1.0, "ACTIVE"), "33a7bc7608e3 it is ESTABLISHED, not active, between the two scheduled times");
         check(stateAt(s2 + 1.5, e2 - 1.0, "ACTIVE") && stateOnly(s2 + 1.5, e2 - 1.0, "ACTIVE"), "33a7bc7608e3 it is ACTIVE again from the start of the second scheduled time (the AF may send data at any scheduled activation time)");
         const std::string a_dist_id = stringMember(created_a.body, "mbsDistSessionId");
+        /* What the MBSTF was told of the state of the Distribution Session, in order, each state once for a run of it: a PUT of the Ingest Session tells the state again, so that
+         * the count of the PATCH requests depends on how many PUTs came while the session was in a state, and the runs are what is counted. */
         size_t activations = 0;
-        for (const auto &r : peers.requests("PATCH", std::string(MBSTF) + "/" + a_dist_id)) if (matches(r.body, "\"value\"\\s*:\\s*\"ACTIVE\"")) activations++;
+        std::string told_before;
+        std::string told;
+        for (const auto &r : peers.requests("PATCH", std::string(MBSTF) + "/" + a_dist_id)) {
+            std::smatch value;
+            if (!std::regex_search(r.body, value, std::regex("\"value\"\\s*:\\s*\"([A-Z_]+)\""))) continue;
+            if (value[1] == told_before) continue;
+            told_before = value[1];
+            told += (told.empty() ? "" : " ") + told_before;
+            if (told_before == "ACTIVE") activations++;
+        }
+        std::printf("INFO: the MBSTF was told: %s\n", told.c_str());
         check(!a_dist_id.empty() && activations == 2, "33a7bc7608e3 the MBSTF is told to make the Distribution Session ACTIVE once at the start of each of the two scheduled times (" +
-                  std::to_string(activations) + " times)");
+                  std::to_string(activations) + " times: " + told + ")");
         check(!stateAt(e2 + 3, e2 + 60, "ACTIVE"), "33a7bc7608e3 and it is not active after the last scheduled time");
     }
     if (g_fail != 0) dumpPeersAndLog(peers);
