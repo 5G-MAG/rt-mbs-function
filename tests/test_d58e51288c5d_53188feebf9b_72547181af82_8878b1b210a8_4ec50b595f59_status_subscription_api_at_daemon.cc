@@ -25,9 +25,14 @@
  * subscription), 72547181af82, 8878b1b210a8, 35e3d6ed64f9, 9b80ce166958, adf9d8797d73 and 6e77fd046034 (StatusSubscribeMod), 4ec50b595f59, 416c77701bc4 and
  * b4efa0615579 (StatusUnsubscribe), e3367f879a49 and c05eff55d70e (StatusNotify).
  *
+ * Cases a0cb22615514 (the answer to a PUT or PATCH that succeeded, which is the 200 with the updated representation or the 204) and f0f094211d78 (the POST of
+ * the MBSUserDataIngStatNotif to the notification URI).
+ *
  * TS 29.580 V19.6.0 clause 5.3.2.6.2: “2. Upon success, the MBSF shall create a new "Individual MBS User Data Ingest Session Status Subscription" resource and respond to the NF service consumer with an HTTP "201 Created" status code including an HTTP Location header field containing the URI of the created resource, i.e. "{apiRoot}/nmbsf-mbs-ud-ingest/<apiVersion>/status-subscriptions/{subscriptionId}", and the response body containing a representation of the created "Individual MBS User Data Ingest Session Status Subscription" resource within the MBSUserDataIngStatSubsc data structure.”
  * TS 29.580 V19.6.0 clause 5.3.2.7.2: “Only the list of subscribed events (i.e. the "eventSubscs" attribute) and/or the notification URI (i.e. the "notifUri" attribute) may be updated/modified by the NF service consumer.”
+ * TS 29.580 V19.6.0 clause 5.3.2.7.2: “2. Upon success, the MBSF shall update/modify the corresponding "Individual MBS User Data Ingest Session Status Subscription" resource and respond to the NF service consumer with either:”
  * TS 29.580 V19.6.0 clause 5.3.2.8.2: “- respond to the NF service consumer with an HTTP "204 No Content" status code.”
+ * TS 29.580 V19.6.0 clause 5.3.2.9.2: “1. In order to notify the NF service consumer on the occurrence of previously subscribed MBS User Data Ingest Session Status event(s), the MBSF shall send an HTTP POST request targeting the URI "{notifUri}", with the "notifUri" variable set to the notification URI received during the creation of the corresponding MBS User Data Ingest Session Status Subscription as specified in clause 5.3.2.6.2, and the request body including the MBSUserDataIngStatNotif data structure that shall include:”
  * TS 29.580 V19.6.0 clause 5.3.2.9.2: “- the reported MBS User Data Ingest Session Status event(s), within the "eventNotifs" attribute.”
  * TS 29.580 V19.6.0 clause 5.3.2.9.2: “2. Upon success, the NF Service Consumer shall respond to the MBSF with an HTTP "204 No Content" status code.”
  */
@@ -99,28 +104,29 @@ int main(int argc, char **argv)
         check(request(port, "GET", collection + "/no-such-subscription").status == 404, "9a01c753c05b the GET of a subscription that does not exist is answered 404");
 
         /* The activation comes at the start of the active period: both receivers are notified, the one that has moved through the end point that it names. */
-        check(waitFor([&peers] { return !peers.requests("POST", "/notify/1").empty(); }, 40), "e3367f879a49 the MBSF notifies the receiver of the subscription of the event");
+        check(waitFor([&peers] { return !peers.requests("POST", "/notify/1").empty(); }, 40), "e3367f879a49 f0f094211d78 the MBSF notifies the receiver of the subscription of the event");
         const auto notes = peers.requests("POST", "/notify/1");
         if (!notes.empty()) {
             std::printf("INFO: notification: %s %s\n", notes[0].header("content-type").c_str(), notes[0].body.c_str());
-            check(notes[0].header("content-type").rfind("application/json", 0) == 0, "e3367f879a49 the notification is JSON");
+            check(notes[0].header("content-type").rfind("application/json", 0) == 0, "e3367f879a49 f0f094211d78 the notification is JSON");
             check(matches(notes[0].body, "\"mbsIngSessionId\"\\s*:\\s*\"" + ingest_id + "\"") && matches(notes[0].body, "\"eventNotifs\"\\s*:\\s*\\[") &&
                   matches(notes[0].body, "\"statusEvent\"\\s*:\\s*\"DIST_SESS_ACTIVATED\"") && matches(notes[0].body, "\"timeStamp\""),
-                  "e3367f879a49 the notification names the Ingest Session and reports the event with its time stamp");
+                  "e3367f879a49 f0f094211d78 the notification names the Ingest Session and reports the event with its time stamp");
         }
         check(waitFor([&peers] { return !peers.requests("POST", "/notify/alternative").empty(); }, 20),
               "c05eff55d70e the MBSF sends the notification to the end point that the receiver names in the Location of its 307");
 
         /* The modification of the subscription. */
         const Reply patched = request(port, "PATCH", sub_path, "{\"notifUri\":\"" + peers.apiRoot() + "/notify/2\"}", "application/merge-patch+json");
-        check(patched.answered && (patched.status == 200 || patched.status == 204), "8878b1b210a8 35e3d6ed64f9 6e77fd046034 the PATCH of the subscription succeeds with 200 or 204 (got " + std::to_string(patched.status) + ")");
-        check(request(port, "GET", sub_path).member("notifUri", "\"" + peers.apiRoot() + "/notify/2\""), "8878b1b210a8 35e3d6ed64f9 the subscription has the notification URI that the PATCH gave it");
+        check(patched.answered && (patched.status == 200 || patched.status == 204), "8878b1b210a8 35e3d6ed64f9 6e77fd046034 a0cb22615514 the PATCH of the subscription succeeds with 200 or 204 (got " + std::to_string(patched.status) + ")");
+        if (patched.status == 200) check(patched.member("notifUri", "\"" + peers.apiRoot() + "/notify/2\""), "a0cb22615514 the 200 of the PATCH has the updated subscription");
+        check(request(port, "GET", sub_path).member("notifUri", "\"" + peers.apiRoot() + "/notify/2\""), "8878b1b210a8 35e3d6ed64f9 a0cb22615514 the subscription has the notification URI that the PATCH gave it");
         const Reply replaced = request(port, "PUT", sub_path, "{\"mbsIngSessionId\":\"" + ingest_id + "\",\"eventSubscs\":[{\"statusEvent\":\"USER_DATA_ING_SESS_TERMINATED\"}],\"notifUri\":\"" + peers.apiRoot() + "/notify/3\"}");
-        check(replaced.answered && (replaced.status == 200 || replaced.status == 204), "72547181af82 9b80ce166958 6e77fd046034 the PUT of the subscription succeeds with 200 or 204 (got " + std::to_string(replaced.status) + ")");
-        if (replaced.status == 200) check(replaced.member("notifUri", "\"" + peers.apiRoot() + "/notify/3\""), "adf9d8797d73 the 200 of the PUT has the updated subscription");
+        check(replaced.answered && (replaced.status == 200 || replaced.status == 204), "72547181af82 9b80ce166958 6e77fd046034 a0cb22615514 the PUT of the subscription succeeds with 200 or 204 (got " + std::to_string(replaced.status) + ")");
+        if (replaced.status == 200) check(replaced.member("notifUri", "\"" + peers.apiRoot() + "/notify/3\""), "adf9d8797d73 a0cb22615514 the 200 of the PUT has the updated subscription");
         const Reply after_put = request(port, "GET", sub_path);
         check(after_put.member("notifUri", "\"" + peers.apiRoot() + "/notify/3\"") && after_put.body.find("DIST_SESS_ACTIVATED") == std::string::npos,
-              "72547181af82 9b80ce166958 the subscription has the events and the notification URI that the PUT gave it");
+              "72547181af82 9b80ce166958 a0cb22615514 the subscription has the events and the notification URI that the PUT gave it");
         const Reply other_session = request(port, "PUT", sub_path, "{\"mbsIngSessionId\":\"another\",\"eventSubscs\":[{\"statusEvent\":\"USER_DATA_ING_SESS_TERMINATED\"}],\"notifUri\":\"" + peers.apiRoot() + "/notify/3\"}");
         check(other_session.answered && other_session.status >= 400 && other_session.status < 500,
               "72547181af82 the Ingest Session of a subscription is not changed by a PUT (got " + std::to_string(other_session.status) + ")");

@@ -19,6 +19,9 @@
 /* Cases whose rows these tests prove as well:
  * Case 16437b656bd8:
  * TS 29.580 V19.6.0 Table 6.2.6.2.2-1: “redMbsServAreaInfo | map(ReducedMbsServArea) | O | 1..N | Contains the MBS Distribution Session(s) for which the provided MBS Service Area was only partially accepted by the MB-SMF and the corresponding retained (reduced) MBS Service Area. The key of the map shall be a string set to the same value received from the NF service consumer within "mbsDisSessInfos" attribute to enable the identification of the concerned MBS Distribution session. This attribute may be present only in a response to an MBS User Data Ingest Session update/modification request. | MBSErrorHandling”
+ *
+ * Case aa4d2ae0a780:
+ * TS 29.581 V19.3.0 clause 5.2.2.2.1: "1. The NF Service Consumer shall send a POST request (CreateReqData) targeting the MBS Distribution Sessions collection resource of the MBSTF. The content of the POST request shall contain the following information:"
  */
 
 /* An MBS User Data Ingest Session is answered only when the MB-SMF has created its MBS Session and the MBSTF its Distribution Session, so the test starts the
@@ -95,10 +98,13 @@ int main(int argc, char **argv)
         const auto mbsmf = peers.requestsTo("POST", "/nmbsmf-mbssession/v1/mbs-sessions");
         const auto mbstf = peers.requestsTo("POST", "/nmbstf-distsession/v1/dist-sessions");
         check(mbsmf.size() == 1, "the MBSF asks the MB-SMF once for the MBS Session (asked " + std::to_string(mbsmf.size()) + " times)");
-        check(mbstf.size() == 1, "the MBSF asks the MBSTF once for the Distribution Session (asked " + std::to_string(mbstf.size()) + " times)");
+        check(mbstf.size() == 1, "aa4d2ae0a780 the MBSF asks the MBSTF once for the Distribution Session (asked " + std::to_string(mbstf.size()) + " times)");
         const std::string smf_body = mbsmf.empty() ? std::string() : mbsmf[0].body;
         const std::string tf_body = mbstf.empty() ? std::string() : mbstf[0].body;
         std::printf("INFO: MB-SMF request: %s\nINFO: MBSTF request: %s\n", smf_body.c_str(), tf_body.c_str());
+        check(!mbstf.empty() && mbstf[0].method == "POST" && mbstf[0].path == "/nmbstf-distsession/v1/dist-sessions" && mbstf[0].header("content-type").rfind("application/json", 0) == 0 &&
+              matches(tf_body, "\"distSession\"\\s*:\\s*\\{") && matches(tf_body, "\"distSessionId\"\\s*:\\s*\"[^\"]+\""),
+              "aa4d2ae0a780 the request to the MBSTF is a POST of the CreateReqData to the collection of the Distribution Sessions, with the Distribution Session and its identifier");
         check(matches(tf_body, "\"distSessionSubscription\"") && matches(tf_body, "\"notifyUri\"\\s*:\\s*\"http://") && matches(tf_body, "\"notifyCorrelationId\""),
               "de10b15ca328 the MBSF subscribes to the events of the Distribution Session at the MBSTF, with the notification URI and a correlation identifier");
         check(matches(smf_body, "\"associatedSessionId\"\\s*:\\s*\"assoc-1\""), "ba178b3d6e20 f8f6b027613d the Associated Session ID of the AF is in the creation of the broadcast MBS Session at the MB-SMF");

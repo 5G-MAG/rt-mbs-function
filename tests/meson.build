@@ -201,6 +201,13 @@ test_user_serv_ann_locator_exe = executable('test_user_serv_ann_locator', 'test_
     install : false)
 test('test_user_serv_ann_locator', test_user_serv_ann_locator_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
 
+# Case 5a0f6bf2249a: Context::nrFrequenciesFor(), the radio frequencies that the mbsFSAId of a session picks, see the test's own file comment.
+test_5a0f6bf2249a_nr_frequencies_exe = executable('test_5a0f6bf2249a_nr_frequencies_by_the_fsa_id', 'test_5a0f6bf2249a_nr_frequencies_by_the_fsa_id.cc',
+    include_directories : [libmbsf_libinc, libinc],
+    dependencies : [libmbsf_dep],
+    install : false)
+test('test_5a0f6bf2249a_nr_frequencies_by_the_fsa_id', test_5a0f6bf2249a_nr_frequencies_exe, suite: 'unit', timeout: 60, protocol: 'exitcode')
+
 # checkTlsFiles() and caFileProblem(): whether the TLS settings of a server, and the CA file, can be used, see the test's own file comment.
 test_tls_check_exe = executable('test_tls_check', 'test_tls_check.cc',
     include_directories : [libmbsf_libinc, libinc],

@@ -23,6 +23,8 @@
  * TS 26.502 V19.6.0 clause 7.3.2.5: "Description: Invoked by MBSF on the MBSTF when it needs to monitor at least one event relevant to the MBS Distribution session. The MBSF may subscribe to multiple events in a subscription."
  * Case d960b69ecb94:
  * TS 29.581 V19.3.0 clause 5.2.2.6.2: "The NF Service Consumer (e.g. MBSF) shall subscribe to MBSTF service notifications by using the HTTP POST method as shown in Figure 5.2.2.6.2-1."
+ * Case 22e99869defd:
+ * TS 29.581 V19.3.0 clause 5.2.2.6.2: "1. The NF Service Consumer shall send a POST request (StatusSubscribeReqData) to the resource URI representing the subscriptions collection resource in the MBSTF. The content of the POST request shall contain:"
  */
 
 /* Cases 30078b417184 (StatusSubscribe), a0140d3e0b48 and 50212b4d1702 (StatusUnsubscribe) and 2949c6cf4a4d (Retrieve): the MBSF as the NF Service Consumer of the
@@ -112,18 +114,18 @@ int main(int, char *[])
     /* The resources of the three operations. */
     const std::string dist("2d4f7a1c-0a52-4fbb-9d3e-5a2f0c1e7b11");
     check(mss::distSessionResource(dist) == std::vector<std::string>({"dist-sessions", dist}), "the Retrieve reads the resource of the Distribution Session");
-    check(mss::collectionResource(dist) == std::vector<std::string>({"dist-sessions", dist, "subscriptions"}), "a4a1a3b9dfb6 d960b69ecb94 the StatusSubscribe posts to the subscriptions of it");
+    check(mss::collectionResource(dist) == std::vector<std::string>({"dist-sessions", dist, "subscriptions"}), "a4a1a3b9dfb6 d960b69ecb94 22e99869defd the StatusSubscribe posts to the subscriptions of it");
     check(mss::subscriptionResource(dist, "s-17") == std::vector<std::string>({"dist-sessions", dist, "subscriptions", "s-17"}),
           "the StatusUnsubscribe deletes the individual subscription");
 
     /* The content of the StatusSubscribe: the subscription of the Distribution Session in a StatusSubscribeReqData. */
     {
         const std::string content(compact(mss::requestContent(dss::make("http://127.0.0.58:7778/notify/ing/key", "ing/key", "6b1c0f3e-8a24-4e0c-b5d7-1c2d3e4f5a6b"))));
-        check(contains(content, "\"subscription\":{"), "a4a1a3b9dfb6 the content is a StatusSubscribeReqData with the subscription");
+        check(contains(content, "\"subscription\":{"), "a4a1a3b9dfb6 22e99869defd the content is a StatusSubscribeReqData with the subscription");
         check(contains(content, "\"eventList\":[") && contains(content, "\"SESSION_ACTIVATED\"") && contains(content, "\"DATA_INGEST_SESSION_ESTABLISHED\""),
-              "cedd15f84e3f it lists the events to be notified");
-        check(contains(content, "\"notifyUri\":\"http://127.0.0.58:7778/notify/ing/key\""), "it gives the notification URI");
-        check(contains(content, "\"notifyCorrelationId\":\"ing/key\""), "and the notification correlation id");
+              "cedd15f84e3f 22e99869defd it lists the events to be notified");
+        check(contains(content, "\"notifyUri\":\"http://127.0.0.58:7778/notify/ing/key\""), "22e99869defd it gives the notification URI");
+        check(contains(content, "\"notifyCorrelationId\":\"ing/key\""), "22e99869defd and the notification correlation id");
         check(contains(content, "\"nfcInstanceId\":\"6b1c0f3e-8a24-4e0c-b5d7-1c2d3e4f5a6b\""), "and the NF Instance ID of the MBSF");
         check(!contains(content, "distSessionSubscUri"), "and nothing that the MBSTF alone gives");
     }
