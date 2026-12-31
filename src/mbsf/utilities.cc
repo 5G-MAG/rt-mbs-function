@@ -18,14 +18,21 @@
  */
 #include <cctype>
 #include <chrono>
+#include <cstdint>
 #include <format>
+#include <optional>
+#include <stdexcept>
 #include <string>
 #include <sstream>
 #include <regex>
 
+#include "ogs-core.h"
+#include "ogs-proto.h"
+
 #include "common.hh"
 
 #include "utilities.hh"
+#include "AnnouncementTmgiRules.hh"
 
 MBSF_NAMESPACE_START
 
@@ -110,6 +117,20 @@ bool validate_mbr(const std::string &mbr) {
     static const std::regex mbr_regex(R"(^\s*[0-9]+(?:\.[0-9]+)?\s*(bps|Kbps|Mbps|Gbps|Tbps)\s*$)",
                                std::regex::ECMAScript | std::regex::icase);
     return std::regex_match(mbr, mbr_regex);
+}
+
+std::optional<uint64_t> tmgi_announcement_value(const ogs_plmn_id_t &plmn, const std::string &mbs_service_id)
+{
+    /* ogs_plmn_id_t is the three encoded octets of the PLMN, not its digits in reading order (its mnc1 field is the nibble that TS 24.008 calls MNC digit 3,
+       which ogs_plmn_id_build() fills with 0xF for a two-digit MNC), so the digits are read with the functions of the library, which know that, and the
+       encoding is the one of announcementtmgi::tmgiDecimal(), which takes the digits. */
+    char *mcc = ogs_plmn_id_mcc_string(&plmn);
+    char *mnc = ogs_plmn_id_mnc_string(&plmn);
+    const std::optional<uint64_t> value = announcementtmgi::tmgiDecimal(mbs_service_id, mcc ? mcc : "", mnc ? mnc : "");
+    if (mcc) ogs_free(mcc);
+    if (mnc) ogs_free(mnc);
+    if (!value) ogs_error("TMGI MBS Service ID [%s] is not a six digit hexadecimal value", mbs_service_id.c_str());
+    return value;
 }
 
 

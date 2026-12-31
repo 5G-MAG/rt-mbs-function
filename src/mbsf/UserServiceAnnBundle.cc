@@ -335,11 +335,7 @@ bool UserServiceAnnBundle::writeServiceDescriptionProtocolDoc(const std::shared_
        Basis: 3GPP TS 26.517 V19.3.0, clause 6.2.2.2. */
     std::optional<uint64_t> tmgi_number;
     if (dist_session_ctx->tmgi && dist_session_ctx->tmgi->mbs_service_id && *dist_session_ctx->tmgi->mbs_service_id) {
-        char *mcc = ogs_plmn_id_mcc_string(&dist_session_ctx->tmgi->plmn);
-        char *mnc = ogs_plmn_id_mnc_string(&dist_session_ctx->tmgi->plmn);
-        tmgi_number = announcementtmgi::tmgiDecimal(dist_session_ctx->tmgi->mbs_service_id, mcc ? mcc : "", mnc ? mnc : "");
-        if (mcc) ogs_free(mcc);
-        if (mnc) ogs_free(mnc);
+        tmgi_number = tmgi_announcement_value(dist_session_ctx->tmgi->plmn, dist_session_ctx->tmgi->mbs_service_id);
     } else if (dist_session_ctx->info) {
         const std::optional<std::shared_ptr<MbsSessionId> > &session_id = dist_session_ctx->info->getMbsSessionId();
         if (session_id.has_value() && session_id.value() && session_id.value()->getTmgi().has_value() && session_id.value()->getTmgi().value() &&

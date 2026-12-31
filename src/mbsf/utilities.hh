@@ -19,14 +19,26 @@
  * under the License.
  */
 #include <chrono>
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <ctime>
+
+#include "ogs-proto.h"
 
 #include "common.hh"
 
 MBSF_NAMESPACE_START
 
 std::string trim_slashes(const std::string &path);
+
+/* The value the tmgi field of a Session Description's mbs-servicetype attribute takes for a TMGI of the MB-SMF library (its PLMN as ogs_plmn_id_t, its MBS Service
+   ID), or nullopt if mbs_service_id is not the six hexadecimal digits an MBS Service ID is, see announcementtmgi::tmgiDecimal() (AnnouncementTmgiRules.hh), which
+   does the encoding.
+
+   TS 26.517 V19.3.0 clause 6.2.2.2: "Octets 3 to 8 (MBS Service ID, MCC and MNC) shall be placed in the tmgi attribute of the MBS service type declaration line,
+   and are encoded as a decimal number." */
+std::optional<uint64_t> tmgi_announcement_value(const ogs_plmn_id_t &plmn, const std::string &mbs_service_id);
 
 std::string time_point_to_http_datetime_str(const std::chrono::system_clock::time_point &datetime);
 std::string time_point_to_iso8601_utc_str(const std::chrono::system_clock::time_point &datetime);
